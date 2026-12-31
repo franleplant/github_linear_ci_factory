@@ -900,6 +900,7 @@ fn said(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
                     Said::Direct => "Someone wrote to you.",
                     Said::Mention => "You were mentioned here.",
                     Said::Group => "A team or group you are in was mentioned here.",
+                    Said::Answer => "An agent answered you.",
                     _ => "Everyone here was mentioned.",
                 };
                 let n = Notice {

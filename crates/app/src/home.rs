@@ -1412,6 +1412,7 @@ fn conversations(v: &View) -> Result<Vec<Need>, Fault> {
             Why::Direct => "Someone wrote to you.",
             Why::NotSent => "A message you scheduled could not be sent.",
             Why::Group => "A team or group you are in was mentioned here.",
+            Why::Answer => "An agent answered you.",
             _ => "Everyone here was mentioned.",
         };
         // A person who says something to them by name waits for an answer. An agent or a program that

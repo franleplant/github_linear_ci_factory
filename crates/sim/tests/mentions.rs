@@ -532,3 +532,95 @@ fn a_workflow_that_says_what_happens_then_does_it_instead() {
     let run = o.ask(&ada, "runs.get", json!({ "run": given["run"] }));
     assert_eq!((&run["run"]["workflow"], &given["by"]["member"]), (&json!(w), &json!(ada)));
 }
+
+/// FAC-7, CHAT-8: an agent at work on a ticket reads what someone who may steer it writes there or under its run,
+/// unless they name somebody. Naming it reaches that work too, and begins no second one. Whoever may not steer it is
+/// told so before they write, and gets work of their own if they name it.
+#[test]
+fn an_agent_at_work_reads_what_is_written_on_its_ticket_and_its_run() {
+    let o = Org::new();
+    let (ada, ben, scout) = (o.teammate("Ada"), o.teammate("Ben"), o.agent());
+    let t = id(&o.ask(&ada, "tickets.create", json!({ "team": "core", "title": "Glazes" })));
+    let ticket = format!("ticket:{t}");
+    let look = || vec![uses("tickets.get", &json!({ "ticket": t }))];
+    let count = || o.script.heard.lock().unwrap().len();
+    // Lets it go on until it asked its model once more, which it always has a next step for.
+    let step = || {
+        let n = count();
+        o.says(vec![look()]);
+        while count() == n {
+            assert!(o.next());
+        }
+    };
+    o.says(vec![vec![uses("tickets.claim", &json!({ "ticket": t }))]]);
+    o.ask(&ada, "tickets.give", json!({ "ticket": t, "agent": scout }));
+    while count() == 0 {
+        assert!(o.next());
+    }
+    step();
+    let run = o.ask(&ada, "tickets.get", json!({ "ticket": t }))["given"]["run"].as_str().unwrap().to_owned();
+    let under = format!("run:{run}");
+    let hears = |who: &str, at: &str| {
+        let all = o.ask(who, "chat.hears", json!({ "conversation": at }))["agents"].clone();
+        all.as_array().unwrap().iter().map(|a| (a["reads"] == true, a["unread"].as_u64().unwrap())).collect::<Vec<_>>()
+    };
+    let runs = || o.ask(&ada, "runs.list", json!({}))["items"].as_array().unwrap().len();
+    assert_eq!((hears(&ada, &ticket), hears(&ada, &under)), (vec![(true, 0)], vec![(true, 0)]));
+    // He neither gave it that, nor answers for it, nor manages the place.
+    assert_eq!(hears(&ben, &ticket), [(false, 0)]);
+
+    let first = o.post(&ada, &ticket, "Only the green ones.");
+    o.post(&ada, &under, "Use the left table.");
+    o.post(&ada, &ticket, "@ben is this right?");
+    o.post(&ben, &ticket, "Use the right table.");
+    o.post(&ben, &format!("thread:{first}"), "All of them, I would say.");
+    o.post(&ada, &format!("thread:{first}"), "No, Ben.");
+    while o.ask(&ada, "chat.hears", json!({ "conversation": ticket }))["agents"][0]["unread"] != 2 {
+        assert!(o.next(), "it was never told");
+    }
+    step();
+    step();
+    let known = o.last_results();
+    assert!(known.contains("Only the green ones.") && known.contains("Use the left table."), "{known}");
+    for not in ["is this right?", "the right table", "I would say", "No, Ben"] {
+        assert!(!known.contains(not), "{not}: {known}");
+    }
+    assert_eq!(hears(&ada, &ticket), [(true, 0)]);
+    assert!(o.ask(&ada, "chat.hears", json!({ "conversation": ticket }))["agents"][0]["read_at"].is_u64());
+
+    // Naming it is no other work beside this. It answers there once this is done.
+    let m = o.post(&ada, &ticket, "@scout label every box.");
+    let thread = format!("thread:{m}");
+    step();
+    step();
+    assert_eq!(runs(), 1);
+    assert!(o.last_results().contains("label every box"), "{}", o.last_results());
+    // Below that they go on talking without its name. A second place is told where the answer comes.
+    o.post(&ada, &thread, "In blue.");
+    let second = o.post(&ada, &under, "@scout count them.");
+    step();
+    step();
+    assert_eq!(runs(), 1);
+    let known = o.last_results();
+    assert!(known.contains("In blue.") && known.contains("count them."), "{known}");
+    let there = o.read(&ada, &format!("thread:{second}"));
+    assert!(there[0]["text"].as_str().unwrap().contains(&under), "{there:?}");
+
+    // Ben gets work of his own, which knows of the other.
+    o.script.answers(|ask| match format!("{:?}", ask.turns[0]).contains("how many") {
+        true => finish("Three, as far as I see."),
+        false => finish("All are green, labeled and counted."),
+    });
+    o.post(&ben, &ticket, "@scout how many are left?");
+    o.settle();
+    assert_eq!(runs(), 2);
+    assert!(o.tasks().iter().any(|t| t.contains("how many") && t.contains("in another task")), "{:?}", o.tasks());
+    let answer = o.read(&ada, &thread).into_iter().find(|m| m["by"] == json!(scout)).unwrap();
+    assert!(answer["text"].as_str().unwrap().contains("labeled and counted"), "{answer}");
+    assert_eq!(answer["progress"]["state"], "done");
+    let needs = o.ask(&ada, "home.show", json!({}))["needs"].clone();
+    assert!(needs.as_array().unwrap().iter().any(|n| n["what"] == "An agent answered you."), "{needs}");
+    // It is done, so it is said that nobody reads what does not name it.
+    let after = o.ask(&ada, "chat.hears", json!({ "conversation": under }))["agents"][0].clone();
+    assert_eq!((&after["at_work"], &after["reads"]), (&json!(false), &json!(false)), "{after}");
+}

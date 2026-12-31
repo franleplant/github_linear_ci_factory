@@ -3,8 +3,8 @@ import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useLayoutEffec
 import { useLocation } from "react-router";
 import { call, useRead } from "../../api/client";
 import type { Card, MessageShown } from "../../api/ops.gen";
-import { fromServer, list, moment, plural, t } from "../../text";
-import { Avatar, Loaded, Notice, Said, useMembers, useNames } from "../../ui";
+import { fromServer, list, moment, plural, rich, t } from "../../text";
+import { Avatar, Loaded, Notice, Said, Time, useMembers, useNames } from "../../ui";
 import { Composer } from "./Composer";
 import { NewDirect, others } from "./Direct";
 import { Asking, Cards, Message, type Place, posted } from "./Message";
@@ -357,8 +357,33 @@ function Typed(p: { talk: Talk; at?: number | null; inline: boolean; inThread: b
             <p className="muted small cannot">{about.held ? fromServer(about.held) : about.channel?.archived ? t("This channel is archived, so nothing can be added.") : t("You can read this but not write here.")}</p>
           )))
         )}
+        {about.can_write && !about.channel && <Hearing conversation={about.id} />}
       </div>
     </Cards.Provider>
+  );
+}
+
+/** Which agents read what is written in the box above without being named (FAC-7). */
+function Hearing(p: { conversation: string }) {
+  const name = useNames();
+  const { agents } = useRead("chat.hears", { conversation: p.conversation }).data ?? { agents: [] };
+  const reads = agents.filter((a) => a.reads);
+  const all = reads.length > 0 ? reads : agents;
+  const names = [...new Set(all.map((a) => name(a.agent)))];
+  if (names.length === 0) return null;
+  const [n, who] = [names.length, { names: list(names) }];
+  const last = Math.max(0, ...reads.map((a) => a.read_at ?? 0));
+  return (
+    <p className="hears small muted" role="status">
+      {reads.length === 0
+        ? all.some((a) => a.at_work)
+          ? plural(n, { one: "{names} is at work, and reads this only if you name it.", other: "{names} are at work, and read this only if you name them." }, who)
+          : plural(n, { one: "{names} is done here, and reads this only if you name it.", other: "{names} are done here, and read this only if you name them." }, who)
+        : reads.some((a) => a.unread > 0)
+          ? plural(n, { one: "{names} has not read your last message yet.", other: "{names} have not all read your last message yet." }, who)
+          : plural(n, { one: "{names} reads this too, unless you name someone.", other: "{names} read this too, unless you name someone." }, who)}
+      {last > 0 && reads.every((a) => a.unread === 0) && <> {rich("Read your last message {when}.", { when: <Time key="when" at={last} /> })}</>}
+    </p>
   );
 }
 

@@ -197,7 +197,8 @@ pub fn registry() -> Registry {
         .reaction(reach::on_deployment)
         .reaction(reach::on_release)
         .reaction(bridges::on_event)
-        .timer(bridges::MENTIONED, bridges::begin);
+        .timer(bridges::MENTIONED, bridges::begin)
+        .timer(bridges::WRITTEN, bridges::hear);
     let r = convert::register(r);
     let r = r.timer(bridges::WANTED, bridges::supply);
     let r = r.timer(bridges::ELSEWHERE, bridges::is_silent);

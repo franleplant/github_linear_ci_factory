@@ -40,14 +40,14 @@ test("a person tells an agent in a program of its own something while it works, 
     await page.context().addCookies(tilda.cookies);
     await open(page, `workflows/run/${attempt.run}`);
     await page.getByRole("link", { name: "Watch or steer it" }).click();
-    const box = page.getByRole("textbox", { name: "Tell it something" });
+    const box = page.getByRole("textbox", { name: "Write a comment" });
     await say(page, "This agent works in a program of its own, and moves the slabs to the wrong yard.");
     await box.fill("Move them to the green yard.");
-    await page.getByRole("button", { name: "Tell it", exact: true }).click();
-    await expect(page.getByText("Not read yet:")).toBeVisible();
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.getByText("Slab mover (agent) has not read your last message yet.")).toBeVisible();
     await look(page);
     await goesOn("Slab 2 goes to the green yard.");
-    await expect(page.getByText(/^Read .*Move them to the green yard\./)).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText(/^Slab mover \(agent\) reads this too, unless you name someone\. Read your last message /)).toBeVisible({ timeout: 30_000 });
     await say(page, "It read that with its next question, and the page says so. It goes on in the right yard.");
     await look(page);
 
@@ -68,8 +68,8 @@ test("a person tells an agent in a program of its own something while it works, 
     await expect.poll(waits, { timeout: 90_000 }).toEqual(expect.objectContaining({ content: "Slab 3 goes to the green yard." }));
 
     await box.fill("Label each slab too.");
-    await page.getByRole("button", { name: "Tell it", exact: true }).click();
-    await expect(page.getByText("Not read yet:")).toBeVisible();
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.getByText("Slab mover (agent) has not read your last message yet.")).toBeVisible();
     await machine.did(attempt, errand.number, "All slabs are moved.");
     // It was done, and had not read that. So it goes on where it was.
     const again = await machine.errand(attempt);
@@ -77,7 +77,7 @@ test("a person tells an agent in a program of its own something while it works, 
     const last = await machine.think(attempt, [{ role: "user", content: "Move the slabs, and what came since." }]);
     await expect.poll(() => machine.thought(attempt, last)).toBeTruthy();
     expect(JSON.stringify(mind.heard.at(-1)!.messages)).toContain("Label each slab too.");
-    await expect(page.getByText(/^Read .*Label each slab too\./)).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText(/^Slab mover \(agent\) reads this too, unless you name someone\. Read your last message /)).toBeVisible({ timeout: 30_000 });
     await machine.did(attempt, again.number, "All slabs are moved and labelled.");
     await expect.poll(async () => (await owner.use("runs_get", { run: attempt.run })).run.state, { timeout: 30_000 }).toBe("succeeded");
   } finally {

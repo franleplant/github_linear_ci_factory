@@ -83,6 +83,9 @@ pub trait Objects: 'static {
     fn welcome(tx: &mut Tx, account: &str, name: &str) -> Result<Member, Fault>;
     /// Ends the membership of a guest who was brought in like that. Called as the system.
     fn part(tx: &mut Tx, guest: Member) -> Result<(), Fault>;
+    /// The agents at work on what a conversation is about, and whether they read what the actor writes there. The
+    /// actor may read the conversation.
+    fn hears(v: &View, conversation: &str, place: &Scope) -> Result<Vec<crate::hears::Hears>, Fault>;
     /// The run that led to this one, over however many helpers and runs that started others. It is the
     /// run itself if nothing did. Called without access checks, and nothing about it is shown.
     fn first_run(v: &View, run: &str) -> Result<String, Fault>;

@@ -2,6 +2,7 @@
 //! know each other, so they meet here.
 
 mod given;
+mod hears;
 pub(crate) mod mentions;
 mod wanted;
 
@@ -15,6 +16,7 @@ use workflows::expr;
 use workflows::model::{RunState, StepState, run_subject};
 
 pub use given::{ELSEWHERE, GIVEN, TO_PLAN, begin as take_up, is_silent, plan};
+pub use hears::{WRITTEN, hear, who as who_hears};
 pub use mentions::{MENTIONED, begin};
 pub use wanted::{WANTED, begin as supply};
 
@@ -28,6 +30,7 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             decisions::withdraw_for_run(tx, &text("run"), Some(&step))
         }
         "message.mentioned" => mentions::mentioned(tx, e),
+        "message.posted" => hears::posted(tx, e),
         "ticket.assigned" => given::assigned(tx, e),
         "ticket.ready" | "ticket.moved" if given::is_free(e) => given::freed(tx, e),
         "ticket.moved" => tickets::given::went_on(tx, &text("ticket")),

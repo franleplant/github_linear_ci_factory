@@ -149,10 +149,12 @@ pub(crate) fn member(v: &View, id: &str) -> Result<Member, Fault> {
 }
 /// Whether the actor answers for an agent: they are its sponsor, or in the team that is.
 pub(crate) fn answers_for(v: &View, agent: &Member) -> Result<bool, Fault> {
-    let me = &v.actor().member;
+    does_answer_for(v, &v.actor().member, agent)
+}
+pub(crate) fn does_answer_for(v: &View, who: &str, agent: &Member) -> Result<bool, Fault> {
     Ok(match &agent.sponsor {
-        Some(Subject::Member(s)) => s == me,
-        Some(Subject::Team(t)) => v.is_in_team(me, t)?,
+        Some(Subject::Member(s)) => s == who,
+        Some(Subject::Team(t)) => v.is_in_team(who, t)?,
         None => false,
     })
 }

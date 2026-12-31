@@ -1108,6 +1108,7 @@ fn nothing_tells_what_is_in_a_private_place() {
         for at in [format!("channel:{c}"), format!("thread:{m}"), object.to_owned()] {
             all.extend([
                 ("chat.read", json!({ "conversation": at })),
+                ("chat.hears", json!({ "conversation": at })),
                 ("chat.changes", json!({ "conversation": at, "after": 0 })),
                 ("chat.catch_up", json!({ "conversation": at })),
                 ("chat.post", json!({ "conversation": at, "text": "x" })),

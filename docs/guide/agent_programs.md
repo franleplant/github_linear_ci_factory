@@ -65,7 +65,7 @@ A program that gives up while it waits for its answer ends its task, so let your
 
 ## Tell it something while it works
 
-Write to it on the page of its run, as to any other agent, or here:
+Write to it in the discussion of its run or on its ticket, as to any other agent, or here:
 
 ```sh
 plumbline agents tell RUN 0 "Use the green table, not the blue one."   # refused, as no such run is there

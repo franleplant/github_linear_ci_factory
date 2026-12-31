@@ -11,6 +11,7 @@ pub mod asking;
 pub mod cards;
 pub mod channels;
 pub mod decisions;
+pub mod hears;
 pub mod holding;
 pub mod messages;
 pub mod model;
@@ -37,6 +38,7 @@ pub fn register<O: Objects>(r: Registry) -> Registry {
         .query::<reading::Alerts<O>>()
         .query::<reading::Read<O>>()
         .query::<reading::Get<O>>()
+        .query::<hears::WhoHears<O>>()
         .query::<reading::Changes<O>>()
         .query::<reading::CatchUp<O>>()
         .query::<reading::Cards<O>>()

@@ -2,18 +2,21 @@
 //! thread, with one message that changes, and sees only what everyone who reads that may see
 //! (CHAT-8).
 
+use super::hears;
 use crate::objects::Product;
 use agents::ops::Agent;
 use agents::own::{self, Task};
 use agents::work::{Outcome, Session};
 use chat::answers::{self, Asked};
-use chat::model::{MessageProgress, TaskState};
+use chat::messages::{self, New};
+use chat::model::{Message, MessageProgress, TaskState};
+use chat::spot::message_by_id;
 use kernel::{Actor, Author, Event, Fault, Level, Member, Tx, View};
 use serde_json::{Value, json};
 use workflows::definition::Kind;
 use workflows::engine::{Doing, Start, version};
 use workflows::expr::cut;
-use workflows::model::{Cause, Run, RunState, StartedBy};
+use workflows::model::{Cause, Run, RunState, StartedBy, run_subject};
 use workflows::triggers::{listening, seen};
 
 /// Rings right after a message mentioned an agent.
@@ -55,6 +58,9 @@ pub fn begin(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
         let p = progress(TaskState::Working, "Reading what you added");
         return answers::go_on::<Product>(tx, &who, &at_it, None, p);
     }
+    if goes_on_with(tx, &a, &agent)? {
+        return Ok(());
+    }
     answers::let_in(tx, &agent, &a.message.place)?;
     let started = match start(tx, &a, &agent, payload["event"].clone())? {
         Ok(run) => acting(tx, &run.id)?.map(|(who, _)| who).ok_or_else(String::new),
@@ -77,6 +83,40 @@ pub fn begin(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
     }
 }
 
+/// If it is at work on what the conversation is about, whoever may steer it means that work, and no second one
+/// begins beside it. Whether that is so.
+fn goes_on_with(tx: &mut Tx, a: &Asked, agent: &Member) -> Result<bool, Fault> {
+    let m = &a.message;
+    let about = about(tx, m)?;
+    let Some(at_it) = hears::at_work(tx, &about)?.into_iter().find(|w| w.session.agent == agent.id) else {
+        return Ok(false);
+    };
+    // What runs do is decided by their workflows. They do not steer each other.
+    if m.run.is_some() || !hears::tell(tx, &at_it, m)? {
+        return Ok(false);
+    }
+    let doing = Doing::load(tx, &at_it.run.id)?;
+    let who = speaker(&doing, &agent.id);
+    let answers_already = tx.get::<answers::Answering>(&at_it.run.id)?.is_some();
+    let said = "I am at work on this, and read it before I go on.";
+    let done = if answers_already || doing.workflow.of_agent.as_ref() != Some(&agent.id) {
+        let text = format!("{said} What comes of it is in {}.", run_subject(&at_it.run.id));
+        let new = New { text, quietly: true, ..New::default() };
+        messages::post::<Product>(tx, &who, &a.conversation, new).map(|_| ())
+    } else {
+        answers::begin::<Product>(tx, &who, a, said.into(), progress(TaskState::Working, "Reading what you added"))
+    };
+    match done {
+        Err(Fault::Refused(_)) => Ok(true),
+        done => done.map(|()| true),
+    }
+}
+/// What a message is about, also if it is below another.
+fn about(v: &View, m: &Message) -> Result<String, Fault> {
+    let root = m.conversation.strip_prefix("thread:").map(|root| message_by_id(v, root)).transpose()?.flatten();
+    Ok(root.map_or_else(|| m.conversation.clone(), |r| r.conversation))
+}
+
 /// Whoever is behind the message, and the program or run that wrote it.
 fn by(a: &Asked) -> Author {
     Author { member: a.by.clone(), ..a.message.author() }
@@ -90,12 +130,19 @@ fn start(tx: &mut Tx, a: &Asked, agent: &Member, event: Value) -> Result<Result<
     let parent = m.run.as_ref().map(|r| tx.get::<Run>(r)).transpose()?.flatten();
     let cause =
         Cause { by: StartedBy::Event, event, author: Some(by(a)), run: m.run.clone(), repeats: None, replays: None };
-    let text = format!(
+    let mut text = format!(
         "You were mentioned in {}, in a message to you:\n\n{}\n\nDo what it asks. Your report is shown there as your \
          answer, to everyone who reads the conversation, so write it to them. You do not have to post it yourself.",
         m.conversation,
         answers::said(tx, m)?,
     );
+    let about = about(tx, m)?;
+    if hears::at_work(tx, &about)?.iter().any(|w| w.session.agent == agent.id) {
+        text += &format!(
+            "\n\nYou are at work on {about} already, in another task that whoever wrote this may not steer. Do not do \
+             that work here as well. If they ask for a change to it, say that whoever gave you that task can tell you."
+        );
+    }
     let start = Start {
         asked_by: Some(a.by.clone()),
         audience: Some(m.place.clone()),
@@ -117,8 +164,10 @@ fn start(tx: &mut Tx, a: &Asked, agent: &Member, event: Value) -> Result<Result<
 pub(crate) fn acting(v: &View, run: &str) -> Result<Option<(Actor, Doing)>, Fault> {
     let doing = Doing::load(v, run)?;
     let Some(agent) = doing.workflow.of_agent.clone() else { return Ok(None) };
-    let who = doing.agent(&agent, kernel::Caps::only(Level::Manage));
-    Ok(Some((Actor { caps: doing.whoever().caps, ..who }, doing)))
+    Ok(Some((speaker(&doing, &agent), doing)))
+}
+fn speaker(doing: &Doing, agent: &str) -> Actor {
+    Actor { caps: doing.whoever().caps, ..doing.agent(agent, kernel::Caps::only(Level::Manage)) }
 }
 
 /// A run went on or ended. If it answers someone, that shows.

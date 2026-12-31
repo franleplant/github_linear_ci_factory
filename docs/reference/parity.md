@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-855 views and actions. 795 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+856 views and actions. 796 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -202,6 +202,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Follow | chat | `chat_follow` | `plumbline chat follow` |
 | Message | chat | `chat_get` | `plumbline chat get` |
 | Groups | chat | `chat_groups` | `plumbline chat groups` |
+| Agents that hear you | agents, chat | `chat_hears` | `plumbline chat hears` |
 | Join channel | chat | `chat_join_channel` | `plumbline chat join-channel` |
 | Stay in channels | chat | `chat_keep_channels` | `plumbline chat keep-channels` |
 | Leave channel | chat | `chat_leave_channel` | `plumbline chat leave-channel` |

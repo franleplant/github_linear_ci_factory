@@ -228,7 +228,7 @@ const PAGES: [(&str, &str); 7] = [
 fn is_number(s: &str) -> bool {
     (1..=7).contains(&s.len()) && !s.starts_with('0') && s.bytes().all(|b| b.is_ascii_digit())
 }
-fn pull(v: &View, id: &str) -> Result<Option<Pull>, Fault> {
+pub(crate) fn pull(v: &View, id: &str) -> Result<Option<Pull>, Fault> {
     if is_number(id) { v.get::<Pull>(&id.parse().unwrap_or_default()) } else { Ok(None) }
 }
 /// Whether to offer this reader to approve it from elsewhere: they may, none of the work is theirs,
@@ -293,6 +293,9 @@ fn evidence_card(object: &str, kind: &str, page: &str, g: Glance) -> Card {
 }
 
 impl Objects for Product {
+    fn hears(v: &View, conversation: &str, place: &Scope) -> Result<Vec<chat::hears::Hears>, Fault> {
+        crate::bridges::who_hears(v, conversation, place)
+    }
     fn first_run(v: &View, run: &str) -> Result<String, Fault> {
         let mut first = run.to_owned();
         // Runs lead to others only so many times (WF-13), so this ends.

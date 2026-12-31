@@ -538,6 +538,24 @@ check = "a_direct_message_needs_no_mention_and_its_answer_is_new_once_it_is_ther
 limits = "One example through the operations. The screens are not covered."
 
 [[claim]]
+supports = ["CHAT-8", "FAC-7"]
+claim = "An agent at work reads what someone who may steer it writes on its ticket, under its run or below its answer, unless they name somebody. Naming it there reaches that work and begins no second one. It is not told what others write, and those who may not steer it get work of their own if they name it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/mentions.rs"
+check = "an_agent_at_work_reads_what_is_written_on_its_ticket_and_its_run"
+limits = "One ticket, one agent and two people, with a stand-in for the model. Comments on a pull request reach the agent only if they name it. Whoever writes counts with their own access, also if they write through a program with less."
+
+[[claim]]
+supports = ["CHAT-8", "FAC-7"]
+claim = "Below the box on a ticket and under a run, a person sees which agents read what they write without being named, whether they read the last message, and when nobody does."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/is-heard.spec.ts"
+check = "a person writes where an agent works, sees who reads it, and is heard by the work that is under way"
+limits = "One story in Chromium with one agent. The script plays the machine and the program, and a stand-in plays the model."
+
+[[claim]]
 supports = ["CHAT-8"]
 claim = "In the web app an agent that is mentioned does the work, shows how far it is, and answers in the thread."
 level = "demonstrated"

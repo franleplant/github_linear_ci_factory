@@ -167,7 +167,8 @@ pub fn tell(tx: &mut Tx, run: &str, by: Author, text: &str, untrusted: bool) -> 
     let Some(s) = tx.get::<Session>(&(run.to_owned(), 0, 0))? else { return Ok(false) };
     tell_one(tx, s, by, text, untrusted)
 }
-fn tell_one(tx: &mut Tx, mut s: Session, by: Author, text: &str, untrusted: bool) -> Result<bool, Fault> {
+/// The same for one agent of a run, whatever step it is in.
+pub fn tell_one(tx: &mut Tx, mut s: Session, by: Author, text: &str, untrusted: bool) -> Result<bool, Fault> {
     let over = tx.get::<StepRun>(&s.key())?.is_none_or(|s| s.state.is_over());
     if over || s.phase == work::Phase::Ended || s.told.len() >= 50 {
         return Ok(false);
