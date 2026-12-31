@@ -82,9 +82,18 @@ pub(crate) fn question(v: &View, s: &Session, what: &Use) -> Result<Result<Value
     }
     // An option that approves something is for a person themselves, and never for another agent.
     let approves = q.options.iter().any(|o| o["approves"] == true);
-    let mut ask = q.ask;
+    let (mut ask, mut or_else) = (q.ask, Vec::new());
     if ask.is_empty() {
         ask = whoever(v, s, &run)?;
+        // What a ticket means is best known to whoever wrote it. What needs an approval, or would be done with an
+        // answer, stays with those who asked for the work.
+        let means = !approves && q.options.iter().all(|o| o["does"].is_null());
+        let wrote = v.service::<Wrote>().ok().filter(|_| means);
+        if let Some(w) = wrote.map(|w| (w.0)(v, &run)).transpose()?.flatten()
+            && !ask.contains(&w)
+        {
+            or_else = std::mem::replace(&mut ask, vec![w]);
+        }
     }
     // It also shows at what the work is about, if that is an object.
     let subject = run.cause.event["subject"].as_str().unwrap_or_default();
@@ -96,10 +105,13 @@ pub(crate) fn question(v: &View, s: &Session, what: &Use) -> Result<Result<Value
     let deadline = q.hours.map(|h| v.now() + (h.clamp(0.0, 8760.0) * 3_600_000.0) as u64);
     Ok(Ok(json!({
         "conversation": run_subject(&s.run), "question": q.question, "options": q.options,
-        "recommended": q.recommended, "looked_up": q.looked_up, "ask": ask, "needs_person": approves, "deadline": deadline,
+        "recommended": q.recommended, "looked_up": q.looked_up, "ask": ask, "or_else": or_else, "needs_person": approves, "deadline": deadline,
         "on_silence": on_silence, "about": about,
     })))
 }
+/// Filled in by `crates/app`: who wrote what a run was begun for, if that is a person who may still change it.
+pub struct Wrote(pub fn(&View, &Run) -> Result<Option<String>, Fault>);
+
 /// With nobody named: the person who asked for the work, or else the people who answer for the agent.
 fn whoever(v: &View, s: &Session, run: &Run) -> Result<Vec<String>, Fault> {
     if let Some(p) = &run.asked_by

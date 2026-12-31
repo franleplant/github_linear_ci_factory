@@ -2861,3 +2861,21 @@ covers = "code"
 file = "web/e2e/like-another.spec.ts"
 check = "a person adds an agent like one that works, and sees that it cannot do what it is said to"
 limits = "One story in Chromium with two agents and two tickets, with a script in place of the model."
+
+[[claim]]
+supports = ["FAC-8", "NAV-14"]
+claim = "What an agent asks about a ticket that it was given is asked of whoever wrote the ticket, if they are a person who may still change it. After four hours without an answer whoever gave it out is asked too. An approval is asked only of whoever asked for the work. The next one who begins on the ticket reads the answer, and what an agent took for granted stands with the work that it says is done."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "whoever_wrote_a_ticket_is_asked_what_it_means_and_a_guess_is_named_with_the_result"
+limits = "Two people and one agent, with a script in place of the model. Whether a real agent notices that a ticket is vague, asks before it begins and names what it took for granted is up to its model. Agents that run elsewhere are not covered."
+
+[[claim]]
+supports = ["FAC-8", "NAV-14"]
+claim = "Three or more questions of agents about what tickets mean are one line in the inbox and one page, where each is answered with one of its own options or in own words. Work that rests on a guess is marked among the work that agents say is done."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/asks-what-it-means.spec.ts"
+check = "whoever wrote vague tickets answers all questions on one page, and a guess is named beside the result"
+limits = "One story in Chromium with four agents and four tickets, with a script in place of the model."

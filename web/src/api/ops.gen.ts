@@ -415,6 +415,8 @@ export type AgentOutcome = {
   produced?: (string)[];
   /** What was asked for and not done, and why. */
   not_done?: (string)[];
+  /** What it took for granted where nobody had said, one sentence each. */
+  assumed?: (string)[];
   /** What a person should look at. */
   attention?: (string)[];
   /** Whether it ran tests, and how they went. Compared with what was recorded (FAC-30). */
@@ -776,6 +778,8 @@ export type AskedAlike = {
   key: string;
   /** The workflow that asks, such as `workflow:x7k2`. Absent if an agent or a person asks by themselves. */
   workflow?: string | null;
+  /** Agents ask what the ticket that they were given means. The questions and their options differ. */
+  tickets?: boolean;
 };
 /** What a question was, without its answer. */
 export type AskedBefore = {
@@ -2356,6 +2360,8 @@ export type Decision = {
   settled?: DecisionSettled | null;
   /** Who said that they will answer it. The others are not reminded of it any more. */
   taken?: string | null;
+  /** Who is asked too if none of those named answered or took it in time. Empty once they were. */
+  or_else?: (string)[];
   /** How it came to whoever has it now, if not by being asked. Oldest first. */
   handed?: (DecisionHanded)[];
   state: Outcome;
@@ -3877,6 +3883,8 @@ export type HandedIn = {
   evidence: boolean;
   /** What is left all the same, from the next step in its note and the open parts of its plan. */
   left: (string)[];
+  /** What its agent took for granted where nobody had said. If that is wrong, so is the rest. */
+  assumed?: (string)[];
   /** What someone had said was missing when it came back before. */
   asked?: string | null;
   /** The agent has finished no ticket yet, so nobody knows how it works. */
@@ -4565,6 +4573,8 @@ export type LastWords = {
   said: string;
   /** What it says that it did not do. */
   not_done: (string)[];
+  /** What it took for granted where nobody had said. */
+  assumed?: (string)[];
   /** What it made for this ticket, such as `document:x7k2`, as far as you can see it. */
   made: (string)[];
   /** Its run recorded evidence. */
@@ -15498,6 +15508,8 @@ export interface Ops {
   settled?: DecisionSettled | null;
   /** Who said that they will answer it. The others are not reminded of it any more. */
   taken?: string | null;
+  /** Who is asked too if none of those named answered or took it in time. Empty once they were. */
+  or_else?: (string)[];
   /** How it came to whoever has it now, if not by being asked. Oldest first. */
   handed?: (DecisionHanded)[];
   state: Outcome;
@@ -15545,6 +15557,8 @@ export interface Ops {
   looked_up?: (string)[];
   /** Members who should answer. With nobody named, anyone with write access can. */
   ask?: (string)[];
+  /** Members who are asked too if none of those in `ask` answered or took it within four hours. */
+  or_else?: (string)[];
   /** Only a person can answer, with their own sign-in. */
   needs_person?: boolean;
   /** Milliseconds since 1970. */
@@ -15599,6 +15613,8 @@ export interface Ops {
   settled?: DecisionSettled | null;
   /** Who said that they will answer it. The others are not reminded of it any more. */
   taken?: string | null;
+  /** Who is asked too if none of those named answered or took it in time. Empty once they were. */
+  or_else?: (string)[];
   /** How it came to whoever has it now, if not by being asked. Oldest first. */
   handed?: (DecisionHanded)[];
   state: Outcome;
@@ -15665,6 +15681,8 @@ export interface Ops {
   settled?: DecisionSettled | null;
   /** Who said that they will answer it. The others are not reminded of it any more. */
   taken?: string | null;
+  /** Who is asked too if none of those named answered or took it in time. Empty once they were. */
+  or_else?: (string)[];
   /** How it came to whoever has it now, if not by being asked. Oldest first. */
   handed?: (DecisionHanded)[];
   state: Outcome;
@@ -15768,6 +15786,8 @@ export interface Ops {
   settled?: DecisionSettled | null;
   /** Who said that they will answer it. The others are not reminded of it any more. */
   taken?: string | null;
+  /** Who is asked too if none of those named answered or took it in time. Empty once they were. */
+  or_else?: (string)[];
   /** How it came to whoever has it now, if not by being asked. Oldest first. */
   handed?: (DecisionHanded)[];
   state: Outcome;
@@ -15832,6 +15852,8 @@ export interface Ops {
   settled?: DecisionSettled | null;
   /** Who said that they will answer it. The others are not reminded of it any more. */
   taken?: string | null;
+  /** Who is asked too if none of those named answered or took it in time. Empty once they were. */
+  or_else?: (string)[];
   /** How it came to whoever has it now, if not by being asked. Oldest first. */
   handed?: (DecisionHanded)[];
   state: Outcome;
@@ -15997,6 +16019,8 @@ export interface Ops {
   settled?: DecisionSettled | null;
   /** Who said that they will answer it. The others are not reminded of it any more. */
   taken?: string | null;
+  /** Who is asked too if none of those named answered or took it in time. Empty once they were. */
+  or_else?: (string)[];
   /** How it came to whoever has it now, if not by being asked. Oldest first. */
   handed?: (DecisionHanded)[];
   state: Outcome;
@@ -16057,6 +16081,8 @@ export interface Ops {
   settled?: DecisionSettled | null;
   /** Who said that they will answer it. The others are not reminded of it any more. */
   taken?: string | null;
+  /** Who is asked too if none of those named answered or took it in time. Empty once they were. */
+  or_else?: (string)[];
   /** How it came to whoever has it now, if not by being asked. Oldest first. */
   handed?: (DecisionHanded)[];
   state: Outcome;
@@ -28405,7 +28431,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "decisions.answer": { title: "Answer", about: "Chooses an option of an open decision, or answers in your own words. Only the first answer counts. To decide differently later, use `decisions.change`.", query: false, destructive: false, needs: ["decision","option"], fields: {"decision":"text","option":"json","comment":"text","own_words":"text"} },
   "decisions.answer_together": { title: "Answer together", about: "Gives one answer to the same question from several. They have to ask the same, with the same options, in the same place, and about the same kind of thing. A question that approves something is always answered by itself.", query: false, destructive: false, needs: ["decisions","option"], fields: {"decisions":"texts","option":"json","comment":"text","own_words":"text"} },
   "decisions.answers": { title: "Answers to you", about: "How the questions ended that you asked, as far as you have not said that you read it. Over MCP they come by themselves with whatever you do next, once.", query: true, destructive: false, needs: [], fields: {} },
-  "decisions.ask": { title: "Ask for a decision", about: "Asks a question with options where people talk. Say what happens for each option, which you recommend, and what happens if nobody answers in time. Go on with what does not depend on it. An agent is told the answer with the next thing it does here over MCP, or finds it with `decisions.answers`.", query: false, destructive: false, needs: ["conversation","question","options"], fields: {"conversation":"text","question":"text","options":"json","recommended":"json","looked_up":"texts","ask":"texts","needs_person":"flag","deadline":"json","on_silence":"json","about":"texts","instead_of":"text","from_message":"text"} },
+  "decisions.ask": { title: "Ask for a decision", about: "Asks a question with options where people talk. Say what happens for each option, which you recommend, and what happens if nobody answers in time. Go on with what does not depend on it. An agent is told the answer with the next thing it does here over MCP, or finds it with `decisions.answers`.", query: false, destructive: false, needs: ["conversation","question","options"], fields: {"conversation":"text","question":"text","options":"json","recommended":"json","looked_up":"texts","ask":"texts","or_else":"texts","needs_person":"flag","deadline":"json","on_silence":"json","about":"texts","instead_of":"text","from_message":"text"} },
   "decisions.change": { title: "Change the answer", about: "Decides differently what was already answered. The first answer stays on record, and a new decision that replaces it has the new answer. Whoever asked is told. What they did meanwhile is not taken back.", query: false, destructive: false, needs: ["decision","option"], fields: {"decision":"text","option":"json","comment":"text","own_words":"text"} },
   "decisions.end_standing": { title: "End a standing answer", about: "Asks people again from now on, also in runs that it already let go on: what they have not done yet, they ask again. What was done stays.", query: false, destructive: false, needs: ["id","reason"], fields: {"id":"text","reason":"text"} },
   "decisions.get": { title: "Decision", about: "A decision, its options, the ticket and goal it is for, what waits for it, and how it ended.", query: true, destructive: false, needs: ["decision"], fields: {"decision":"text"} },

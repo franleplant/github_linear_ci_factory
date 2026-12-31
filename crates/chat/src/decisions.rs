@@ -38,6 +38,9 @@ pub struct AskIn {
     /// Members who should answer. With nobody named, anyone with write access can.
     #[serde(default)]
     pub ask: Vec<String>,
+    /// Members who are asked too if none of those in `ask` answered or took it within four hours.
+    #[serde(default)]
+    pub or_else: Vec<String>,
     /// Only a person can answer, with their own sign-in.
     #[serde(default)]
     pub needs_person: bool,
@@ -159,6 +162,7 @@ pub fn ask<O: Objects>(
         recommended: i.recommended,
         looked_up,
         ask: i.ask,
+        or_else: i.or_else,
         told: tell.to_vec(),
         needs_person: i.needs_person,
         deadline: i.deadline,
@@ -202,7 +206,7 @@ pub fn ask<O: Objects>(
     if let Some(due) = d.deadline {
         tx.at(DEADLINE, &d.place, json!({ "decision": d.id }), due)?;
     }
-    if d.ask.is_empty() && settled.is_none() {
+    if (d.ask.is_empty() || !d.or_else.is_empty()) && settled.is_none() {
         tx.at(holding::MOVE_ON, &d.place, json!({ "decision": d.id }), tx.now().saturating_add(holding::WAIT))?;
     }
     let ask = if settled.is_some() { Vec::new() } else { d.ask.clone() };

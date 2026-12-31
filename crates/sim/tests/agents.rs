@@ -5378,3 +5378,106 @@ fn an_agent_like_another_has_its_skills_and_one_that_gives_up_twice_gets_no_more
     let counts = ["done", "gave_up", "in_a_row"].map(|k| tried[0][k].clone());
     assert_eq!(counts, [json!(1), json!(4), json!(1)]);
 }
+
+/// What a ticket means is asked of whoever wrote it, before the agent begins. Whoever gave it out is asked too once
+/// nobody answered for hours, and what the agent took for granted stands beside the result.
+#[test]
+fn whoever_wrote_a_ticket_is_asked_what_it_means_and_a_guess_is_named_with_the_result() {
+    const HOUR: u64 = 3_600_000;
+    let o = Org::new().with_a_model();
+    let settle = |now: u64| {
+        let e = &o.engine;
+        while e.registry().timers.keys().any(|kind| e.ring("r", kind, now).unwrap())
+            || e.registry().workers.values().any(|work| work(e, "r", now).unwrap())
+        {}
+    };
+    let ana = o.person("Ana", Some("manage"));
+    let ben = o.person("Ben", Some("write"));
+    let helper = o.agent(&o.owner, TOOLS).unwrap()["agent"]["id"].as_str().unwrap().to_owned();
+    o.script.answers(|r| {
+        let all = format!("{:?}", r.turns);
+        let options = |more: Value| {
+            let mut second = json!({ "label": "All of them", "consequence": "I write to 1,240." });
+            second.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            json!([{ "label": "Only in town", "consequence": "I write to 310." }, second])
+        };
+        let ask = |more: Value| {
+            let q = "Does it go to all of them?";
+            ("ask", json!({ "question": q, "options": options(more), "recommended": 0, "looked_up": ["The ticket says both."] }))
+        };
+        let ticket = all.split("ticket:").nth(1).unwrap().split(' ').next().unwrap().to_owned();
+        vec![match r.turns.len() {
+            1 => ("use", json!({ "operation": "tickets.context", "input": { "ticket": ticket } })),
+            3 if all.contains("Newsletter") => ask(json!({})),
+            3 if all.contains("Delete") => ask(json!({ "approves": true })),
+            _ => ("finish", json!({ "outcome": "done", "summary": "Sent.", "assumed": ["English is enough.", " "] })),
+        }]
+    });
+    let give = |now: u64, title: &str| {
+        let t = json!({ "team": "core", "title": title, "unrelated": true });
+        let t = o.at(now, &ben, "tickets.create", t).unwrap()["id"].as_str().unwrap().to_owned();
+        o.at(now, &ana, "tickets.give", json!({ "ticket": t, "agent": helper })).unwrap();
+        settle(now);
+        t
+    };
+    let needs = |now: u64, who: &str, kind: &str| {
+        let all = o.at(now, who, "home.show", json!({})).unwrap()["needs"].clone();
+        all.as_array().unwrap().iter().filter(|n| n["kind"] == kind).cloned().collect::<Vec<_>>()
+    };
+
+    // Ben wrote it, so only he is asked, though Ana gave it out.
+    let letter = give(10, "Newsletter to everyone in town");
+    let (his, hers) = (needs(10, &ben, "decision"), needs(10, &ana, "decision"));
+    assert_eq!((his.len(), hers.len()), (1, 0), "{his:?} {hers:?}");
+    assert_eq!(
+        (&his[0]["alike"]["tickets"], &his[0]["for"]["ticket"]),
+        (&json!(true), &json!(format!("ticket:{letter}")))
+    );
+    // Nobody answers. After four hours she is asked too, and he still can answer.
+    let later = 10 + 4 * HOUR;
+    settle(later - 1);
+    assert!(needs(later - 1, &ana, "decision").is_empty());
+    settle(later);
+    let hers = needs(later, &ana, "decision");
+    assert_eq!((hers.len(), needs(later, &ben, "decision").len()), (1, 1));
+    assert!(hers[0]["what"].as_str().unwrap().starts_with("Nobody took this in time"), "{hers:?}");
+    let answer = json!({ "decision": hers[0]["about"].as_str().unwrap().trim_start_matches("decision:"), "option": 0 });
+    o.at(later, &ben, "decisions.answer", answer).unwrap();
+    settle(later);
+    assert!(needs(later, &ana, "decision").is_empty());
+    // The next one who begins on it reads the answer.
+    let context = o.at(later, &ana, "tickets.context", json!({ "ticket": letter })).unwrap();
+    assert!(context["sections"].as_array().unwrap().iter().any(|s| s["text"] == "Decided: Only in town"), "{context}");
+
+    // What it took for granted stands with the result, for whoever looks at it.
+    let done = needs(later, &ana, "look");
+    assert_eq!(done[0]["handed_in"]["assumed"], json!(["English is enough."]), "{done:?}");
+    let page = o.at(later, &ana, "tickets.get", json!({ "ticket": letter })).unwrap();
+    assert_eq!(page["word"]["last"]["assumed"], json!(["English is enough."]));
+
+    // She gave out another one and leaves. Whoever answers for the agent is asked in her place.
+    let cleo = o.person("Cleo", Some("write"));
+    let fourth = json!({ "team": "core", "title": "Newsletter for bakers", "unrelated": true });
+    let fourth = o.at(later, &ben, "tickets.create", fourth).unwrap()["id"].as_str().unwrap().to_owned();
+    o.at(later, &cleo, "tickets.give", json!({ "ticket": fourth, "agent": helper })).unwrap();
+    settle(later);
+    o.ok(&o.owner, "access.remove_member", json!({ "member": cleo, "why": "Moved on." }));
+    settle(later + 4 * HOUR);
+    let all =
+        o.at(later + 4 * HOUR, &o.owner, "decisions.list", json!({ "about": format!("ticket:{fourth}") })).unwrap();
+    assert_eq!(all["items"][0]["decision"]["ask"], json!([ben, o.owner]), "{all}");
+    let later = later + 4 * HOUR;
+
+    // An approval is for whoever asked for the work, and so is all of it once the writer may change nothing there.
+    let asked = |t: &str| {
+        let all = o.at(later, &o.owner, "decisions.list", json!({ "about": format!("ticket:{t}") })).unwrap();
+        all["items"][0]["decision"]["ask"].clone()
+    };
+    assert_eq!(asked(&give(later, "Delete the old letters")), json!([ana]));
+    let third = json!({ "team": "core", "title": "Newsletter for the summer", "unrelated": true });
+    let third = o.at(later, &ben, "tickets.create", third).unwrap()["id"].as_str().unwrap().to_owned();
+    o.ok(&o.owner, "access.give", json!({ "place": "team:core", "to": { "member": ben }, "level": "read" }));
+    o.at(later, &ana, "tickets.give", json!({ "ticket": third, "agent": helper })).unwrap();
+    settle(later);
+    assert_eq!(asked(&third), json!([ana]));
+}
