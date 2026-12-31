@@ -9531,11 +9531,11 @@ export type Tried = {
   member: string;
   /** Such as `rust` or `design`. */
   ability: string;
-  /** How many it said are done. */
+  /** How many of them were finished. */
   done: number;
   /** How many it gave up. */
   gave_up: number;
-  /** How many it gave up since it did one, or since someone said once more that it can do them. */
+  /** How many it gave up since it did one, or since someone else said once more that it can do them. */
   in_a_row: number;
 };
 export type TroubleKind = "undone" | "fruitless" | "circle" | "nothing" | "twice" | "spending" | "invented" | "passed_on";

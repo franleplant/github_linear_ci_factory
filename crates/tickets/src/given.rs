@@ -8,6 +8,7 @@
 use crate::life::{self, load};
 use crate::model::{Category, Ticket, said, subject};
 use crate::ops::{Detail, Get, GetIn};
+use crate::suits::Came;
 use crate::{operation, ops};
 use kernel::*;
 use schemars::JsonSchema;
@@ -178,7 +179,8 @@ pub fn ended(tx: &mut Tx, ticket: &str, run: &str, how: Ended) -> Result<(), Fau
         let tells = if how == Ended::OnPurpose { None } else { who_knows(tx, &g)? };
         let done = how == Ended::Done && t.hold.is_some() && crate::links::closers(tx, &t.id)?.is_empty();
         if matches!(how, Ended::Done | Ended::GaveUp) {
-            crate::suits::note(tx, &g.agent, &t, how == Ended::Done)?;
+            let came = if how == Ended::Done { Came::SaysDone } else { Came::GaveUp };
+            crate::suits::note(tx, &g.agent, &t, came)?;
         }
         tx.put(&Given { ended: Some(tx.now()), tells, done, ..g })?;
         if done {
