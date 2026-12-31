@@ -5,6 +5,8 @@
 .told ol { list-style: none; padding: 0; display: grid; gap: var(--s1); min-inline-size: 0; }
 .told ol > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: var(--s3); }
 .told .sentence { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s2); }
+/* A long title in it is cut, instead of widening the page. */
+.told .sentence > * { min-inline-size: 0; max-inline-size: 100%; }
 .told > .alike > button { grid-column: 2; justify-self: start; }
 /* The page says who it is about, so its lines do not. */
 .told.by-one .sentence .by > .who { display: none; }
