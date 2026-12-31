@@ -59,11 +59,17 @@ pub struct CameTo {
 /// What there is to look at before someone says that a goal is reached.
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct GoalOutcome {
-    /// A person said that the project is done. Until then nobody did, whatever its state says.
+    /// A person said that the project is over, and nothing came after that. An agent that says so does not settle it.
     pub settled: bool,
+    /// A person said that it is done, and a ticket of it was closed after that.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub outdated: bool,
     pub cancelled: Vec<NotDone>,
     /// Those with most against them first, 100 at most.
     pub finished: Vec<CameTo>,
+    /// Tickets of it that are in places you cannot see, also cancelled ones. Nothing here says what came of them.
+    #[serde(default)]
+    pub hidden: u32,
 }
 
 fn rests_on(v: &View, t: &Ticket) -> Result<RestsOn, Fault> {
@@ -98,19 +104,52 @@ pub fn all_closed(v: &View, p: &Project) -> Result<bool, Fault> {
         Ok(done)
     })
 }
-/// A person said it, and no agent or program for them.
-pub fn is_settled(v: &View, p: &Project) -> Result<bool, Fault> {
-    let Some(by) = p.state_by.as_ref().filter(|_| p.state.over()) else { return Ok(p.state.over()) };
-    let person = v.as_system("only whether it was a person", |v| v.get::<Member>(&by.member))?;
-    let person = person.is_some_and(|m| !m.is_agent()) && by.run.is_none() && by.client.is_none();
-    Ok(p.state == ProjectState::Cancelled || person)
+/// Whose word it is that a project is over.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ended {
+    /// It is not over.
+    No,
+    /// Only an agent or a program says so.
+    Unheard,
+    /// A person said that it is done, and a ticket of it was closed after that.
+    Outdated,
+    /// A person said so.
+    Settled,
+}
+pub fn ended(v: &View, p: &Project) -> Result<Ended, Fault> {
+    if !p.state.over() {
+        return Ok(Ended::No);
+    }
+    // Nobody changed its state since it was created, so it came that way.
+    let (Some(by), Some(at)) = (&p.state_by, p.state_at) else { return Ok(Ended::Settled) };
+    v.as_system("only whether it was a person, and whether anything came after that", |v| {
+        let person = v.get::<Member>(&by.member)?.is_some_and(|m| !m.is_agent());
+        if !person || by.run.is_some() || by.client.is_some() {
+            return Ok(Ended::Unheard);
+        }
+        // Whoever gave it up knows that its tickets are closed one after another.
+        if p.state == ProjectState::Cancelled {
+            return Ok(Ended::Settled);
+        }
+        let all = v.by::<Ticket>("project", &(&p.id,), None, usize::MAX)?.items;
+        let later = all.iter().any(|t| t.temporary_until.is_none() && t.closed_at.is_some_and(|c| c > at));
+        Ok(if later { Ended::Outdated } else { Ended::Settled })
+    })
 }
 
-/// Absent while a ticket is open or none is done. `all` are its tickets that the reader can see.
+/// Absent while a ticket is open or none is done, unless an agent says that it is over. `all` are its tickets that the
+/// reader can see.
 pub(crate) fn of(v: &View, p: &Project, all: &[Ticket]) -> Result<Option<GoalOutcome>, Fault> {
-    if !all_closed(v, p)? {
+    let ended = ended(v, p)?;
+    if ended != Ended::Unheard && !all_closed(v, p)? {
         return Ok(None);
     }
+    let there = v.as_system("only how many there are is told", |v| {
+        let all = v.by::<Ticket>("project", &(&p.id,), None, usize::MAX)?.items;
+        Ok(all.iter().filter(|t| t.temporary_until.is_none()).count())
+    })?;
+    let hidden = there.saturating_sub(all.iter().filter(|t| t.temporary_until.is_none()).count());
+    let hidden = u32::try_from(hidden).unwrap_or(u32::MAX);
     let mut cancelled = Vec::new();
     let mut finished = Vec::new();
     for t in all.iter().filter(|t| t.temporary_until.is_none()) {
@@ -140,7 +179,13 @@ pub(crate) fn of(v: &View, p: &Project, all: &[Ticket]) -> Result<Option<GoalOut
         Ok(CameTo { ticket: t.brief(v.now()), rests_on, left: last.not_done, assumed: last.assumed, found })
     };
     let finished = finished.into_iter().take(SHOWN).map(words).collect::<Result<_, _>>()?;
-    Ok(Some(GoalOutcome { settled: is_settled(v, p)?, cancelled, finished }))
+    Ok(Some(GoalOutcome {
+        settled: ended == Ended::Settled,
+        outdated: ended == Ended::Outdated,
+        cancelled,
+        finished,
+        hidden,
+    }))
 }
 fn short(text: &str) -> String {
     if text.chars().count() <= FOUND {
@@ -149,10 +194,12 @@ fn short(text: &str) -> String {
     text.chars().take(FOUND - 1).collect::<String>().trim_end().to_owned() + "…"
 }
 
-/// A goal of which every ticket is closed, and nobody said whether it is reached.
+/// A goal of which every ticket is closed or that an agent says is over, and no person said whether it is reached.
 pub struct Unsettled {
     pub project: Project,
     pub outcome: GoalOutcome,
+    /// How many of its tickets that the reader can see are open, though an agent says that it is over.
+    pub open: usize,
     /// When the last ticket was closed.
     pub since: u64,
 }
@@ -160,7 +207,7 @@ pub struct Unsettled {
 pub fn unsettled(v: &View, me: &str, most: usize) -> Result<Vec<Unsettled>, Fault> {
     let mut all = v.by::<Project>("over", &(false,), None, most)?.items;
     for p in v.by::<Project>("over", &(true,), None, most)?.items {
-        if !is_settled(v, &p)? {
+        if ended(v, &p)? != Ended::Settled {
             all.push(p);
         }
     }
@@ -175,7 +222,9 @@ pub fn unsettled(v: &View, me: &str, most: usize) -> Result<Vec<Unsettled>, Faul
             continue;
         }
         let since = tickets.iter().filter_map(|t| t.closed_at).max().unwrap_or(p.changed_at);
-        found.push(Unsettled { project: p, outcome, since });
+        let open = tickets.iter().filter(|t| t.temporary_until.is_none() && !t.category.is_closed()).count();
+        let since = if open > 0 { p.state_at.unwrap_or(since) } else { since };
+        found.push(Unsettled { project: p, outcome, open, since });
     }
     Ok(found)
 }

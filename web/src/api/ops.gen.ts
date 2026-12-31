@@ -3860,11 +3860,15 @@ export type GoalMoved = {
 };
 /** What there is to look at before someone says that a goal is reached. */
 export type GoalOutcome = {
-  /** A person said that the project is done. Until then nobody did, whatever its state says. */
+  /** A person said that the project is over, and nothing came after that. An agent that says so does not settle it. */
   settled: boolean;
+  /** A person said that it is done, and a ticket of it was closed after that. */
+  outdated?: boolean;
   cancelled: (NotDone)[];
   /** Those with most against them first, 100 at most. */
   finished: (CameTo)[];
+  /** Tickets of it that are in places you cannot see, also cancelled ones. Nothing here says what came of them. */
+  hidden?: number;
 };
 export type GoalStand = "empty" | "not_begun" | "moves" | "paused" | "waits_for_person" | "stuck" | "finished";
 /** What a project's goal was from some moment on. Whoever began before the latest one may not know it. */
@@ -20699,7 +20703,7 @@ export interface Ops {
   first?: PutFirst | null;
   /** Other projects of its teams that were put first, such as `project:…`. Its own tickets wait for theirs. */
   goes_after?: (string)[];
-  /** What came of its tickets. Only once every one of them is closed, for a person to say whether the goal is reached. */
+  /** What came of its tickets. Only once every one of them is closed or an agent says that it is over, for a person to say whether the goal is reached. */
   outcome?: GoalOutcome | null;
 } };
   /** Says that a project keeps its target although it will be late, so that it no longer needs whoever leads it. Everyone still sees that it is late. It comes back only if the project gets much later or its target changes. Only a person can do it. */

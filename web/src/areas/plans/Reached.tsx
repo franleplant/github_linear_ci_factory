@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import type { GoalOutcome, Ops, RestsOn } from "../../api/ops.gen";
-import { number, t } from "../../text";
+import { number, plural, t } from "../../text";
 import { Act, By, InBrief, Section, Time } from "../../ui";
 import { isOver } from "./state";
 
@@ -55,6 +55,7 @@ export function Reached(p: { detail: Ops["projects.get"]["output"]; add: ReactNo
   const { outcome: o, project: x } = p.detail;
   if (!o) return null;
   const { settled } = o;
+  const gone = x.state === "cancelled";
   const again = !isOver(x);
   const doubtful = o.finished.filter((f) => doubts[f.rests_on]);
   const many = o.cancelled.length + doubtful.length;
@@ -70,11 +71,11 @@ export function Reached(p: { detail: Ops["projects.get"]["output"]; add: ReactNo
     </ul>
   );
   return (
-    <Section title={settled ? t("What came of it") : t("Is the goal reached?")}>
+    <Section title={settled ? t("What came of it") : gone ? t("Give this goal up?") : t("Is the goal reached?")}>
       <div className="stacked">
         {isOver(x) && x.state_by && (
           <p className="ticket-meta">
-            <span className="muted">{settled ? (x.state === "cancelled" ? t("Cancelled by") : t("Reached, says")) : t("No person has said so yet. Marked as done by")}</span>
+            <span className="muted">{settled ? (gone ? t("Given up by") : t("Reached, says")) : o.outdated ? t("Tickets were closed after it was marked as done by") : gone ? t("No person has said so yet. Given up by") : t("No person has said so yet. Marked as done by")}</span>
             <By of={x.state_by} />
             {x.state_at && <Time at={x.state_at} />}
           </p>
@@ -89,10 +90,11 @@ export function Reached(p: { detail: Ops["projects.get"]["output"]; add: ReactNo
           ))}
         <Folded title={t("Done on an agent's word")} all={o.finished.filter((f) => f.rests_on === "word")} />
         <Folded title={t("Shown, or confirmed by a person")} all={o.finished.filter((f) => f.rests_on === "shown" || f.rests_on === "person")} />
+        {(o.hidden ?? 0) > 0 && <p className="muted">{plural(o.hidden ?? 0, { one: "1 ticket is somewhere you cannot see, so what came of it is not here.", other: "{n} tickets are somewhere you cannot see, so what came of them is not here." })}</p>}
         {!settled && (
           <div className="actions">
-            <Act op="projects.edit" primary label={t("It is reached")} input={{ project: x.id, state: "done" }} />
-            {isOver(x) ? <Act op="projects.edit" label={t("Not yet")} input={{ project: x.id, state: "active" }} /> : p.add}
+            <Act op="projects.edit" primary label={gone ? t("Give it up") : t("It is reached")} input={{ project: x.id, state: gone ? "cancelled" : "done" }} />
+            {isOver(x) ? <Act op="projects.edit" label={t("It goes on")} input={{ project: x.id, state: "active" }} /> : p.add}
           </div>
         )}
       </div>

@@ -9,6 +9,7 @@ use crate::direction::Direction;
 use crate::first::{self, PutFirst};
 use crate::model::*;
 use crate::ops::{self, briefs};
+use crate::outcome::{Ended, GoalOutcome};
 use crate::slip::{self, Lateness, Slip, TargetMoved, TicketLeftOut};
 use crate::standing::{Count, Movement, typed, typed_goal};
 use crate::{links, operation, views};
@@ -535,9 +536,9 @@ pub(crate) fn edit(tx: &mut Tx, i: EditIn, because: Option<&Direction>) -> Resul
     if p.state != was {
         (p.state_by, p.state_at) = (Some(tx.actor().author()), Some(tx.now()));
     } else if says
-        && p.state == ProjectState::Done
+        && p.state.over()
         && (tx.actor().is_on_screen() || tx.actor().in_person)
-        && !crate::outcome::is_settled(tx, &p)?
+        && crate::outcome::ended(tx, &p)? != Ended::Settled
     {
         // An agent had said so, and now a person does.
         (p.state_by, p.state_at) = (Some(tx.actor().author()), Some(tx.now()));
@@ -569,7 +570,7 @@ pub(crate) fn edit(tx: &mut Tx, i: EditIn, because: Option<&Direction>) -> Resul
     tx.put(&p)?;
     if p.state == ProjectState::Done
         && (p.state_at, &p.state_by) != (was_like.state_at, &was_like.state_by)
-        && crate::outcome::is_settled(tx, &p)?
+        && crate::outcome::ended(tx, &p)? == Ended::Settled
     {
         crate::outcome::settled(tx, &p)?;
     }
@@ -951,9 +952,9 @@ pub struct ProjectStanding {
     /// Other projects of its teams that were put first, such as `project:…`. Its own tickets wait for theirs.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub goes_after: Vec<String>,
-    /// What came of its tickets. Only once every one of them is closed, for a person to say whether the goal is reached.
+    /// What came of its tickets. Only once every one of them is closed or an agent says that it is over, for a person to say whether the goal is reached.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub outcome: Option<crate::outcome::GoalOutcome>,
+    pub outcome: Option<GoalOutcome>,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct MilestoneStanding {

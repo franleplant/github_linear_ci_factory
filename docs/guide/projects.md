@@ -38,9 +38,9 @@ That every ticket is closed does not say that the goal is reached. Whoever leads
 plumbline projects get $PROJECT
 ```
 
-`cancelled` are the tickets that will not be done, each with the reason that was given. `finished` says for each other ticket what it rests on, those with most against them first: something is left, a guess, only an agent's word, a person's word, or something that shows it. There is no `outcome` while a ticket is open.
+`cancelled` are the tickets that will not be done, each with the reason that was given. `finished` says for each other ticket what it rests on, those with most against them first: something is left, a guess, only an agent's word, a person's word, or something that shows it. `hidden` is how many tickets you cannot see. There is no `outcome` while a ticket is open, unless an agent says that the project is over.
 
-Say that it is reached with `projects edit`, or open a ticket again, or have more tickets proposed. An agent can mark a project as done too, but the person who leads it is still asked.
+Say that it is reached with `projects edit`, or open a ticket again, or have more tickets proposed. An agent can mark a project as done or cancelled too, but the person who leads it is still asked. They are asked again if a ticket is closed after they said that it is reached.
 
 ## Put it first
 
