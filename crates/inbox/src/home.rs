@@ -11,7 +11,7 @@ use rules::home as rule;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// How many are shown. Whoever has more to do than this does not need to see all of it.
 const MOST: usize = 50;
@@ -283,7 +283,8 @@ pub struct LandedThing {
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct Home {
     /// What needs you: open flags and failures in production, then what people wait for, then what
-    /// agents wait for, then the rest, each by how long.
+    /// agents wait for, then the rest, each by how long. At most 50, of which those with the same `alike.key`
+    /// count once. Of each such key there are at most 50 too.
     pub needs: Vec<Need>,
     /// How many more there are.
     pub more: usize,
@@ -330,8 +331,9 @@ impl Query for Show {
         let desk = v.service::<Desk>()?;
         let teams = teams(v, &me)?;
         let all = in_order(v, &me, &teams)?;
-        let more = all.len().saturating_sub(MOST);
-        let needs = all.into_iter().take(MOST).collect();
+        let known = all.len();
+        let needs = first(all);
+        let more = known - needs.len();
 
         let mut agents = now(v, theirs(v, &me, &teams)?)?;
         let visit = v.get::<Visit>(&me)?;
@@ -418,6 +420,29 @@ impl Query for AtWork {
     }
 }
 
+/// As many as are shown. Those that go together count once, so that many of a kind do not push out the rest,
+/// and have a limit of their own.
+fn first(all: Vec<Need>) -> Vec<Need> {
+    let mut kinds: BTreeMap<String, usize> = BTreeMap::new();
+    let mut lines = 0;
+    let mut fits = |n: &Need| {
+        let of_kind = n.alike.as_ref().map(|a| kinds.entry(a.key.clone()).or_default());
+        if let Some(n) = of_kind.as_deref().filter(|n| **n > 0) {
+            if *n == MOST {
+                return false;
+            }
+        } else if lines == MOST {
+            return false;
+        } else {
+            lines += 1;
+        }
+        if let Some(n) = of_kind {
+            *n += 1;
+        }
+        true
+    };
+    all.into_iter().filter(|n| fits(n)).collect()
+}
 /// Everything that needs them, the first to look at first.
 pub(crate) fn in_order(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault> {
     let needs = all_needs(v, me, teams)?;

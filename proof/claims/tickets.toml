@@ -1299,6 +1299,24 @@ check = "work_that_is_sent_back_says_what_is_missing_and_so_do_comments"
 limits = "One agent, with a script in place of the model, and one comment. The five latest comments of people are told, of the last fifty messages. What an agent leaves out without saying so anywhere is not found."
 
 [[claim]]
+supports = ["ACC-14", "TKT-15"]
+claim = "If a run that read untrusted content sends a ticket back, what it says is missing makes the ticket untrusted, as when it opens one again."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/mentions.rs"
+check = "what_an_untrusted_run_says_is_missing_leaves_the_ticket_untrusted"
+limits = "One ticket, given by hand as an untrusted run would. That a trusted run is kept from an untrusted ticket is shown by other checks."
+
+[[claim]]
+supports = ["NAV-12", "NAV-2"]
+claim = "Things in the inbox that go together count as one towards the fifty that are shown, so many finished tickets do not push out the rest. The answer says how many more there are."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/mentions.rs"
+check = "many_finished_tickets_do_not_push_the_rest_out_of_the_inbox"
+limits = "One person with 52 finished tickets of one agent and one other ticket. Of one kind at most fifty are shown."
+
+[[claim]]
 supports = ["NAV-12", "TKT-24"]
 claim = "Several tickets that agents say are done are looked through on one page. Those where something is left, or where the agent said nothing, stand first and are not finished along with the rest. A person finishes the good ones and sends the others back, each with a word of its own, in one go."
 level = "demonstrated"

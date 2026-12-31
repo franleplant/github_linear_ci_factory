@@ -153,6 +153,8 @@ pub(crate) fn looked_at(tx: &mut Tx, mut t: Ticket) -> Result<Ticket, Fault> {
     if is_handed_in(tx, &t)? && (gave || !crate::work::is_agent(tx)?) {
         life::give_back(tx, &mut t)?;
         t.assignee = None;
+        // What was missing before has been answered. What is missing now is said anew.
+        t.reopened_why = None;
         tx.put(&t)?;
     }
     Ok(t)
@@ -227,7 +229,7 @@ pub struct GiveIn {
     #[serde(default)]
     pub more: Vec<String>,
     /// What is wrong or missing, if it comes back. Whoever goes on with it reads this first. At most 2000
-    /// characters.
+    /// characters. Only for work that an agent said is done, or that it stopped.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
 }
@@ -265,14 +267,24 @@ impl Command for Give {
         Get::run(tx, GetIn { ticket: id, full: false })
     }
 }
-/// Whoever gives it again has looked at what was handed in, and may say what is wrong or missing. The caller saves it.
+/// Whoever gives it again has looked at what was handed in, and may say what is wrong or missing. That is about
+/// work that an agent did, so there has to be some. The caller saves it.
 fn comes_back(tx: &mut Tx, t: Ticket, why: Option<&str>) -> Result<Ticket, Fault> {
     if let Some(why) = why {
+        let given = tx.as_system("only whether an agent worked on it", |tx| of(tx, &t.id))?;
+        let worked = given.is_some_and(|g| g.done || g.ended.is_some());
+        if !worked && crate::sent_back::before(tx, &t)?.is_none() {
+            return Err(Fault::conflict(
+                "No agent has finished or stopped working on this ticket yet, so there is nothing to send back. Leave out `why`, and write what the agent has to know in the description or in a comment.",
+            ));
+        }
         crate::sent_back::note(tx, &t, why)?;
     }
     let mut t = looked_at(tx, t)?;
-    if why.is_some() && t.hold.is_none() && !t.category.is_closed() {
-        t.reopened_why = why.map(str::to_owned);
+    if let Some(why) = why {
+        let all: Vec<&str> = t.content().into_iter().chain([why]).collect();
+        t.origin = tx.origin(&t.scope(), &all, Some(&t.origin))?;
+        t.reopened_why = Some(why.to_owned());
     }
     Ok(t)
 }

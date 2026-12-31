@@ -18189,7 +18189,7 @@ export interface Ops {
 } };
   /** What needs you now: decisions, reviews, your tickets and changes, and what was said to you, each with what settles it. Open flags and failures in production come first, then what people wait for, then what agents wait for, each by how long. Also what the agents you answer for are doing, and what merged since your last visit. */
   "home.show": { input: Record<string, never>; output: {
-  /** What needs you: open flags and failures in production, then what people wait for, then what agents wait for, then the rest, each by how long. */
+  /** What needs you: open flags and failures in production, then what people wait for, then what agents wait for, then the rest, each by how long. At most 50, of which those with the same `alike.key` count once. Of each such key there are at most 50 too. */
   needs: (Need)[];
   /** How many more there are. */
   more: number;
@@ -25598,7 +25598,7 @@ export interface Ops {
   agent: string;
   /** Other tickets to give to it along with this one. Those that someone holds by now, or that are closed, are left as they are. */
   more?: (string)[];
-  /** What is wrong or missing, if it comes back. Whoever goes on with it reads this first. At most 2000 characters. */
+  /** What is wrong or missing, if it comes back. Whoever goes on with it reads this first. At most 2000 characters. Only for work that an agent said is done, or that it stopped. */
   why?: string | null;
 }; output: {
   ticket: Ticket;
