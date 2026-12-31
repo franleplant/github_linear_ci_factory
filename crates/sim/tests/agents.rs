@@ -5635,3 +5635,69 @@ fn a_changed_answer_sends_back_what_was_done_with_the_old_one_or_marks_it() {
     assert!(!from(&strange).is_null());
     assert_eq!(from(&new), from(&strange));
 }
+
+/// Before tickets are given out it is said which have nothing but a title, and which ask for the same as another.
+/// Agents that go on by themselves do not begin the same twice.
+#[test]
+fn tickets_that_need_a_look_are_named_before_they_are_given_out() {
+    const HOUR: u64 = 3_600_000;
+    let o = Org::new().with_a_model();
+    let settle = |now: u64| {
+        let e = &o.engine;
+        while e.registry().timers.keys().any(|kind| e.ring("r", kind, now).unwrap())
+            || e.registry().workers.values().any(|work| work(e, "r", now).unwrap())
+        {}
+    };
+    let rosa = o.person("Rosa", Some("manage"));
+    let mut agents = Vec::new();
+    for name in ["Ann", "Bob", "Cid", "Dan", "Eve", "Fay"] {
+        let text = format!("name = '{name}'\ninstructions = 'Help.'\n{TOOLS}");
+        agents.push(o.ok(&o.owner, "agents.save", json!({ "text": text }))["agent"]["id"].clone());
+    }
+    o.script.answers(|_| vec![("finish", json!({ "outcome": "done", "summary": "Done." }))]);
+    let new = |title: &str, more: Value| {
+        let mut t = json!({ "team": "core", "title": title, "unrelated": true });
+        t.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        o.at(10, &rosa, "tickets.create", t).unwrap()["id"].as_str().unwrap().to_owned()
+    };
+    let says = |text: &str| json!({ "description": text });
+    let flour = new("Order flour for January", says("120 kg."));
+    let again = new("Order flour for January", says("Ask for a better price."));
+    let next = new("Order flour for February", says("90 kg."));
+    let bare = new("Fix the website", json!({}));
+    let checked = new("Repair the oven", json!({ "criteria": ["It is hot in ten minutes."] }));
+    let menu = new("Translate the menu", says("Into English."));
+    let begun = new("Translate the menu", says("For the tourists."));
+    o.at(10, &rosa, "tickets.claim", json!({ "ticket": begun })).unwrap();
+
+    let team = |now: u64| o.at(now, &rosa, "tickets.free_agents", json!({})).unwrap()["teams"][0].clone();
+    let all = team(10);
+    assert_eq!(all["gives"].as_array().unwrap().len(), 6, "{all}");
+    let look = |t: &str| {
+        let found = all["look_first"].as_array().unwrap().iter().find(|l| l["ticket"] == *t);
+        found.map(|l| (l["only_title"].clone(), l["same_as"]["ticket"].clone(), l["same_as"]["with"].clone()))
+    };
+    assert_eq!(look(&bare), Some((json!(true), Value::Null, Value::Null)));
+    assert_eq!(look(&menu), Some((json!(false), json!(begun), json!(rosa))));
+    // Of two that nobody has, only the second is pointed out.
+    let twins = [look(&flour), look(&again)];
+    assert_eq!(twins.iter().flatten().count(), 1, "{twins:?}");
+    assert_eq!((look(&next), look(&checked)), (None, None));
+
+    // Two that somebody linked are known to be two.
+    o.at(11, &rosa, "tickets.link", json!({ "ticket": menu, "kind": "related_to", "other": begun })).unwrap();
+    let after = team(11)["look_first"].to_string();
+    assert!(!after.contains(&menu) && after.contains(&bare), "{after}");
+
+    // Overnight one of the two orders is made, and the other waits for a person.
+    let on = json!({ "team": "core", "agents": agents, "until": 10 + 8 * HOUR });
+    o.here(12, &rosa, "tickets.keep_on", on).unwrap();
+    settle(12);
+    settle(12 + HOUR);
+    let left = |t: &String| {
+        let t = o.at(12 + HOUR, &rosa, "tickets.get", json!({ "ticket": t })).unwrap()["ticket"].clone();
+        t["category"] == "not_started" && t["assignee"].is_null()
+    };
+    assert_eq!([&flour, &again].into_iter().filter(|t| left(t)).count(), 1);
+    assert!([&next, &bare, &checked, &menu].into_iter().all(|t| !left(t)), "{}", team(12 + HOUR));
+}

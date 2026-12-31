@@ -267,6 +267,7 @@
 .free-one { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
 .give-out { list-style: none; padding: 0; display: grid; max-block-size: 50vh; overflow: auto; }
 .give-out .tag { display: none; }
+.give-look { margin: 0 0 var(--s2); padding-inline-start: 25px; }
 .give-out label { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.6fr); align-items: center; gap: var(--s3); min-block-size: 36px; }
 @media (max-width: 720px) {
   .row.free-row { grid-template-columns: minmax(0, 1fr); justify-items: start; }

@@ -10,7 +10,7 @@ use crate::life::Pauses;
 use crate::links::{self, On};
 use crate::model::*;
 use crate::suits::{self, Able, Lacks};
-use crate::{operation, work};
+use crate::{operation, overlap, triage, work};
 use kernel::access::{Grant, TeamMember};
 use kernel::*;
 use schemars::JsonSchema;
@@ -81,6 +81,9 @@ pub struct FreeTeam {
     /// Which of these goes to which agent, so that each gets one that it can do.
     #[serde(default)]
     pub gives: Vec<ForAgent>,
+    /// Those of `gives` that a person should look at before an agent begins.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub look_first: Vec<LookFirst>,
     /// Tickets that are ready and that no agent of the team can do, with what is missing. At most 20.
     #[serde(default)]
     pub suits_none: Vec<SuitsNone>,
@@ -104,6 +107,25 @@ pub struct FreeTeam {
     pub taken: usize,
     /// You can give out its tickets.
     pub can_give: bool,
+}
+/// Why a ticket should be looked at before it is given out.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct LookFirst {
+    pub ticket: String,
+    /// It has nothing but a title: no description, no criteria, no ticket above it and no answered question. Comments
+    /// do not count.
+    pub only_title: bool,
+    /// Another one that someone has already, or that comes before it in `gives`, has nearly the same title. If both
+    /// are given out, the same is done twice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub same_as: Option<SameAs>,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SameAs {
+    pub ticket: String,
+    pub title: String,
+    /// Who has it.
+    pub with: Option<String>,
 }
 /// A ticket that no agent of its team can do.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -149,7 +171,7 @@ pub struct FreeAgents {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub keep_on: Vec<KeptOnTeam>,
 }
-operation!(Free: FreeAgentsIn => FreeAgents, "tickets.free_agents", "Agents without work", "Agents that have nothing left to do, or whose work only waits for someone to look at it, by team, and why: tickets are ready and nobody took them, the rest waits on something, nothing is planned, or nothing is left. It lists what they could start now, and what has to be done first. Give them tickets with `tickets.give_out`, or let them go on by themselves until a time with `tickets.keep_on`.");
+operation!(Free: FreeAgentsIn => FreeAgents, "tickets.free_agents", "Agents without work", "Agents that have nothing left to do, or whose work only waits for someone to look at it, by team, and why: tickets are ready and nobody took them, the rest waits on something, nothing is planned, or nothing is left. It lists what they could start now, and what has to be done first. Give them tickets with `tickets.give_out`, after a look at those in `look_first`, or let them go on by themselves until a time with `tickets.keep_on`.");
 impl Query for Free {
     fn run(v: &View, i: FreeAgentsIn) -> Result<FreeAgents, Fault> {
         let AgentsNow { mut idle, mut busy } = (v.service::<Idle>()?.0)(v)?;
@@ -232,7 +254,26 @@ fn hand_out(v: &View, t: &mut FreeTeam, all: &[String], able: &mut BTreeMap<Stri
     t.gives = suits::pair(v, &of(&t.agents), &tickets)?;
     let given: BTreeSet<&String> = t.gives.iter().map(|g| &g.ticket).collect();
     t.ready.retain(|b| given.contains(&b.id));
+    tickets.retain(|x| given.contains(&x.id));
+    let (known, mut before) = (triage::Known::default(), Vec::<&str>::new());
+    for x in &tickets {
+        let same = overlap::same_as(v, x, &known, |o| overlap::is_taken(o) || before.contains(&o.id.as_str()))?;
+        let only_title = only_title(v, x)?;
+        if only_title || same.is_some() {
+            let same_as =
+                same.map(|o| SameAs { ticket: o.id, title: o.title, with: o.hold.map(|h| h.holder).or(o.assignee) });
+            t.look_first.push(LookFirst { ticket: x.id.clone(), only_title, same_as });
+        }
+        before.push(&x.id);
+    }
     Ok(())
+}
+fn only_title(v: &View, t: &Ticket) -> Result<bool, Fault> {
+    if !t.description.trim().is_empty() || !t.criteria.is_empty() || t.parent.is_some() || t.reopened_why.is_some() {
+        return Ok(false);
+    }
+    let asked = v.by::<Outside>("about", &(t.subject(), OutsideKind::Decision.name()), None, MOST)?.items;
+    Ok(!asked.iter().any(|d| d.finished))
 }
 /// The agents that take tickets of a team, by name, as far as whoever asks can see them.
 pub(crate) fn agents_of(v: &View, team: &str) -> Result<Vec<String>, Fault> {
@@ -364,6 +405,7 @@ fn how_it_stands(v: &View, team: &str) -> Result<FreeTeam, Fault> {
         taken: 0,
         can_give: v.level(&Scope::team(team))? >= Level::Write,
         gives: vec![],
+        look_first: vec![],
         suits_none: vec![],
         suits_none_count: 0,
         ready_count: free.len(),

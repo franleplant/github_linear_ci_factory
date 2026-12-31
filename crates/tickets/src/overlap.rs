@@ -253,10 +253,14 @@ fn is_private(v: &View, place: &Scope) -> Result<bool, Fault> {
     v.as_system(WHY, |v| Ok(v.get::<Place>(&place.0)?.is_none_or(|p| p.visibility != Visibility::Organization)))
 }
 
+fn id_of(a: &str, b: &str) -> String {
+    let (a, b) = if a < b { (a, b) } else { (b, a) };
+    kernel::log::sha256_hex(format!("{a}\n{b}").as_bytes())[..16].to_owned()
+}
 /// The overlap of two pieces of work, new if there was none.
 fn pair(tx: &Tx, a: &str, b: &str) -> Result<Overlap, Fault> {
     let (a, b) = if a < b { (a, b) } else { (b, a) };
-    let id = kernel::log::sha256_hex(format!("{a}\n{b}").as_bytes())[..16].to_owned();
+    let id = id_of(a, b);
     Ok(tx.get::<Overlap>(&id)?.unwrap_or(Overlap {
         id,
         a: a.into(),
@@ -418,6 +422,36 @@ pub(crate) fn asks(tx: &mut Tx, t: &Ticket) -> Result<(), Fault> {
         }
         Ok(())
     })
+}
+/// Another ticket with nearly the same title that `counts` and that nobody said is something else. Before one of
+/// the two is begun this costs nothing, and afterwards both were done. In the same team, or in progress anywhere.
+/// `known` is for all tickets of the team that are asked about at once.
+pub fn same_as(
+    v: &View,
+    t: &Ticket,
+    known: &triage::Known,
+    counts: impl Fn(&Ticket) -> bool,
+) -> Result<Option<Ticket>, Fault> {
+    const LOOK: usize = 10;
+    let mut all = triage::alike_to(v, &t.team, &t.title, &t.id, LOOK, known)?;
+    let elsewhere = "which there are, and each is then read as the reader";
+    all.extend(v.as_system(elsewhere, |v| triage::alike_in_progress(v, &t.title, &t.id, LOOK))?);
+    for a in all.into_iter().filter(|a| a.percent >= TWICE) {
+        let Some(o) = v.get::<Ticket>(&a.ticket.id)?.map(|o| o.at(v.now())) else { continue };
+        if o.category.is_closed() || !counts(&o) || belongs(v, t, &o.id)? {
+            continue;
+        }
+        let id = id_of(&t.subject(), &o.subject());
+        let settled = v.as_system(WHY, |v| Ok(v.get::<Overlap>(&id)?.is_some_and(|o| o.settled.is_some())))?;
+        if !settled {
+            return Ok(Some(o));
+        }
+    }
+    Ok(None)
+}
+/// Someone has it.
+pub fn is_taken(t: &Ticket) -> bool {
+    t.hold.is_some() || t.assignee.is_some()
 }
 /// The two are linked already, so whoever works on one knows of the other.
 fn belongs(v: &View, t: &Ticket, other: &str) -> Result<bool, Fault> {
