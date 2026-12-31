@@ -5256,6 +5256,11 @@ fn a_ticket_goes_by_itself_only_to_an_agent_that_can_do_it() {
     let why = none["because"].as_str().unwrap();
     assert!(why.contains("not for you: 3") && why.contains("design, welding") && why.contains("repository"), "{why}");
 
+    // Without its last skill it is not taken for one about which nobody said anything.
+    o.ok(&o.owner, "tickets.can_do", json!({ "member": ann, "remove": ["counting"] }));
+    assert_eq!(o.ok(&ann, "tickets.claim_next", json!({ "team": "core" }))["ticket"], Value::Null);
+    assert_eq!(o.ok(&ann, "tickets.ready", json!({ "team": "core" }))["tickets"], json!([]));
+
     // Those who go on by themselves leave out what they cannot do, until someone says that they can.
     let all = json!({ "team": "core", "agents": [ann, bob], "until": 10 + 8 * HOUR });
     o.here(10, &rosa, "tickets.keep_on", all).unwrap();
