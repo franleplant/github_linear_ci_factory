@@ -51,11 +51,11 @@ pub struct Tried {
     pub member: String,
     /// Such as `rust` or `design`.
     pub ability: String,
-    /// How many it said are done.
+    /// How many of them were finished.
     pub done: u32,
     /// How many it gave up.
     pub gave_up: u32,
-    /// How many it gave up since it did one, or since someone said once more that it can do them.
+    /// How many it gave up since it did one, or since someone else said once more that it can do them.
     pub in_a_row: u32,
 }
 impl Record for Tried {
@@ -76,8 +76,25 @@ fn tried(v: &View, member: &str) -> Result<Vec<Tried>, Fault> {
     })?;
     Ok(all.items)
 }
-/// It says that a ticket is done, or gave it up.
-pub(crate) fn note(tx: &mut Tx, member: &str, t: &Ticket, done: bool) -> Result<(), Fault> {
+/// What became of a ticket that an agent had.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Came {
+    /// It says that it is done. Whether it is, is counted once it is finished.
+    SaysDone,
+    Finished,
+    GaveUp,
+}
+/// Whoever had a ticket when it was finished did it, whether they said so, a person did, or its change merged.
+pub(crate) fn finished(tx: &mut Tx, t: &Ticket) -> Result<(), Fault> {
+    let Some(who) = t.hold.as_ref().map(|h| h.holder.clone()).or(t.assignee.clone()) else { return Ok(()) };
+    if t.needs.is_empty() {
+        return Ok(());
+    }
+    tx.as_system("what came of the work of an agent", |tx| {
+        if tx.get::<Member>(&who)?.is_some_and(|m| m.is_agent()) { note(tx, &who, t, Came::Finished) } else { Ok(()) }
+    })
+}
+pub(crate) fn note(tx: &mut Tx, member: &str, t: &Ticket, came: Came) -> Result<(), Fault> {
     let able = able(tx, member)?;
     for ability in t.needs.iter().filter(|n| able.can.contains(*n) || able.doubted.contains(*n)) {
         let old = tx.get::<Tried>(&(member.to_owned(), ability.clone()))?;
@@ -88,19 +105,21 @@ pub(crate) fn note(tx: &mut Tx, member: &str, t: &Ticket, done: bool) -> Result<
             gave_up: 0,
             in_a_row: 0,
         });
-        if done {
-            (x.done, x.in_a_row) = (x.done.saturating_add(1), 0);
-        } else {
-            (x.gave_up, x.in_a_row) = (x.gave_up.saturating_add(1), x.in_a_row.saturating_add(1));
+        match came {
+            Came::SaysDone => x.in_a_row = 0,
+            Came::Finished => (x.done, x.in_a_row) = (x.done.saturating_add(1), 0),
+            Came::GaveUp => (x.gave_up, x.in_a_row) = (x.gave_up.saturating_add(1), x.in_a_row.saturating_add(1)),
         }
         tx.put(&x)?;
     }
     Ok(())
 }
-/// An agent that was added like another one has the same skills. What came of its own work is its own.
+/// An agent that was added like another one has the same skills, except those that the other one gave up lately.
 pub fn begins_like(tx: &mut Tx, agent: &str, like: &str) -> Result<(), Fault> {
     let Some(old) = tx.get::<CanDo>(&like.to_owned())? else { return Ok(()) };
-    let new = CanDo { member: agent.to_owned(), by: tx.actor().author(), at: tx.now(), ..old };
+    let doubted = able(tx, like)?.doubted;
+    let abilities = old.abilities.iter().filter(|a| !doubted.contains(*a)).cloned().collect();
+    let new = CanDo { abilities, member: agent.to_owned(), by: tx.actor().author(), at: tx.now(), ..old };
     tx.as_system("whoever adds an agent like another one says that it can do the same", |tx| tx.put(&new))
 }
 crate::events! {
@@ -333,9 +352,21 @@ impl Command for SayCanDo {
             at: tx.now(),
             origin,
         };
-        // Whoever says it again wants it to try again.
+        // Whoever says it again wants it to try again. The agent itself does not decide that.
         let again = tried(tx, &m.id)?.into_iter().filter(|x| x.in_a_row > 0 && again.contains(&x.ability));
-        let again: Vec<Tried> = again.collect();
+        let mut again: Vec<Tried> = again.collect();
+        if tx.actor().member == m.id {
+            if let Some(x) = again.iter().find(|x| x.in_a_row >= DOUBTED) {
+                return Err(Fault::refuse(
+                    RefusalCode::Forbidden,
+                    format!(
+                        "You gave up the last tickets that need \"{}\", so somebody else has to say that you can do them. Ask whoever answers for you.",
+                        x.ability
+                    ),
+                ));
+            }
+            again.clear();
+        }
         tx.as_system("whoever answers for an agent says what it can do", |tx| {
             for x in again {
                 tx.put(&Tried { in_a_row: 0, ..x })?;

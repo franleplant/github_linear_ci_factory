@@ -5353,9 +5353,28 @@ fn an_agent_like_another_has_its_skills_and_one_that_gives_up_twice_gets_no_more
     );
     // It asks for one itself, and gets none either. What it did not fail at does not count against it.
     assert_eq!(o.ok(&bob, "tickets.claim_next", json!({ "team": "core" }))["ticket"], Value::Null);
+    // The agent itself cannot say so, also not by taking the skill away first. One like it does not have it.
+    let again = json!({ "member": bob, "add": ["Design"] });
+    assert!(o.no(&bob, "tickets.can_do", again.clone()).contains("somebody else has to say"));
+    o.ok(&bob, "tickets.can_do", json!({ "member": bob, "remove": ["design"] }));
+    o.no(&bob, "tickets.can_do", again);
+    o.ok(&o.owner, "tickets.can_do", json!({ "member": bob, "add": ["knitting"] }));
+    let three = id(&o.ok(&o.owner, "agents.another", json!({ "agent": bob, "name": "Ann 3" })));
+    assert_eq!(skills(&three)["said"], json!(["knitting", "sketching"]));
     // Someone says it again, so it may try again. What came before stays on record.
     o.ok(&o.owner, "tickets.can_do", json!({ "member": bob, "add": ["design"] }));
     assert_eq!(lacks(&two)["needs"], Value::Null);
     let tried = skills(&bob)["tried"].clone();
     assert_eq!((&tried[0]["gave_up"], &tried[0]["in_a_row"]), (&json!(2), &json!(0)));
+
+    // What it finishes in between starts the count again, however that came about.
+    give("Draw the cake", &bob);
+    let own = new("Draw the bread");
+    let epoch = o.ok(&bob, "tickets.claim", json!({ "ticket": own }))["hold"]["epoch"].clone();
+    o.ok(&bob, "tickets.finish", json!({ "ticket": own, "epoch": epoch }));
+    let last = give("Draw the oven", &bob);
+    assert_eq!(lacks(&last)["needs"], Value::Null);
+    let tried = skills(&bob)["tried"].clone();
+    let counts = ["done", "gave_up", "in_a_row"].map(|k| tried[0][k].clone());
+    assert_eq!(counts, [json!(1), json!(4), json!(1)]);
 }

@@ -35,7 +35,10 @@ export function Skills(p: { agent: string }) {
             submit={t("Save")}
             input={(form) => {
               const now = words(form.get("skills"));
-              return { member: p.agent, add: now, remove: x.said.filter((s) => !now.includes(s)) };
+              // Naming one again lets the agent try again, so what stays as it is is left out.
+              const added = now.filter((s) => !x.said.includes(s));
+              const same = added.length === 0 && x.said.every((s) => now.includes(s));
+              return { member: p.agent, add: same ? now.filter((s) => !doubted.includes(s)) : added, remove: x.said.filter((s) => !now.includes(s)) };
             }}
           >
             <TextField name="skills" label={t("Skills")} tell={t("Separated by commas, such as rust or design. Use the words that tickets have.")} defaultValue={x.said.join(", ")} autoFocus />

@@ -194,6 +194,9 @@ fn enter_with(
         flow.refuse_without(t, &flow.lacks(t))?;
     }
     let (from, was) = (t.category, t.status.clone());
+    if to == Category::Done && from != to {
+        crate::suits::finished(tx, t)?;
+    }
     if to != Category::Done {
         t.word = None;
         crate::shaken::settled(tx, t)?;
