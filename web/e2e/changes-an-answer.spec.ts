@@ -65,7 +65,8 @@ test("whoever changes an answer sends back what was done with the old one, or it
     expect(await his.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await his.setViewportSize({ width: 1280, height: 720 });
     await first.getByRole("button", { name: "Change the answer" }).click();
-    await expect(his.getByText(/It is now: 24 cm/).first()).toBeVisible();
+    // Why it came back names the question, for whoever may read it.
+    await expect(his.locator(".notice", { hasText: "Why it came back" })).toContainText(`How large for: ${TICKETS[0]}?`);
     await expect.poll(async () => (await api(his, "tickets.get", { ticket: ids[0] })).ticket.hold?.epoch).toBe(2);
 
     // The second stays with Rosa, who is told by the work itself.

@@ -5,9 +5,9 @@
 use ::chat::decisions::BuiltOn;
 use ::chat::model::Decision;
 use kernel::*;
-use tickets::given::{self, Give, GiveIn};
+use tickets::given::{self, Give};
 use tickets::model::{Category, Ticket, subject};
-use tickets::work::{Reopen, ReopenIn, reopen};
+use tickets::work::Reopen;
 
 /// A ticket with more decisions than this tells no story any more.
 const LOOK: usize = 100;
@@ -62,28 +62,19 @@ pub fn of(v: &View, d: &Decision) -> Result<Vec<BuiltOn>, Fault> {
     Ok(all)
 }
 
-/// Gives it to the same agents again, which read first what the answer is now.
+/// Gives it to the same agents again. The reason only names the decision: not everyone who reads the ticket may read
+/// that, and who wrote its words is kept with it. An agent that begins reads it if it may (`tickets.context`).
 pub fn send_back(tx: &mut Tx, new: &Decision, all: Vec<BuiltOn>) -> Result<(), Fault> {
-    let answer = new.chosen.and_then(|c| new.options.get(c)).map(|o| o.label.as_str()).unwrap_or_default();
-    let mut why = format!("The answer to \"{}\" was changed. It is now: {answer}.", new.question);
-    if !new.comment.is_empty() {
-        why = format!("{why} {}", new.comment);
-    }
-    let why = ::chat::text::excerpt(&why, 1900);
     // A program that may only change answers does not start agents by it.
     let me = tx.actor().clone();
     tx.may_do(&me, Give::NAME)?;
     if all.iter().any(|b| b.finished) {
         tx.may_do(&me, Reopen::NAME)?;
     }
+    let why = format!("The answer to {} was changed.", new.subject());
     for b in all {
-        let ticket = b.ticket.trim_start_matches("ticket:").to_owned();
-        let agent = b.agent.trim_start_matches("member:").to_owned();
-        let mut say = Some(why.clone());
-        if b.finished {
-            reopen(tx, ReopenIn { ticket: ticket.clone(), why: say.take(), same_agent: false })?;
-        }
-        Give::run(tx, GiveIn { ticket, agent, more: vec![], why: say })?;
+        let id = |subject: &str| subject.split_once(':').map_or_else(String::new, |(_, id)| id.to_owned());
+        given::once_more(tx, &id(&b.ticket), &id(&b.agent), &why)?;
     }
     Ok(())
 }

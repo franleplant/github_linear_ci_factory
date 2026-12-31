@@ -2882,7 +2882,7 @@ limits = "One story in Chromium with four agents and four tickets, with a script
 
 [[claim]]
 supports = ["FAC-8", "NAV-14"]
-claim = "Whoever changes the answer to a question can send back in the same step what an agent handed in or finished with the old answer, if they may give the ticket out. The agent reads the new answer first. If they leave it, the work that the agent says is done names the decision whose answer was changed since, until the answer is the old one again."
+claim = "Whoever changes the answer to a question can send back in the same step what an agent handed in or finished with the old answer, if they may give the ticket out. The agent reads the new answer first. If they leave it, the work that the agent says is done names the decision whose answer was changed since, until the answer is the old one again. The ticket only names the decision, so words that were asked in a private place stay there, and words that came from outside still count as such after the change."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/agents.rs"
