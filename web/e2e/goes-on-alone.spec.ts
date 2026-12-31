@@ -52,8 +52,31 @@ test("one person lets two agents go on until the morning, and sees what came of 
     await next.getByRole("button", { name: "Stop" }).click();
     await expect(next.getByText("Went on by themselves, which is over")).toBeVisible();
 
+    // Someone else let one of them go on, which nobody ends without seeing it.
+    const olga = await member(browser, "Olga Potter");
+    await owner.use("access_give", { place: "team:stoneware-yard", to: { member: olga.id }, level: "manage" });
+    const hers = await browser.newContext({ baseURL: process.env.E2E_URL! });
+    await hers.addCookies(olga.cookies);
+    const now = (await (await hers.request.post("/api/v1/acme/tickets.free_agents", { data: {} })).json()).output;
+    const agents = now.keep_on.find((x: { team: string }) => x.team === "stoneware-yard").agents.map((a: { agent: string }) => a.agent);
+    const set = await hers.request.post("/api/v1/acme/tickets.keep_on", { data: { team: "stoneware-yard", agents, until: Date.now() + 3_600_000 } });
+    expect(set.ok(), await set.text()).toBe(true);
+    await page.reload();
+    await free.getByRole("button", { name: "Give out tickets" }).click();
+    await dialog.getByRole("checkbox", { name: "Then go on with the next ones" }).check();
+    const take = dialog.getByRole("checkbox", { name: "Also take 2 agents that already go on for someone" });
+    await expect(dialog.getByText("Olga Potter")).toBeVisible();
+    await take.check();
+    await say(page, "Olga let the same agents go on. That is said before, and she is told. The two tickets that are ticked get another try.");
+    await look(page);
+    await dialog.getByRole("button", { name: "Give out", exact: true }).click();
+    await expect(page.getByText("They go on by themselves now")).toBeVisible();
+    const told = async () => (await hers.request.post("/api/v1/acme/inbox.list", { data: {} })).text();
+    await expect.poll(told).toContain("They let 2 agents go on in their own name");
+    await hers.close();
+
     await open(page, "");
-    await expect(page.getByRole("list", { name: "Look at this first" }).getByText("4 tickets are done")).toBeVisible();
+    await expect(page.getByRole("list", { name: "Look at this first" }).getByText("5 tickets are done")).toBeVisible({ timeout: 30_000 });
     await say(page, "In the inbox, all that is done is one line.");
     await look(page);
   } finally {

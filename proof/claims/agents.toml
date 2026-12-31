@@ -2809,7 +2809,7 @@ limits = "Three agents, and a stand-in for the model. The script knows which one
 
 [[claim]]
 supports = ["FAC-21", "TKT-9"]
-claim = "A person lets agents take the next ready ticket of a team by themselves until a time. Each ticket is given in that person's name. Work that waits for a look does not hold an agent up. It ends with the time, when the person can no longer change tickets of the team, when someone stops it, or for an agent that leaves two tickets in a row. Tickets whose text came from outside, and those that an agent stopped at, are left out."
+claim = "A person lets agents take the next ready ticket of a team by themselves until a time. Each ticket is given in that person's name. Work that waits for a look does not hold an agent up. It ends with the time, when the person can no longer change tickets of the team, when someone stops it, or for an agent that leaves two tickets in a row. Tickets whose text came from outside, and those that an agent stopped at, are left out. An agent goes on for one person in one team at a time: taking it over is refused with the name of that person until it is asked for, and then they are told."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/agents.rs"

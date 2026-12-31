@@ -5690,7 +5690,7 @@ export type NoFurther = {
   cost: number;
 };
 /** Why an agent takes no more tickets by itself. */
-export type NoMore = "time" | "stopped" | "stuck" | "no_access" | "enough";
+export type NoMore = "time" | "stopped" | "stuck" | "no_access" | "enough" | "replaced";
 export type NotAllowedStep = {
   /** What it happened to, such as `ticket:k3f9`. */
   subject: string;
@@ -25798,6 +25798,10 @@ export interface Ops {
   agents: (string)[];
   /** When it ends, in milliseconds since 1970, at most 7 days from now. What they are at then they still finish. */
   until: number;
+  /** Also take over agents that go on for someone else, or in another team. An agent goes on for one person in one team at a time. Whoever let it go on is told. */
+  replace?: boolean;
+  /** Tickets to begin with, each with one of these agents, as in `tickets.give_out`. The most urgent ones, if left out. */
+  first?: (TicketForAgent)[];
 }; output: {
   agents: (string)[];
   until: number;
@@ -28769,7 +28773,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.guidance": { title: "Repository guidance", about: "What a repository tells whoever works in it, in full.", query: true, destructive: false, needs: ["repository","path"], fields: {"repository":"text","path":"text"} },
   "tickets.hand_back": { title: "Hand back for review", about: "Says that the open pull request for a ticket you hold is ready to be looked at again.", query: false, destructive: false, needs: ["ticket","epoch"], fields: {"ticket":"text","epoch":"json"} },
   "tickets.history": { title: "Ticket history", about: "Everything that happened to a ticket, latest first, with who did it, for whom, and through which route.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text","before":"json"} },
-  "tickets.keep_on": { title: "Let agents go on until a time", about: "Lets agents take the next ready ticket of a team by themselves whenever they have nothing left to do, until the time you set. Work that waits for a look or for an answer does not hold them up. Each ticket is given in your name, so you hear what comes of it. They leave out tickets that an agent stopped at and those whose text came from outside, and an agent that leaves two in a row takes no more. Only a person can do it.", query: false, destructive: false, needs: ["team","agents","until"], fields: {"team":"text","agents":"texts","until":"json"} },
+  "tickets.keep_on": { title: "Let agents go on until a time", about: "Lets agents take the next ready ticket of a team by themselves whenever they have nothing left to do, until the time you set. Work that waits for a look or for an answer does not hold them up. Each ticket is given in your name, so you hear what comes of it. They leave out tickets that an agent stopped at and those whose text came from outside, and an agent that leaves two in a row takes no more. Only a person can do it.", query: false, destructive: false, needs: ["team","agents","until"], fields: {"team":"text","agents":"texts","until":"json","replace":"flag","first":"json"} },
   "tickets.keep_on_no_more": { title: "Take no more tickets", about: "Ends that agents take the next ticket of a team by themselves. They still finish what they are at.", query: false, destructive: false, needs: ["team"], fields: {"team":"text","agents":"texts"} },
   "tickets.labels": { title: "Labels", about: "The labels that repositories offer for tickets, with what each is for. Tickets can have others as well.", query: true, destructive: false, needs: [], fields: {"repo":"text"} },
   "tickets.like": { title: "Tickets like this", about: "Tickets of any team that you can see and whose title says nearly the same, also those that are done or were decided against. Ask before you create a ticket.", query: true, destructive: false, needs: ["title"], fields: {"title":"text"} },
@@ -29234,6 +29238,7 @@ export const events: Record<string, string> = {
   "ticket.created": "A ticket was created.",
   "ticket.hold_expired": "A hold on a ticket ran out, so others can take it.",
   "ticket.imported": "An import brought a ticket from another service, or changes to it.",
+  "ticket.keep_on_ended_for": "Someone ended that agents go on by themselves for another person, or lets them go on in their own name instead.",
   "ticket.labelled": "A ticket got a label that it did not have before. The new ones are named by their places in its list of labels, from 0.",
   "ticket.late": "A ticket missed a target of its team.",
   "ticket.left_undone": "An agent that works elsewhere gave back a ticket that it was given, or was not heard from for hours.",

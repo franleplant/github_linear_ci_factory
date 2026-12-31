@@ -957,6 +957,8 @@ It takes:
 | `team` | text |  |
 | `agents` | list of text | The agents that go on, at most 100. Those that are at work now take the next one once they are free. |
 | `until` | number | When it ends, in milliseconds since 1970, at most 7 days from now. What they are at then they still finish. |
+| `replace` | yes or no | Optional. Also take over agents that go on for someone else, or in another team. An agent goes on for one person in one team at a time. Whoever let it go on is told. |
+| `first` | list of {ticket, agent} | Optional. Tickets to begin with, each with one of these agents, as in `tickets.give_out`. The most urgent ones, if left out. |
 
 It answers:
 

@@ -6,7 +6,7 @@
 //! they could give it themselves. What an agent does is spread over the areas, so `crates/app` says when
 //! one is free, and calls [`take`].
 
-use crate::given::{self, Given};
+use crate::given::{self, ForAgent, GiveOut, GiveOutIn, Given};
 use crate::model::*;
 use crate::{operation, work};
 use kernel::record::index;
@@ -43,6 +43,8 @@ pub enum NoMore {
     NoAccess,
     /// It took as many as one agent may.
     Enough,
+    /// Someone let it go on in their name instead.
+    Replaced,
 }
 /// That an agent takes the next ticket of a team by itself, and those it took.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -58,27 +60,33 @@ pub struct KeepsOn {
     pub why: Option<NoMore>,
 }
 impl Record for KeepsOn {
-    const TABLE: &'static str = "ticket_keeps_on";
-    type Key = String;
-    fn key(&self) -> String {
-        self.agent.clone()
+    const TABLE: &'static str = "ticket_goes_on";
+    /// What an agent took for someone stays on record when it goes on for someone else.
+    type Key = (String, u64);
+    fn key(&self) -> (String, u64) {
+        (self.agent.clone(), self.at)
     }
     fn scope(&self) -> Scope {
         Scope::team(&self.team)
     }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
-        let on = self.ended_at.is_none();
-        on.then(|| index("team", (&self.team, &self.agent))).into_iter().collect()
+        let mut all = vec![index("latest", (u64::MAX - self.at, &self.agent))];
+        if self.ended_at.is_none() {
+            all.push(index("team", (&self.team, &self.agent)));
+            all.push(index("agent", (&self.agent,)));
+        }
+        all
     }
 }
 crate::events! {
     KeepOnBegan "ticket.agents_keep_on" "A person let agents take the next ticket of a team by themselves until a time." { team: String, agents: Vec<String>, until: u64 }
     KeepOnEnded "ticket.agent_keeps_on_no_more" "An agent no longer takes the next ticket of a team by itself." { team: String, agent: String, why: NoMore }
+    KeepOnTaken "ticket.keep_on_ended_for" "Someone ended that agents go on by themselves for another person, or lets them go on in their own name instead." { team: String, agents: u64, of: String, replaced: bool }
 }
 
 /// How it goes on for one agent now, if it does.
 pub fn of(v: &View, agent: &str) -> Result<Option<KeepsOn>, Fault> {
-    Ok(v.get::<KeepsOn>(&agent.to_owned())?.filter(|k| k.ended_at.is_none()))
+    Ok(v.by::<KeepsOn>("agent", &(agent,), None, 1)?.items.pop())
 }
 /// The agents that go on in a team.
 pub fn in_team(v: &View, team: &str, limit: usize) -> Result<Vec<KeepsOn>, Fault> {
@@ -86,13 +94,21 @@ pub fn in_team(v: &View, team: &str, limit: usize) -> Result<Vec<KeepsOn>, Fault
 }
 /// In whose name an agent took this ticket by itself.
 pub fn in_name_of(v: &View, agent: &str, ticket: &str) -> Result<Option<Author>, Fault> {
-    let k = v.get::<KeepsOn>(&agent.to_owned())?;
-    Ok(k.filter(|k| k.took.last().is_some_and(|t| t == ticket)).map(|k| k.by))
+    Ok(of(v, agent)?.filter(|k| k.took.last().is_some_and(|t| t == ticket)).map(|k| k.by))
 }
 pub fn end(tx: &mut Tx, k: KeepsOn, why: NoMore) -> Result<(), Fault> {
     let ended = KeepOnEnded { team: k.team.clone(), agent: k.agent.clone(), why };
     tx.emit(&k.scope(), &format!("team:{}", k.team), &ended)?;
     tx.put(&KeepsOn { ended_at: Some(tx.now()), why: Some(why), ..k })
+}
+/// Those in whose name agents went on until now are told, once for each team.
+fn tell(tx: &mut Tx, ended: BTreeMap<(String, String), u64>, replaced: bool) -> Result<(), Fault> {
+    let me = tx.actor().member.clone();
+    for ((of, team), agents) in ended.into_iter().filter(|((of, _), _)| *of != me) {
+        let scope = Scope::team(&team);
+        tx.emit(&scope, &format!("member:{me}"), &KeepOnTaken { team, agents, of, replaced })?;
+    }
+    Ok(())
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -160,6 +176,14 @@ pub struct KeepOnIn {
     pub agents: Vec<String>,
     /// When it ends, in milliseconds since 1970, at most 7 days from now. What they are at then they still finish.
     pub until: u64,
+    /// Also take over agents that go on for someone else, or in another team. An agent goes on for one person in one
+    /// team at a time. Whoever let it go on is told.
+    #[serde(default)]
+    pub replace: bool,
+    /// Tickets to begin with, each with one of these agents, as in `tickets.give_out`. The most urgent ones, if left
+    /// out.
+    #[serde(default)]
+    pub first: Vec<ForAgent>,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct KeepOnOut {
@@ -187,23 +211,81 @@ impl Command for KeepOn {
         if agents.is_empty() || agents.len() > AGENTS {
             return Err(Fault::invalid("Name at least one agent, and at most 100."));
         }
+        let me = tx.actor().author();
+        let mut replaced = BTreeMap::new();
         for id in &agents {
             given::can_do(tx, id, &i.team)?;
-            tx.put(&KeepsOn {
+            let mut new = KeepsOn {
                 agent: id.clone(),
                 team: i.team.clone(),
-                by: tx.actor().author(),
+                by: me.clone(),
                 at: tx.now(),
                 until: i.until,
                 took: vec![],
                 ended_at: None,
                 why: None,
-            })?;
+            };
+            let old = tx.as_system("an agent goes on for one person at a time", |tx| of(tx, id))?;
+            match old {
+                // Only the time is another one.
+                Some(old) if old.team == i.team && old.by.member == me.member => {
+                    tx.remove(&old)?;
+                    new.took = old.took;
+                }
+                Some(old) => {
+                    ask_first(tx, &old, i.replace)?;
+                    *replaced.entry((old.by.member.clone(), old.team.clone())).or_default() += 1;
+                    end(tx, old, NoMore::Replaced)?;
+                }
+                None => {}
+            }
+            tx.put(&new)?;
         }
+        tell(tx, replaced, true)?;
+        begin_with(tx, i.first, &agents)?;
         let began = KeepOnBegan { team: i.team.clone(), agents: agents.clone(), until: i.until };
         tx.emit(&place, &format!("team:{}", i.team), &began)?;
         Ok(KeepOnOut { agents, until: i.until })
     }
+}
+
+/// What the person chose goes out first, also if an agent stopped at it before.
+fn begin_with(tx: &mut Tx, first: Vec<ForAgent>, agents: &[String]) -> Result<(), Fault> {
+    if first.is_empty() {
+        return Ok(());
+    }
+    if first.iter().any(|f| !agents.contains(&f.agent)) {
+        return Err(Fault::invalid("Name in `first` only agents that are also in `agents`."));
+    }
+    for one in GiveOut::run(tx, GiveOutIn { to: first })?.given {
+        if let Some(mut k) = of(tx, &one.agent)? {
+            k.took.push(one.ticket);
+            tx.put(&k)?;
+        }
+    }
+    Ok(())
+}
+/// Nobody ends what someone else set without knowing it, or where they could not end it by hand.
+fn ask_first(tx: &mut Tx, old: &KeepsOn, replace: bool) -> Result<(), Fault> {
+    let name = |id: &str, tx: &mut Tx| {
+        let m = tx.as_system("whoever goes on by itself, and for whom", |tx| tx.get::<Member>(&id.to_owned()))?;
+        Ok::<_, Fault>(m.map_or_else(|| id.to_owned(), |m| m.name))
+    };
+    let agent = name(&old.agent, tx)?;
+    if tx.level(&old.scope())? < Level::Write {
+        return Err(Fault::conflict(format!(
+            "{agent} goes on by itself in another team, where you cannot end that. Leave it out, or ask someone who answers for it."
+        )));
+    }
+    if replace {
+        return Ok(());
+    }
+    let by = name(&old.by.member, tx)?;
+    Err(Fault::conflict(format!(
+        "{agent} already goes on by itself in the team {}, as {by} set it, until {}. Leave it out, or set `replace` to let it go on for you instead. {by} is told then.",
+        old.team,
+        crate::dates::text(crate::dates::of(old.until)),
+    )))
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -223,12 +305,15 @@ impl Command for Stop {
     fn run(tx: &mut Tx, i: KeepOnStopIn) -> Result<KeepOnStopOut, Fault> {
         tx.require(&Scope::team(&i.team), Level::Write)?;
         let mut out = KeepOnStopOut { agents: vec![] };
+        let mut ended = BTreeMap::new();
         for k in in_team(tx, &i.team, usize::MAX)? {
             if i.agents.as_ref().is_none_or(|a| a.contains(&k.agent)) {
                 out.agents.push(k.agent.clone());
+                *ended.entry((k.by.member.clone(), k.team.clone())).or_default() += 1;
                 end(tx, k, NoMore::Stopped)?;
             }
         }
+        tell(tx, ended, false)?;
         Ok(out)
     }
 }
@@ -261,7 +346,20 @@ pub struct KeptOnTeam {
 /// What goes on, and what ended within the last day, the latest first.
 pub(crate) fn shown(v: &View, agent: Option<&String>) -> Result<Vec<KeptOnTeam>, Fault> {
     let mut all: BTreeMap<(std::cmp::Reverse<u64>, String, String), KeptOnTeam> = BTreeMap::new();
-    for k in v.list::<KeepsOn>(&(), None, usize::MAX)?.items {
+    // Nothing goes on for longer than a week, so what is older ended long ago.
+    let since = v.now().saturating_sub(LONGEST + SHOWN);
+    let mut recent = Vec::new();
+    let mut after = None;
+    loop {
+        let page = v.by::<KeepsOn>("latest", &(), after.as_deref(), 100)?;
+        let is_over = page.items.last().is_none_or(|k| k.at < since);
+        recent.extend(page.items);
+        after = page.next;
+        if is_over || after.is_none() {
+            break;
+        }
+    }
+    for k in recent {
         if agent.is_some_and(|a| *a != k.agent) || k.ended_at.is_some_and(|at| at + SHOWN < v.now()) {
             continue;
         }
