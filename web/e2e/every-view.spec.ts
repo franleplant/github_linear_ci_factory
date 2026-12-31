@@ -90,6 +90,15 @@ async function offers(page: Page): Promise<Set<string>> {
     const more = page.locator('#main button[aria-busy="true"], #main [data-state="loading"]');
     // All checks here ask as one person, and together sometimes for more than one may, so a page waits its turn.
     await expect(more).toHaveCount(0, { timeout: 60_000 });
+    // On a busy machine a line can pass before the page notices that it was in sight. Someone who reads stays longer.
+    const later = () =>
+      page.evaluate(() => {
+        const all = [...document.querySelectorAll('#main [data-state="later"]')].filter((e) => e.checkVisibility());
+        all[0]?.scrollIntoView({ block: "center" });
+        return all.length;
+      });
+    await expect.poll(later, { intervals: [50], timeout: 60_000 }).toBe(0);
+    await expect(more).toHaveCount(0, { timeout: 60_000 });
     // What only came once it was in sight can have closed parts of its own.
     if ((await unfold()) === 0 && tall === last) break;
     last = tall;

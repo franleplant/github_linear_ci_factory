@@ -150,7 +150,7 @@ export function Reference(p: { subject: string; part?: string; plain?: boolean; 
       </span>
     );
   return (
-    <Link ref={place} className="reference" to={kind.to(id) + (p.part ? `#${p.part}` : "")} data-state={isPending ? "loading" : undefined}>
+    <Link ref={place} className="reference" to={kind.to(id) + (p.part ? `#${p.part}` : "")} data-state={isPending ? "loading" : near || data ? undefined : "later"}>
       <kind.icon aria-label={kind.name} />
       {data && p.said && bare(p.said).includes(bare(data.title)) ? (
         <>

@@ -248,9 +248,10 @@ function Reached(p: { place: string; level: string; given: React.ReactNode }) {
   const { kind } = useKind(p.place);
   // Whoever began many repositories has as many of these, so each is asked for once it comes near the screen.
   const line = useRef<HTMLSpanElement>(null);
-  const { data } = useGlance(p.place, useCameNear(line, true));
+  const near = useCameNear(line, true);
+  const { data } = useGlance(p.place, near);
   // Not every place has a page of its own.
-  return <Row title={data?.title ?? p.place} {...(kind ? { to: `/at/${p.place}` } : {})} meta={<><span ref={line} />{p.level}{p.given}</>} />;
+  return <Row title={data?.title ?? p.place} {...(kind ? { to: `/at/${p.place}` } : {})} meta={<><span ref={line} data-state={near ? undefined : "later"} />{p.level}{p.given}</>} />;
 }
 
 /** The teams someone is in, and the places they were given access to. */
