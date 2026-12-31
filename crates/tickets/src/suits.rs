@@ -67,7 +67,7 @@ impl Lacks {
 /// What one agent can do, looked up once for many tickets.
 pub(crate) struct Able {
     who: Actor,
-    /// Nothing is on record about it.
+    /// Nobody ever said anything about it. If its last skill was taken away, somebody did.
     pub unsaid: bool,
     pub can: BTreeSet<String>,
     changes: RefCell<BTreeMap<String, bool>>,
@@ -77,8 +77,9 @@ pub(crate) fn able(v: &View, member: &str) -> Result<Able, Fault> {
     let (said, uses) = v.as_system("only compared with what a ticket needs", |v| {
         Ok((v.get::<CanDo>(&member.to_owned())?, uses(v, member)?))
     })?;
+    let unsaid = said.is_none() && uses.is_empty();
     let can: BTreeSet<String> = said.into_iter().flat_map(|c| c.abilities).chain(tidy(&uses)).collect();
-    Ok(Able { who: Actor::member(member, "api"), unsaid: can.is_empty(), can, changes: RefCell::default() })
+    Ok(Able { who: Actor::member(member, "api"), unsaid, can, changes: RefCell::default() })
 }
 impl Able {
     pub fn lacks(&self, v: &View, t: &Ticket) -> Result<Lacks, Fault> {
