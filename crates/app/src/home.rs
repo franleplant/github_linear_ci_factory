@@ -248,6 +248,7 @@ fn handed_in(v: &View, agent: &Member, g: &Given, t: &Ticket) -> Result<Need, Fa
         evidence: last.evidence,
         left,
         assumed: last.assumed,
+        changed: last.changed,
         asked: t.reopened_why.clone(),
         first: !tickets::free::finished_one(v, &agent.id)?,
     };

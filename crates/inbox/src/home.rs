@@ -139,6 +139,10 @@ pub struct HandedIn {
     /// What its agent took for granted where nobody had said. If that is wrong, so is the rest.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub assumed: Vec<String>,
+    /// Decisions whose answer was changed after its agent was done, such as `decision:x7k2`. It was done with the
+    /// earlier one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changed: Vec<String>,
     /// What someone had said was missing when it came back before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked: Option<String>,

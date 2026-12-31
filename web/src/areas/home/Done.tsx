@@ -3,15 +3,23 @@ import { Link } from "react-router";
 import type { Need } from "../../api/ops.gen";
 import { t } from "../../text";
 import { Act, Reference, Said, useNames } from "../../ui";
+import { ChangedSince } from "../chat/Decision";
 import { SendBack } from "../tickets/Give";
+import type { Unlike } from "./alike";
 
 /** What there is to look at. */
-export function ToLookAt(p: { need: Need; /** Who did it, where nothing else says so. */ who?: boolean; /** It says above already that this rests on a guess. */ guess?: boolean }) {
+export function ToLookAt(p: { need: Need; /** Who did it, where nothing else says so. */ who?: boolean; /** What it says above already. */ said?: Unlike | undefined }) {
   const { handed_in: h, said_by: by } = p.need;
   const name = useNames();
   if (!h) return null;
   return (
     <>
+      {h.changed && h.changed.length > 0 && (
+        <div>
+          {p.said !== "changed" && <p className="muted small">{t("An answer behind it was changed since")}</p>}
+          <ChangedSince all={h.changed} />
+        </div>
+      )}
       {h.left.length > 0 && (
         <div>
           <p className="muted small">{t("Still to do, as it says itself")}</p>
@@ -26,7 +34,7 @@ export function ToLookAt(p: { need: Need; /** Who did it, where nothing else say
       )}
       {h.assumed && h.assumed.length > 0 && (
         <div>
-          {!p.guess && <p className="muted small">{t("It took this for granted")}</p>}
+          {p.said !== "guessed" && <p className="muted small">{t("It took this for granted")}</p>}
           <ul className="plain">
             {h.assumed.map((x) => (
               <li key={x}>

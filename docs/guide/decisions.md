@@ -44,7 +44,7 @@ plumbline decisions answers
 plumbline decisions heard --decisions $FIRST
 ```
 
-Think better of it later, and change the answer. The first one stays on record, and a new decision that replaces it has the new answer. Whoever asked is told, and nothing that was done meanwhile is taken back. An approval cannot be changed this way, because it let something happen already.
+Think better of it later, and change the answer. The first one stays on record, and a new decision that replaces it has the new answer. Whoever asked is told, and nothing that was done meanwhile is taken back. If an agent handed in or finished a ticket with the old answer, `decisions get` lists it under `built_on`. Add `--send-back` to give each such ticket to its agent again, which reads the new answer first. Without it, whoever looks at that work sees that an answer behind it was changed. An approval cannot be changed this way, because it let something happen already.
 
 ```sh
 plumbline decisions change $FIRST 0 --comment "The bags cost too much"

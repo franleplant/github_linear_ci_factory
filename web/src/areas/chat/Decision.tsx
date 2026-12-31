@@ -7,7 +7,7 @@ import { inOrder, plural, rich, t } from "../../text";
 import { DecisionState } from "./DecisionState";
 import { Holding } from "./Holding";
 import { OfferStanding, SettledBy, WouldDo } from "./Standing";
-import { EVERYONE, Act, AskedFor, By, CheckField, Dialog, Form, InShort, Loaded, Reference, RefusalText, Said, SelectField, Tag, TextField, Time, Written, Who, usePrefs } from "../../ui";
+import { EVERYONE, Act, AskedFor, By, CheckField, Dialog, Form, InShort, Loaded, Reference, RefusalText, Said, SelectField, Tag, TextField, Time, Written, Who, useNames, usePrefs } from "../../ui";
 
 function silence(s: Silence, options: Decision["options"]): string {
   if (s === "wait") return t("If nobody answers in time, it stays open.");
@@ -181,7 +181,7 @@ export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
         </p>
       )}
       <Dialog open={again} label={changes ? t("Change the answer") : t("Ask again")} onClose={() => setAgain(false)} wide={!changes}>
-        {changes ? <ChangeAnswer decision={d} onClose={() => setAgain(false)} /> : <AskDecision conversation={d.conversation} instead={d} onClose={() => setAgain(false)} />}
+        {changes ? <ChangeAnswer out={p.out} onClose={() => setAgain(false)} /> : <AskDecision conversation={d.conversation} instead={d} onClose={() => setAgain(false)} />}
       </Dialog>
       {open && asked_by.id === me && <Act op="decisions.withdraw" input={{ decision: d.id }} />}
     </div>
@@ -216,14 +216,32 @@ function ChangeOf(p: { id: string; onClose: () => void }) {
   const read = useRead("decisions.get", { decision: p.id });
   return (
     <Loaded read={read}>
-      {({ decision }) => <ChangeAnswer decision={decision} asks onClose={p.onClose} />}
+      {(out) => <ChangeAnswer out={out} asks onClose={p.onClose} />}
     </Loaded>
+  );
+}
+/** Decisions with another answer than the one that some work was done with, and what they say now. */
+export const ChangedSince = (p: { all: string[] }) => (
+  <ul className="plain">
+    {p.all.map((d) => (
+      <li key={d}>
+        <NowDecided id={d.slice("decision:".length)} />
+      </li>
+    ))}
+  </ul>
+);
+function NowDecided(p: { id: string }) {
+  const d = useRead("decisions.get", { decision: p.id }).data?.decision;
+  return (
+    <>
+      <Reference subject={`decision:${p.id}`} plain /> <strong dir="auto">{d?.options[d.chosen ?? -1]?.label}</strong>
+    </>
   );
 }
 /** Another answer in one step. The first one stays on record. */
 /** `asks`: the question is not on the page behind it. */
-function ChangeAnswer(p: { decision: Decision; asks?: boolean; onClose: () => void }) {
-  const { decision: d } = p;
+function ChangeAnswer(p: { out: DecisionOut; asks?: boolean; onClose: () => void }) {
+  const { decision: d, built_on: built = [] } = p.out;
   const [at, setAt] = useState(d.chosen ?? 0);
   const other = d.options.length;
   return (
@@ -234,14 +252,13 @@ function ChangeAnswer(p: { decision: Decision; asks?: boolean; onClose: () => vo
       submit={t("Change the answer")}
       onCancel={p.onClose}
       onDone={p.onClose}
-      input={(f) => ({ decision: d.id, option: at, comment: String(f.get("comment")), ...(at === other ? { own_words: String(f.get("own")) } : {}) })}
+      input={(f) => ({ decision: d.id, option: at, comment: String(f.get("comment")), send_back: f.get("back") !== null, ...(at === other ? { own_words: String(f.get("own")) } : {}) })}
     >
       {p.asks && (
         <p>
           <strong dir="auto">{d.question}</strong>
         </p>
       )}
-      <p className="muted">{t("Whoever asked is told. What was done since the first answer stays as it is.")}</p>
       <fieldset className="asking">
         <legend>{t("Answer")}</legend>
         {d.options.map((o, i) => (
@@ -258,8 +275,23 @@ function ChangeAnswer(p: { decision: Decision; asks?: boolean; onClose: () => vo
       </fieldset>
       {at === other && <TextField name="own" label={t("Your answer")} required autoFocus maxLength={200} />}
       <TextField name="comment" label={t("Why")} />
+      {built.length > 0 ? (
+        <CheckField name="back" defaultChecked label={<BuiltOn all={built} />} />
+      ) : (
+        <p className="muted">{t("Whoever asked is told. What was done since the first answer stays as it is.")}</p>
+      )}
     </Form>
   );
+}
+/** What was finished with the answer so far, and goes back with the new one. */
+function BuiltOn(p: { all: NonNullable<DecisionOut["built_on"]> }) {
+  const one = p.all.length === 1 ? p.all[0] : undefined;
+  const title = useRead("tickets.get", { ticket: one?.ticket.slice("ticket:".length) ?? "" }, one !== undefined).data?.ticket.title ?? "";
+  const name = useNames();
+  if (!one) return plural(p.all.length, { one: "Send {n} ticket back that was done with the old answer", other: "Send {n} tickets back that were done with the old answer" });
+  const who = <bdi key="w">{name(one.agent.slice("member:".length))}</bdi>;
+  const ticket = <bdi key="t">{title}</bdi>;
+  return one.finished ? rich("Reopen “{ticket}” and send it back to {who}, who worked with the old answer", { ticket, who }) : rich("Send “{ticket}” back to {who}, who worked with the old answer", { ticket, who });
 }
 /** What a person answered to nearly the same question. It is always shown, because it can settle this one. */
 function Before(p: { out: DecisionOut }) {

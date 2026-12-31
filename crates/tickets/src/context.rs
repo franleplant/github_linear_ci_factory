@@ -372,7 +372,7 @@ impl Query for Start {
                 decisions.insert(d.id);
             }
         }
-        for id in decisions {
+        for id in standing(v, decisions)? {
             if let Some(d) = v.get::<Outside>(&(OutsideKind::Decision.name().into(), id.clone()))? {
                 let answer = match &d.outcome {
                     Some(o) => format!("Decided: {o}"),
@@ -444,4 +444,17 @@ impl Query for Read {
     fn run(v: &View, i: ReadIn) -> Result<Guidance, Fault> {
         v.get::<Guidance>(&(Scope::repo(&i.repository).0, i.path))?.ok_or_else(|| Fault::not_found("such guidance"))
     }
+}
+/// Of each decision the one that holds now. An answer that was changed since would only contradict it.
+fn standing(v: &View, all: BTreeSet<String>) -> Result<BTreeSet<String>, Fault> {
+    let mut hold = BTreeSet::new();
+    for mut id in all {
+        while let Some(new) =
+            v.get::<Outside>(&(OutsideKind::Decision.name().into(), id.clone()))?.and_then(|o| o.replaced_by)
+        {
+            id = new;
+        }
+        hold.insert(id);
+    }
+    Ok(hold)
 }
