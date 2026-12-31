@@ -553,6 +553,7 @@ fn expire(tx: &mut Tx, conversation: &str, most: usize) -> Result<usize, Fault> 
                 remove_file(tx, f)?;
             }
             forget(tx, &m)?;
+            crate::answers::written_with(tx, &m, &[])?;
             tx.remove(&m)?;
             if m.deleted_by.is_none() {
                 c.count = c.count.saturating_sub(1);

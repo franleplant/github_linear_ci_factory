@@ -459,6 +459,7 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("chat_answering", AGAIN),
     ("chat_arrived", AGAIN),
     ("chat_cleared", AGAIN),
+    ("chat_written_with", AGAIN),
     ("chat_expiry_armed", AGAIN),
     ("clearing", AGAIN),
     ("code_brought", AGAIN),

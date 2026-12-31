@@ -617,6 +617,25 @@ impl Record for Arrived {
     }
 }
 
+/// The limits of the token or program with which someone wrote a message, if it had any. What an agent does because
+/// of the message stays within them (ACC-6). Not shown to anybody.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct WrittenWith {
+    pub message: String,
+    pub place: Scope,
+    pub caps: Vec<kernel::Caps>,
+}
+impl Record for WrittenWith {
+    const TABLE: &'static str = "chat_written_with";
+    type Key = String;
+    fn key(&self) -> String {
+        self.message.clone()
+    }
+    fn scope(&self) -> Scope {
+        self.place.clone()
+    }
+}
+
 /// Up to when everything is gone because of an earlier setting, so that a longer one does not
 /// bring anything back.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

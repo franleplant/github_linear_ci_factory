@@ -544,7 +544,16 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/mentions.rs"
 check = "an_agent_at_work_reads_what_is_written_on_its_ticket_and_its_run"
-limits = "One ticket, one agent and two people, with a stand-in for the model. Comments on a pull request reach the agent only if they name it. Whoever writes counts with their own access, also if they write through a program with less."
+limits = "One ticket, one agent and two people, with a stand-in for the model. Comments on a pull request reach the agent only if they name it."
+
+[[claim]]
+supports = ["ACC-6", "FAC-7", "CHAT-8"]
+claim = "What a token or program writes in the name of a person reaches an agent only if it names it, and steers it or gives it work only as far as the program's own access goes, also if it changes what the person wrote."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/mentions.rs"
+check = "what_a_program_writes_reaches_an_agent_only_as_far_as_its_own_access_goes"
+limits = "Three sets of limits, on one ticket and below one answer. Work that a program may begin has the access of the person and the agent, and not the limits of the program. What an agent writes in a run is judged by the person it works for."
 
 [[claim]]
 supports = ["CHAT-8", "FAC-7"]
