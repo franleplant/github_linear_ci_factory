@@ -170,6 +170,9 @@ mod tests {
         fn part(_: &mut Tx, _: Member) -> Result<(), Fault> {
             unreachable!()
         }
+        fn hears(_: &View, _: &str, _: &Scope) -> Result<Vec<crate::hears::Hears>, Fault> {
+            Ok(vec![])
+        }
         fn first_run(_: &View, run: &str) -> Result<String, Fault> {
             Ok(run.into())
         }

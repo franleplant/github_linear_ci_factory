@@ -630,6 +630,36 @@ It answers:
 plumbline chat groups
 ```
 
+## Agents that hear you
+
+Which agents work or worked on the ticket or run of a conversation, whether they read what you write there without being named, and when they last did.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_hears` |
+| Command line | `plumbline chat hears` |
+| API | `POST /api/v1/ORGANIZATION/chat.hears` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `conversation` | text | An object such as `ticket:k3f9` or `run:` with an identifier, or `thread:…`. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `agents` | list of {agent, run, at_work, reads, unread, read_at} |  |
+
+```sh
+plumbline chat hears channel:$CHANNEL
+```
+
 ## Join channel
 
 Joins a public channel, so that you can write in it and see what is new.

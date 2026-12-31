@@ -3933,6 +3933,19 @@ export type Happened = {
 export type Has = "file" | "decision" | "reaction" | "link";
 /** How the lead says it is going. What the numbers say is shown beside it. */
 export type Health = "on_track" | "at_risk" | "off_track";
+/** An agent that works on what a conversation is about, or did. */
+export type HearsYou = {
+  agent: string;
+  run: string;
+  /** If not, its work here is over, and it reads only what names it. */
+  at_work: boolean;
+  /** It reads what you write here with its next step, unless you name somebody. If not, you may not steer it. */
+  reads: boolean;
+  /** How many of your messages it has not read yet. */
+  unread: number;
+  /** When it last read one of yours. */
+  read_at?: number | null;
+};
 /** How often agents did what was corrected. For a pull request, how often people asked for it in reviews, since then only those of agents that had heard it. */
 export type Helped = {
   /** In the week before a person agreed. */
@@ -12587,6 +12600,13 @@ export interface Ops {
   items: (Group)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
+} };
+  /** Which agents work or worked on the ticket or run of a conversation, whether they read what you write there without being named, and when they last did. */
+  "chat.hears": { input: {
+  /** An object such as `ticket:k3f9` or `run:` with an identifier, or `thread:…`. */
+  conversation: string;
+}; output: {
+  agents: (HearsYou)[];
 } };
   /** Joins a public channel, so that you can write in it and see what is new. */
   "chat.join_channel": { input: {
@@ -28053,6 +28073,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "chat.follow": { title: "Follow", about: "Follows a thread or an object's discussion, so that new replies show as unread, or stops that. Taking part follows by itself.", query: false, destructive: false, needs: ["conversation","follow"], fields: {"conversation":"text","follow":"flag"} },
   "chat.get": { title: "Message", about: "One message and the conversation it is in.", query: true, destructive: false, needs: ["message"], fields: {"message":"text"} },
   "chat.groups": { title: "Groups", about: "Groups of members that can be mentioned under one name.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
+  "chat.hears": { title: "Agents that hear you", about: "Which agents work or worked on the ticket or run of a conversation, whether they read what you write there without being named, and when they last did.", query: true, destructive: false, needs: ["conversation"], fields: {"conversation":"text"} },
   "chat.join_channel": { title: "Join channel", about: "Joins a public channel, so that you can write in it and see what is new.", query: false, destructive: false, needs: ["channel"], fields: {"channel":"text"} },
   "chat.keep_channels": { title: "Stay in channels", about: "Says that you want to stay in channels that you have not read for a while. Leaving them is not suggested again for three months.", query: false, destructive: false, needs: ["channels"], fields: {"channels":"texts"} },
   "chat.leave_channel": { title: "Leave channel", about: "Leaves a channel. You can join a public one again, but have to be invited to a private one.", query: false, destructive: false, needs: ["channel"], fields: {"channel":"text"} },

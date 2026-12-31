@@ -2,7 +2,7 @@
 
 use crate::at_limit::{self, DecidedTasks};
 use crate::instead::What;
-use crate::ops::answers_for;
+use crate::ops;
 use crate::talk::Used;
 use crate::work::{At, Entry, Milestone, Outcome, Part, Phase, Session, Told};
 use crate::{event, operation};
@@ -53,6 +53,30 @@ fn seen(v: &View, i: &WhichWork) -> Result<(Run, StepRun, Option<Session>), Faul
     let session = v.as_system("whoever reads the run may read its record", |v| v.get::<Session>(&i.key()))?;
     Ok((run, step, session))
 }
+fn steers(v: &View, who: &str, level: Level, run: &Run, s: &Session) -> Result<bool, Fault> {
+    let agent = v.as_system("who answers for it", |v| v.get::<Member>(&s.agent))?;
+    let sponsor = agent.map(|a| ops::does_answer_for(v, who, &a)).transpose()?.unwrap_or(false);
+    let started = run.cause.author.as_ref().is_some_and(|a| a.member == who);
+    Ok(level >= Level::Manage || (level >= Level::Read && sponsor) || (level >= Level::Write && started))
+}
+/// Whether this person may steer an agent at work, by what they wrote and not by what they do now.
+pub fn may_tell(v: &View, who: &str, run: &Run, s: &Session) -> Result<bool, Fault> {
+    let is_person = v.as_system("only what kind of member it is", |v| v.get::<Member>(&who.to_owned()))?;
+    if !is_person.is_some_and(|m| m.is_active_person()) {
+        return Ok(false);
+    }
+    steers(v, who, v.level_for(&Actor::member(who, "system"), &run.place)?, run, s)
+}
+/// What a person told an agent that it read last. Ask first whether they may know the run.
+pub fn heard(v: &View, s: &Session) -> Result<Option<AgentHeard>, Fault> {
+    let line =
+        |v: &View| s.heard.map(|n| v.get::<Entry>(&(s.run.clone(), s.at, s.item, n))).transpose().map(Option::flatten);
+    let heard = v.as_system("whoever reads the run may read its record", line)?;
+    Ok(heard.and_then(|e| match e.part {
+        Part::Told { by: Some(by), text } => Some(AgentHeard { by, text, at: e.time }),
+        _ => None,
+    }))
+}
 /// Whoever started the run, whoever answers for the agent, and those who manage its place.
 fn may_steer(v: &View, run: &Run, s: &Session) -> Result<bool, Fault> {
     let me = &v.actor().member;
@@ -60,11 +84,7 @@ fn may_steer(v: &View, run: &Run, s: &Session) -> Result<bool, Fault> {
     if me.is_empty() || v.actor().run.is_some() {
         return Ok(false);
     }
-    let level = v.level(&run.place)?;
-    let agent = v.as_system("who answers for it", |v| v.get::<Member>(&s.agent))?;
-    let sponsor = agent.map(|a| answers_for(v, &a)).transpose()?.unwrap_or(false);
-    let started = run.cause.author.as_ref().is_some_and(|a| a.member == *me);
-    let may = level >= Level::Manage || (level >= Level::Read && sponsor) || (level >= Level::Write && started);
+    let may = steers(v, me, v.level(&run.place)?, run, s)?;
     // Whoever answers for someone else tells only those what to do that get nowhere.
     let nowhere = || Ok::<_, Fault>(s.circle.since.is_some() && at_limit::can(v, run, s)?);
     Ok(may || nowhere()?)
@@ -199,14 +219,7 @@ impl Query for Work {
             });
         }
         helpers.sort_by(|a, b| a.run.cmp(&b.run));
-        let line = |v: &View| {
-            s.heard.map(|n| v.get::<Entry>(&(s.run.clone(), s.at, s.item, n))).transpose().map(Option::flatten)
-        };
-        let heard = v.as_system("whoever reads the run may read its record", line)?;
-        let heard = heard.and_then(|e| match e.part {
-            Part::Told { by: Some(by), text } => Some(AgentHeard { by, text, at: e.time }),
-            _ => None,
-        });
+        let heard = heard(v, &s)?;
         Ok(AgentWorkOut {
             work: Some(AgentWork {
                 can_steer: step.state == StepState::Running && may_steer(v, &run, &s)?,

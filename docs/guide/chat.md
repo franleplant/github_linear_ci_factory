@@ -106,6 +106,14 @@ plumbline chat unschedule $LATER
 
 Mention an agent, and it starts to work. One message says how far it is, and becomes its answer. It works with your access and no more, and says only what everyone who can read the conversation may know. To start one directly, see [Agents](agents.md).
 
+An agent at work on a ticket reads what you write there, or in the discussion of its run, before it goes on. You do not have to name it. If you name someone else, the message is for them and the agent is not told. This holds for whoever may steer it: the person who gave it the work, whoever answers for it, and whoever manages the place. If you name it there, it answers in the thread, and no second task begins. If you may not steer it, naming it begins a task of your own. Comments on a pull request reach the agent that wrote it only if they name it.
+
+The line below the box says which agents read what you write, and whether they read your last message. The same from here:
+
+```sh
+plumbline chat hears channel:$CHANNEL
+```
+
 Whoever answers for an agent reads every direct message and private channel that the agent is in. Everyone there sees that before they write.
 
 ```sh

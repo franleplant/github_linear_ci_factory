@@ -263,15 +263,17 @@ function Heard(p: { work: AgentWork }) {
   return <p className="muted" role="status">{rich("Read {when}: {text}", { when: <Time key="when" at={heard.at} />, text: <q key="text" dir="auto">{heard.text}</q> })}</p>;
 }
 
-function Steer(p: { which: Which; work: AgentWork }) {
+function Steer(p: { which: Which; work: AgentWork; /** What is written in the discussion on the same page reaches it. */ hears: boolean }) {
   const [round, setRound] = useState(0);
   const go = useNavigate();
   return (
     <div className="steer">
+      {!p.hears && (
       <Form key={round} op="agents.tell" submit={t("Tell it")} input={(form) => ({ ...p.which, text: String(form.get("text")) })} onDone={() => setRound(round + 1)}>
         <TextField name="text" label={t("Tell it something")} hint={p.work.still ? t("It reads this when its run goes on.") : t("It reads this before it goes on thinking.")} rows={2} required />
       </Form>
-      <Heard work={p.work} />
+      )}
+      {!p.hears && <Heard work={p.work} />}
       <div className="actions">
         <FormButton op="agents.set_limit" editing={`run:${p.which.run}`} label={t("Change its limit")} submit={t("Save")} input={(form) => ({ ...p.which, dollars: Number(form.get("dollars")) })}>
           <TextField name="dollars" type="number" label={t("The most it may cost, in dollars")} hint={t("What it cost so far counts.")} required autoFocus defaultValue={String(p.work.limit / 1e6)} />
@@ -332,7 +334,7 @@ function Helpers(p: { all: AgentWork["helpers"] }) {
 }
 
 /** One agent's step of a run, while it works and afterwards. */
-export function AgentStep(p: Which & { unsure?: boolean }) {
+export function AgentStep(p: Which & { unsure?: boolean; hears?: boolean }) {
   // It moves with the clock of the page, and with everything new that the agent does.
   const now = Math.max(useNow(), Date.now());
   const line = useLine();
@@ -405,7 +407,7 @@ export function AgentStep(p: Which & { unsure?: boolean }) {
               </details>
             )}
             {work.helpers.length > 0 && <Helpers all={work.helpers} />}
-            {work.can_steer && <Steer which={which} work={work} />}
+            {work.can_steer && <Steer which={which} work={work} hears={p.hears ?? false} />}
             <button type="button" className="button quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
               {open ? t("Hide its record") : t("Show its record")}
             </button>
@@ -458,6 +460,8 @@ export function RunInPlace(p: { run: string }) {
 function RunParts(p: { run: string }) {
   const read = useRead("runs.get", { run: p.run });
   const flags = useRead("flags.list", { run: p.run }, read.data?.run.has_agent === true).data?.items ?? [];
+  // With one agent at work, the discussion is where people talk to it. With several, each has a box of its own.
+  const hears = useRead("chat.hears", { conversation: `run:${p.run}` }, read.data?.run.has_agent === true).data?.agents.filter((a) => a.reads).length === 1;
   const unsure = flags.some((f) => f.decisions.at(-1)?.harmless !== true);
   return (
     <Loaded read={read}>
@@ -492,7 +496,7 @@ function RunParts(p: { run: string }) {
                     <span className="small muted">{kinds[s.kind]}</span>
                   </div>
                   {s.note && s.kind !== "agent" && <p className="small muted" dir="auto">{fromServer(s.note)}</p>}
-                  {s.kind === "agent" && s.items == null && s.attempt > 0 ? <AgentStep run={s.run} at={s.at} item={s.item} unsure={unsure} /> : s.kind === "agent" && s.note && <p className="small muted" dir="auto">{fromServer(s.note)}</p>}
+                  {s.kind === "agent" && s.items == null && s.attempt > 0 ? <AgentStep run={s.run} at={s.at} item={s.item} unsure={unsure} hears={hears} /> : s.kind === "agent" && s.note && <p className="small muted" dir="auto">{fromServer(s.note)}</p>}
                 </li>
               ))}
             </ol>

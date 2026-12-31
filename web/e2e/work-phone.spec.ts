@@ -247,10 +247,10 @@ test("a person steers and stops an agent at work from a phone", async ({ page, r
     await fits(page, "the agents");
     await lane.locator(".work-open").first().tap();
     const work = page.getByRole("dialog");
-    await expect(work.getByRole("textbox", { name: "Tell it something" })).toBeVisible();
+    await expect(work.getByRole("textbox", { name: "Write a comment" })).toBeVisible();
     await shot(page, "agent");
-    await work.getByRole("textbox", { name: "Tell it something" }).fill("The list does not change. Finish now.");
-    await work.getByRole("button", { name: "Tell it" }).tap();
+    await work.getByRole("textbox", { name: "Write a comment" }).fill("The list does not change. Finish now.");
+    await work.getByRole("button", { name: "Send", exact: true }).tap();
     await expect.poll(() => JSON.stringify(mind.heard.at(-1)?.messages)).toContain("The list does not change.");
     await work.getByRole("button", { name: /^Pause/ }).tap();
     await expect.poll(state).toBe("paused");
