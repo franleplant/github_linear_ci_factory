@@ -1,6 +1,6 @@
 import { expect, look, say, test } from "./film";
 import { mail, member } from "./person";
-import { Agent, open, signIn } from "./product";
+import { Agent, open } from "./product";
 
 test("a customer's wish is counted, and they hear when it is there", { tag: "@film" }, async ({ page, request, browser }) => {
   const boss = Agent.owner(request);
@@ -10,7 +10,11 @@ test("a customer's wish is counted, and they hear when it is there", { tag: "@fi
   const colleague = await member(browser, "Nadia Berg");
   await boss.use("access_give", { place: "team:quayside", to: { member: colleague.id }, level: "read" });
 
-  await signIn(page);
+  // Someone with nothing else to do: what comes last does not show among the first fifty things in an inbox.
+  const keeper = await member(browser, "Edda Lindqvist");
+  await boss.use("access_give", { place: "team:quayside", to: { member: keeper.id }, level: "write" });
+  await boss.use("access_give", { place: "customers", to: { member: keeper.id }, level: "write" });
+  await page.context().addCookies(keeper.cookies);
   await open(page, "plans/customers");
   await say(page, "Customers are kept apart from tickets. Only those who were let in see who they are.");
   await page.getByRole("button", { name: "New customer" }).click();
@@ -69,8 +73,8 @@ test("a customer's wish is counted, and they hear when it is there", { tag: "@fi
   await page.getByRole("link", { name: /Northwind Ferries/ }).click();
   const text = page.getByLabel("Message to Northwind Ferries");
   await expect(text).toHaveValue(/no phone at hand/);
-  await text.fill("Hello,\n\nyour guests can print their boarding pass from today on.\n\nSam");
-  await say(page, "Sam puts it in their own words. Nothing goes out until they send it.");
+  await text.fill("Hello,\n\nyour guests can print their boarding pass from today on.\n\nEdda");
+  await say(page, "Edda puts it in their own words. Nothing goes out until they send it.");
   await page.screenshot({ path: "../evidence-out/customers-draft.png", fullPage: true });
   await look(page);
   await page.getByRole("button", { name: "Send to orders@northwind.example" }).click();
