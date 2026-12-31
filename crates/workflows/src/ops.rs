@@ -1183,7 +1183,7 @@ impl Command for Cancel {
     }
 }
 
-operation!(PauseRun: WhichRun => Run, "runs.pause", "Pause run", "Stops a run for now. What was being done starts again when it is resumed.");
+operation!(PauseRun: WhichRun => Run, "runs.pause", "Pause run", "Stops a run for now. The machine of an agent in it holds still with its files for up to two hours, and the agent goes on there when the run is resumed. After that, and for every other step, what was being done starts again on a new machine.");
 impl Command for PauseRun {
     fn run(tx: &mut Tx, i: WhichRun) -> Result<Run, Fault> {
         let r = run(tx, &i.run)?;
@@ -1476,7 +1476,7 @@ impl Command for SetBudget {
     }
 }
 
-operation!(StopAll: PlaceIn => Stop, "agents.stop_all", "Stop all agents", "Stops all agent activity in a place at once. Every agent run there pauses, nothing is cleaned up, and no new one starts until it is lifted.", DESTRUCTIVE);
+operation!(StopAll: PlaceIn => Stop, "agents.stop_all", "Stop all agents", "Stops all agent activity in a place at once. Every agent run there pauses, nothing is cleaned up, and no new one starts until it is lifted. Machines are taken away with everything on them that was not pushed. To look for a moment and go on after that, use fleet.steer with a pause.", DESTRUCTIVE);
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "AgentStopIn")]
 pub struct PlaceIn {

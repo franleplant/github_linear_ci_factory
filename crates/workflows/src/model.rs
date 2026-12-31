@@ -369,6 +369,10 @@ pub struct Pause {
     /// Other runs wait because of it, and the owner was told (WF-11).
     #[serde(default, skip_serializing_if = "is_false")]
     pub told: bool,
+    /// Until when the machines of its agents hold still for it, with everything that is on them. If this is over,
+    /// they are gone since then, with what was not pushed. Absent if no agent had one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine_until: Option<u64>,
 }
 
 impl Pause {
@@ -697,7 +701,8 @@ pub struct StepRun {
     /// It is an agent's, and waits until people or other agents are done.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rest: Option<Rest>,
-    /// The program of an agent in it waits on its machine for more of what it used up.
+    /// The program of an agent in it waits on its machine for more of what it used up, or the run is paused and
+    /// the machine holds still.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stood: Option<Stood>,
     /// The decision it asked for.

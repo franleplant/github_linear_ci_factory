@@ -324,6 +324,9 @@ pub(crate) fn close(tx: &mut Tx, mut d: Door, why: &str) -> Result<Door, Fault> 
 pub fn take_over(tx: &mut Tx, a: &Attempt, who: Author, minutes: u64) -> Result<Door, Fault> {
     let doing = Doing::named(tx, a)?;
     let step = doing.live(a).map(|i| &doing.steps[i]).filter(|s| s.hold.is_some());
+    if step.is_some() && doing.acts(a).is_none() {
+        return Err(Fault::conflict("The run is paused, and its machine holds still. Let the run go on first."));
+    }
     let desk = step.map(|s| hands::desk(tx, s)).transpose()?.flatten().filter(|d| d.closing.is_none());
     let (Some(step), Some(mut desk)) = (step, desk) else {
         return Err(Fault::conflict("This agent has no machine now. It gets one when it first needs it."));
@@ -363,8 +366,12 @@ pub fn hand_back(tx: &mut Tx, door: &str, why: &str) -> Result<(), Fault> {
 }
 /// A step loses the machine it had. Nobody can be in there any longer.
 pub(crate) fn machine_left(tx: &mut Tx, s: &StepRun) -> Result<(), Fault> {
+    hand_back_from(tx, s, "The agent's machine is gone, because its step ended or was stopped.")
+}
+/// Whoever is at the machine of this step gives it back now, for a reason that people are shown.
+pub(crate) fn hand_back_from(tx: &mut Tx, s: &StepRun, why: &str) -> Result<(), Fault> {
     match hands::desk(tx, s)?.and_then(|d| d.taken) {
-        Some(d) => hand_back(tx, &d, "The agent's machine is gone, because its step ended or was stopped."),
+        Some(d) => hand_back(tx, &d, why),
         None => Ok(()),
     }
 }

@@ -13,8 +13,9 @@ const PROCESSES: u64 = 8192;
 pub enum Limits {
     /// Newer systems have one tree for everything.
     One(PathBuf),
-    /// Older ones have a tree for each: memory, processor, processes.
-    Three([PathBuf; 3]),
+    /// Older ones have a tree for each: memory, processor, processes, and one that can hold them still, if this
+    /// may be used here.
+    Three([PathBuf; 3], Option<PathBuf>),
     /// Not allowed here. Steps can then use all of the machine.
     None,
 }
@@ -42,11 +43,19 @@ impl Limits {
                 fs::create_dir_all(&at).ok()?;
                 Some(at)
             };
-            (|| Some(Limits::Three([tree("memory")?, tree("cpu")?, tree("pids")?])))()
+            (|| Some(Limits::Three([tree("memory")?, tree("cpu")?, tree("pids")?], tree("freezer"))))()
         };
         // Someone with more rights may have made them, so whether they can be used is tried.
         let usable = |l: &Limits| l.group(&format!("try-{}", std::process::id()), Size::Small).is_ok();
         made.filter(usable).unwrap_or(Limits::None)
+    }
+    /// Whether all that runs in a step can be held still, with its files and memory, and go on later.
+    pub fn can_hold_still(&self) -> bool {
+        let tried = || {
+            let group = self.group(&format!("still-{}", crate::random().ok()?), Size::Small).ok()?;
+            group.hold_still(true).and_then(|()| group.hold_still(false)).ok()
+        };
+        tried().is_some()
     }
     pub fn group(&self, name: &str, size: Size) -> io::Result<Group> {
         let (processors, gigabytes) = size.holds();
@@ -54,8 +63,15 @@ impl Limits {
         let group = Group {
             at: match self {
                 Limits::One(at) => vec![at.join(name)],
-                Limits::Three(all) => all.iter().map(|at| at.join(name)).collect(),
+                Limits::Three(all, freezer) => all.iter().chain(freezer).map(|at| at.join(name)).collect(),
                 Limits::None => Vec::new(),
+            },
+            freezer: match self {
+                Limits::One(at) => Some((at.join(name).join("cgroup.freeze"), ["1", "0"])),
+                Limits::Three(_, freezer) => {
+                    freezer.as_ref().map(|at| (at.join(name).join("freezer.state"), ["FROZEN", "THAWED"]))
+                }
+                Limits::None => None,
             },
         };
         group.at.iter().try_for_each(fs::create_dir)?;
@@ -67,7 +83,7 @@ impl Limits {
                 fs::write(all.join("cpu.max"), format!("{} 100000", processors * 100_000))?;
                 fs::write(all.join("pids.max"), PROCESSES.to_string())?;
             }
-            [m, c, p] => {
+            [m, c, p, ..] => {
                 fs::write(m.join("memory.limit_in_bytes"), &memory)?;
                 let _ = fs::write(m.join("memory.memsw.limit_in_bytes"), &memory);
                 fs::write(c.join("cpu.cfs_quota_us"), (processors * 100_000).to_string())?;
@@ -98,8 +114,24 @@ fn one(at: &Path) -> io::Result<PathBuf> {
 #[derive(Debug)]
 pub struct Group {
     at: Vec<PathBuf>,
+    /// What holds everything in it still, and what to write there for that and for the end of it.
+    freezer: Option<(PathBuf, [&'static str; 2])>,
 }
 impl Group {
+    /// Nothing in it goes on until this is called with `false`.
+    pub fn hold_still(&self, still: bool) -> io::Result<()> {
+        match &self.freezer {
+            Some((at, [hold, go_on])) => fs::write(at, if still { hold } else { go_on }),
+            None => Err(io::ErrorKind::Unsupported.into()),
+        }
+    }
+    /// Ends everything in it. What is held still is ended before it could do anything more.
+    pub fn end(&self) {
+        let all = self.at.first().and_then(|at| fs::read_to_string(at.join("cgroup.procs")).ok()).unwrap_or_default();
+        for p in all.lines().filter_map(|l| l.parse().ok()).filter_map(rustix::process::Pid::from_raw) {
+            let _ = rustix::process::kill_process(p, rustix::process::Signal::KILL);
+        }
+    }
     /// The files that a process writes its number to in order to join.
     pub fn joins(&self) -> Vec<PathBuf> {
         self.at.iter().map(|a| a.join("cgroup.procs")).collect()

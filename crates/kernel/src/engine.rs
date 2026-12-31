@@ -460,6 +460,7 @@ impl Engine {
         let (token, _) = self.look(realm, Actor::nobody(route), now, |v| v.state.get::<Token>(&hash))?;
         let ends = |t: &Token| t.for_run.is_none() && t.connection.is_none();
         let ran_out = token.as_ref().is_some_and(|t| ends(t) && t.expires.is_some_and(|e| now >= e));
+        let of_run = token.as_ref().is_some_and(|t| t.for_run.is_some());
         match token.filter(|t| t.expires.is_none_or(|e| now < e)) {
             Some(t) => {
                 // Close enough to be useful, and not a commit for every request.
@@ -489,6 +490,10 @@ impl Engine {
             None if ran_out => Err(Fault::refuse(
                 RefusalCode::SignIn,
                 "This access token ran out. Whoever made it can let it work longer for a week after that, and nothing changes here. After that a new one is needed.",
+            )),
+            None if of_run => Err(Fault::refuse(
+                RefusalCode::SignIn,
+                "This access belongs to a run that is paused, or used up its time, so nothing can be done with it now. If the run goes on, do this again then.",
             )),
             None => Err(Fault::refuse(
                 RefusalCode::SignIn,

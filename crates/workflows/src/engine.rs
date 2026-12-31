@@ -760,6 +760,10 @@ pub fn stop(tx: &mut Tx, run: &str, why: &str) -> Result<bool, Fault> {
 /// Pauses a run. What was being done stops, and is done again later if that is safe. One that is
 /// paused already keeps this cause too. Answers whether that changed anything.
 pub fn pause(tx: &mut Tx, run: &str, cause: PauseCause, by: Option<Author>) -> Result<bool, Fault> {
+    pause_and(tx, run, cause, by, runs::holds_still(cause.into()))
+}
+/// `still` says whether the machines of its agents may hold still, with what is on them.
+fn pause_and(tx: &mut Tx, run: &str, cause: PauseCause, by: Option<Author>, still: bool) -> Result<bool, Fault> {
     let mut doing = Doing::load(tx, run)?;
     if doing.run.state == RunState::Paused {
         let at = tx.now();
@@ -770,10 +774,17 @@ pub fn pause(tx: &mut Tx, run: &str, cause: PauseCause, by: Option<Author>) -> R
         }
         p.also.push(PausedBy { cause, by, at });
         p.changed(at);
+        let children = doing.children();
+        if cause == PauseCause::Emergency {
+            doing.lets_machines_go(tx)?;
+        }
         doing.pause_changed(tx)?;
+        if cause == PauseCause::Emergency {
+            children.iter().try_for_each(|child| stands::over(tx, child))?;
+        }
         return Ok(true);
     }
-    if !doing.pause(tx, cause, by)? {
+    if !doing.pause_and(tx, cause, by, still)? {
         return Ok(false);
     }
     let children = doing.children();
@@ -782,7 +793,7 @@ pub fn pause(tx: &mut Tx, run: &str, cause: PauseCause, by: Option<Author>) -> R
     // Those in line behind it say what they wait for.
     tx.at(QUEUE, &place, json!({ "workflow": workflow }), tx.now())?;
     for child in children {
-        pause(tx, &child, PauseCause::Parent, None)?;
+        pause_and(tx, &child, PauseCause::Parent, None, still)?;
     }
     Ok(true)
 }
@@ -1285,6 +1296,11 @@ impl Doing {
         (s.attempt == a.attempt && s.state == StepState::Running).then_some(i)
     }
 
+    /// The same, if it may do anything now. While its run is paused, its machine only holds still for it.
+    pub fn acts(&self, a: &Attempt) -> Option<usize> {
+        self.live(a).filter(|_| !matches!(self.run.state, RunState::Paused | RunState::Queued))
+    }
+
     /// What the values of a step can read. A shared step reads what it is given, and nothing else of
     /// the workflow it is in.
     pub fn about(&self, i: Option<usize>) -> Value {
@@ -1380,7 +1396,7 @@ impl Doing {
     }
 
     /// The runs started by steps that are still waiting for them, or were until just now.
-    fn children(&self) -> Vec<String> {
+    pub(crate) fn children(&self) -> Vec<String> {
         let mut all: Vec<String> = self.steps.iter().filter_map(|s| s.child.clone()).collect();
         all.extend(self.helpers.iter().cloned());
         all
@@ -1526,7 +1542,7 @@ impl Doing {
         Ok(())
     }
     /// Whoever was doing it is gone, or has to stop.
-    fn interrupt(&mut self, tx: &mut Tx, i: usize, note: &str) -> Result<(), Fault> {
+    pub(crate) fn interrupt(&mut self, tx: &mut Tx, i: usize, note: &str) -> Result<(), Fault> {
         self.pay(tx, i)?;
         self.shift(tx, i, StepMove::Interrupt)?;
         let step = self.step(i)?.clone();
@@ -1651,6 +1667,8 @@ impl Doing {
         }
         self.run.note = String::new();
         self.move_run(tx, RunMove::Start)?;
+        // What held still on its machine goes on there.
+        self.stands_no_more(tx, 0)?;
         self.go(tx)
     }
 
@@ -1697,6 +1715,9 @@ impl Doing {
         }
     }
     pub(crate) fn pause(&mut self, tx: &mut Tx, cause: PauseCause, by: Option<Author>) -> Result<bool, Fault> {
+        self.pause_and(tx, cause, by, runs::holds_still(cause.into()))
+    }
+    fn pause_and(&mut self, tx: &mut Tx, cause: PauseCause, by: Option<Author>, still: bool) -> Result<bool, Fault> {
         let Some(to) = self.would(tx, RunMove::Pause)? else { return Ok(false) };
         let was_cancelling = self.run.state == RunState::Cancelling;
         self.set(tx, to)?;
@@ -1712,16 +1733,28 @@ impl Doing {
             told: false,
             short: None,
             still_since: None,
+            machine_until: None,
         };
         pause.changed(now);
         self.run.pause = Some(pause);
         self.run.note = cause.note().into();
+        let mut until = None;
         for i in 0..self.steps.len() {
             if self.steps[i].state == StepState::Running && !self.is_group(i)? {
+                if still && !was_cancelling && self.holds_still(tx, i)? {
+                    until = until.max(self.steps[i].stood.map(|s| s.since.saturating_add(stands::KEPT)));
+                    continue;
+                }
+                if self.steps[i].kind == Kind::Agent && self.steps[i].hold.is_some() {
+                    until = until.max(Some(now));
+                }
                 self.interrupt(tx, i, "The run was paused.")?;
             } else if self.steps[i].offered.is_some() {
                 self.withdraw(tx, i)?;
             }
+        }
+        if let Some(p) = &mut self.run.pause {
+            p.machine_until = until;
         }
         Ok(true)
     }
@@ -1767,7 +1800,7 @@ impl Doing {
             if over && !waits && !self.emergency(tx)? {
                 return self.pause_is_over(tx);
             }
-            return Ok(());
+            return self.held_long_enough(tx);
         }
         if !matches!(self.run.state, RunState::Running | RunState::Waiting | RunState::Cancelling) {
             return Ok(());
@@ -2397,7 +2430,11 @@ impl Doing {
     fn next_alarm(&self, now: u64) -> Result<Option<u64>, Fault> {
         if self.run.state == RunState::Paused {
             // Past its limit it is still paused only in an emergency stop, which gives it a new one.
-            return Ok(self.run.pause.as_ref().map(|p| p.until).filter(|u| *u > now));
+            let still = self.steps.iter().filter(|s| s.stood.is_some());
+            let mut all: Vec<u64> = still.filter_map(|s| s.hold.as_ref().map(|h| h.until)).collect();
+            all.extend(self.run.pause.as_ref().filter(|_| !all.is_empty()).and_then(|p| p.machine_until));
+            all.extend(self.run.pause.as_ref().map(|p| p.until));
+            return Ok(all.into_iter().filter(|u| *u > now).min());
         }
         if self.run.state.is_final() || self.run.state == RunState::Queued {
             return Ok(None);

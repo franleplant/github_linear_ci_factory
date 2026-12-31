@@ -34,6 +34,7 @@ It answers:
 | `added_by` | {member, client, run} |  |
 | `added_at` | number |  |
 | `seen_at` | number | When it last took, reported or asked for work. |
+| `stills` | yes or no | Optional. It can hold still all that runs in a step, with its files and memory, for as long as a run is paused. |
 
 ```sh
 OLD=$(plumbline machines add org "Old machine" $HASH --only id)
@@ -101,6 +102,7 @@ It answers:
 | `errand` | {number, what} | Optional. Nothing for now if absent. Ask again soon. |
 | `done` | yes or no | The agent is done. Keep what the step keeps, and finish it. |
 | `taken` | yes or no | Optional. A person took the machine over. Let them in until this is false. |
+| `still` | yes or no | Optional. The run is paused. Hold everything in the step still, with its files, until this is false. |
 
 ```sh
 plumbline machines errand $MACHINE $KEY "$ATTEMPT"   # refused
@@ -367,6 +369,7 @@ It answers:
 | `added_by` | {member, client, run} |  |
 | `added_at` | number |  |
 | `seen_at` | number | When it last took, reported or asked for work. |
+| `stills` | yes or no | Optional. It can hold still all that runs in a step, with its files and memory, for as long as a run is paused. |
 
 ```sh
 plumbline machines report $MACHINE $KEY --is '{"system": "linux", "processor": "x86_64", "processors": 8, "memory": 16000}'
@@ -452,6 +455,7 @@ It takes:
 | `key` | text | The key its hash was given for. |
 | `doing` | list of {run, at, item, attempt} | Optional. What it is already doing. A step it holds and does not list here is given to it again, because the answer that gave it was lost. |
 | `token_hash` | text | Optional. SHA-256, in lower-case hexadecimal, of a new random token. With it the step can fetch code and use Plumbline as its run, until it ends. |
+| `stills` | yes or no | Optional. It does what `still` in the answer to `machines.errand` asks for. |
 
 It answers:
 

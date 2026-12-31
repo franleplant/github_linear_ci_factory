@@ -306,7 +306,7 @@ impl Going {
     }
 
     fn take(&self, n: usize, out: &mut Vec<(String, Self)>) {
-        let Some((given, then)) = self.machine(n, "machines.take", json!({})) else { return };
+        let Some((given, then)) = self.machine(n, "machines.take", json!({ "stills": true })) else { return };
         let a = given["work"]["attempt"].clone();
         if a.is_null() {
             return;

@@ -436,6 +436,15 @@ impl Command for Think {
                 answer: None,
             };
             // Others wait already, so this one waits behind them.
+            // While its run is paused it asks nothing.
+            if !work::is_live(tx, &s)? {
+                tx.put(&t)?;
+                if let Some(w) = &mut s.program {
+                    w.waits.push(Waits { number, hash });
+                }
+                work::save(tx, &s)?;
+                return Ok(ThinkOut { number });
+            }
             let short = match run.stands.as_ref().filter(|w| w.short != engine::MODEL || has_waits) {
                 Some(w) => Some(w.short.clone()),
                 None => send(tx, &mut s, &d, &run, kind, t.clone(), 0)?.err(),
@@ -691,9 +700,12 @@ impl Query for Heard {
     fn run(v: &View, i: HeardIn) -> Result<HeardOut, Fault> {
         v.as_system(WHY, |v| {
             let s = session(v, &i.machine, &i.attempt)?;
+            let works = work::is_live(v, &s)?;
             let t = v.get::<Thought>(&(s.run, s.at, s.item, i.number))?.filter(|t| t.attempt == s.attempt);
             let t = t.ok_or_else(|| Fault::not_found("such request"))?;
-            Ok(match t.answer {
+            // An answer would have it go on, so it hears that after the pause.
+            let answer = if works { t.answer } else { None };
+            Ok(match answer {
                 None => HeardOut { answer: None, failed: None },
                 Some(Ok(a)) => HeardOut { answer: Some(a), failed: None },
                 Some(Err(f)) => HeardOut {
@@ -797,7 +809,6 @@ fn heard(tx: &mut Tx, w: &Wish, result: Result<(Answer, Value), Failure>) -> Res
     if let Err(f) = &result
         && mine
         && f.trouble != Trouble::Invalid
-        && work::is_live(tx, &s)?
         && engine::can_wait(tx, &s.attempt())?
     {
         return no_answer(tx, s, t, f);
@@ -819,6 +830,14 @@ fn heard(tx: &mut Tx, w: &Wish, result: Result<(Answer, Value), Failure>) -> Res
 /// Its model did not answer. The program would try a few times and give up, with all that is on its machine, so it
 /// does not hear of it. Its question is asked again soon, then of its other model, and then it waits until one answers.
 fn no_answer(tx: &mut Tx, mut s: Session, mut t: Thought, f: &Failure) -> Result<(), Fault> {
+    if !work::is_live(tx, &s)? {
+        // It is asked again when its run goes on.
+        if let Some(p) = &mut s.program {
+            p.waits.push(Waits { number: t.number, hash: t.hash.clone() });
+        }
+        tx.put(&t)?;
+        return work::save(tx, &s);
+    }
     t.failures += 1;
     let mut wait = None;
     if f.trouble == Trouble::Busy && t.failures < work::TRIES {

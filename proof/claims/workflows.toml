@@ -26,6 +26,15 @@ check = "an_emergency_starts_nothing"
 limits = "One move from any state. Agent sessions outside workflows are not covered."
 
 [[claim]]
+supports = ["LIFE-4", "FAC-17"]
+claim = "An emergency stop never keeps the machine of a run, and a pause that a person asked for may."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/runs.rs"
+check = "an_emergency_keeps_no_machine"
+limits = "Which causes may keep a machine. That the machine is then really taken away is shown by the tests of a paused agent."
+
+[[claim]]
 supports = ["LIFE-4", "WF-15"]
 claim = "A stopped run skips cleanup only if it never started or an emergency stop is in force."
 level = "checked_within_limits"

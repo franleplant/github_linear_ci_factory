@@ -82,7 +82,7 @@ export function SteerButton(p: { of: string }) {
       op="fleet.steer"
       icon={<SlidersHorizontal aria-hidden="true" />}
       submit={kind === "pause" ? t("Pause agent work") : kind === "stop" ? t("Stop agent work") : t("Change priority")}
-      lasting={kind === "pause" ? t("Agents keep what they have done, and go on from there when you resume.") : kind === "stop" ? t("Tasks clean up and end. This cannot be undone.") : t("Each ticket's history says who changed it.")}
+      lasting={kind === "pause" ? t("Their machines hold still for up to two hours, and they go on there when you resume. After that, what they did not push is gone.") : kind === "stop" ? t("Tasks clean up and end. This cannot be undone.") : t("Each ticket's history says who changed it.")}
       input={(form) => {
         const hours = Number(form.get("hours"));
         return {

@@ -180,7 +180,7 @@ function StopAgents(p: { everywhere: boolean; stops: FlowOut["stops"] }) {
   if (places.length === 0 || !some) return null;
   return (
     <FormButton op="agents.stop_all" {...(p.everywhere ? {} : { label: t("Stop agents") })} icon={<OctagonX aria-hidden="true" />} submit={t("Stop them now")} input={(form) => ({ place: String(form.get("place")) })}>
-      <p className="muted">{t("Every agent run there pauses at once, and no new one starts until this is lifted. Nothing is cleaned up.")}</p>
+      <p className="muted">{t("Every agent run there pauses at once, and no new one starts until this is lifted. Machines are taken away at once, with everything that was not pushed. To only look for a moment, pause the agents of a team on its page instead.")}</p>
       <SelectField name="place" label={t("Where")} options={places} />
     </FormButton>
   );

@@ -140,6 +140,10 @@ pub fn turns(
     say: &dyn Fn(&str),
 ) -> Result<()> {
     let mut tidied = Instant::now();
+    #[cfg(target_os = "linux")]
+    let stills = matches!(&here.within, job::Within::Containers(c) if c.limits.can_hold_still());
+    #[cfg(not(target_os = "linux"))]
+    let stills = false;
     while go_on() {
         let waiting: WaitingOut = call(s, "machines.waiting", &json!({}), || true)?;
         if !waiting.work {
@@ -160,7 +164,8 @@ pub fn turns(
             // Locked until the answer is here. A step that is held and not listed is given again,
             // in case the answer was lost, and must not go to a neighbour.
             let mut all = doing.lock().unwrap_or_else(PoisonError::into_inner);
-            let ask = json!({ "doing": &*all, "token_hash": kernel::log::sha256_hex(token.as_bytes()) });
+            let hash = kernel::log::sha256_hex(token.as_bytes());
+            let ask = json!({ "doing": &*all, "token_hash": hash, "stills": stills });
             let Some(work) = call::<TakeOut>(s, "machines.take", &ask, || true)?.work else { continue };
             all.push(work.attempt.clone());
             work

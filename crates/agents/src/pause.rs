@@ -65,7 +65,7 @@ pub struct Held {
 fn held(v: &View, m: &Member) -> Result<Held, Fault> {
     Ok(Held { agent: m.id.clone(), paused: v.is_paused(m)?, holds: v.holds(&m.id)? })
 }
-operation!(Pause: PauseIn => Held, "agents.pause", "Pause agent", "Stops one agent until a person lets it go on. It starts nothing new and can do nothing here, its runs wait, and so do the agents and workflows that it added. If it works in a program of its own, that program does not stop.");
+operation!(Pause: PauseIn => Held, "agents.pause", "Pause agent", "Stops one agent until a person lets it go on. It starts nothing new and can do nothing here, its runs wait with their machines held still for up to two hours, and so do the agents and workflows that it added. If it works in a program of its own, that program does not stop.");
 impl Command for Pause {
     fn run(tx: &mut Tx, i: PauseIn) -> Result<Held, Fault> {
         let m = allowed(tx, &i.agent)?;

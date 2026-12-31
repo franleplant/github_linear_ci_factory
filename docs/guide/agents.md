@@ -265,7 +265,7 @@ plumbline agents workflow-comparisons $FLOW
 
 ## Pause one
 
-Whoever answers for an agent, or manages the organization, can pause it. It starts nothing new and can do nothing in Plumbline, its runs wait, and so do the agents and workflows that it added. An agent that works in a program of its own can do nothing here, but that program does not stop.
+Whoever answers for an agent, or manages the organization, can pause it. It starts nothing new and can do nothing in Plumbline, its runs wait, and so do the agents and workflows that it added. The machines that its runs work on hold still, as [for a pause of a run](runs.md). An agent that works in a program of its own can do nothing here, but that program does not stop.
 
 ```sh
 plumbline agents pause $TRIAGE --why "It renames tickets that are fine."
@@ -280,7 +280,7 @@ plumbline agents resume $TRIAGE   # refused
 
 ## Stop all of them at once
 
-If agents do something they should not, stop them first and find out why afterwards. Every run with an agent in that place pauses where it is, and no new one starts. Nothing is thrown away.
+If agents do something they should not, stop them first and find out why afterwards. Every run with an agent in that place pauses where it is, and no new one starts. Their machines are taken away at once, so what was not pushed from them is gone. What they pushed or wrote in Plumbline stays. To look for a moment and let them go on where they were, [pause their work](fleet.md) instead.
 
 ```sh
 plumbline agents stop-all team:core

@@ -38,6 +38,8 @@ It takes effect where you manage the place that the work belongs to, for tasks t
 
 While work is paused, agents keep the tickets they hold, no new work starts, and events that would start some are kept with the reason. Each agent that holds a ticket is told, and `not caught up` lists those that have not written a note since. An agent that runs elsewhere is kept from going on in Plumbline, and its own program is not stopped.
 
+Agents that work on a machine of yours stop in the middle of what they do, and the machine holds still with their files for up to two hours. If you resume by then, they go on there as if nothing had been, and are told how long it took. After that the machine is free for others, what was not pushed from it is gone, and they begin again on a new one.
+
 ```sh
 plumbline fleet steerings
 plumbline fleet answer-steer $PAUSE team:core false

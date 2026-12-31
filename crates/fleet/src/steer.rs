@@ -312,7 +312,7 @@ pub struct SteerIn {
     #[serde(default)]
     pub priority: Option<u8>,
 }
-operation!(Steer: SteerIn => SteeringOut, "fleet.steer", "Steer agent work", "Pauses, stops or reprioritizes all agent work for a goal, project, team, repository or agent at once. It takes effect where you manage the place, for tasks you started, and for agents you answer for, and asks someone who manages the place for the rest. Work of people is left alone.", DESTRUCTIVE);
+operation!(Steer: SteerIn => SteeringOut, "fleet.steer", "Steer agent work", "Pauses, stops or reprioritizes all agent work for a goal, project, team, repository or agent at once. It takes effect where you manage the place, for tasks you started, and for agents you answer for, and asks someone who manages the place for the rest. Machines of agents hold still with their files for up to two hours of a pause, and are free again after that. Work of people is left alone.", DESTRUCTIVE);
 impl Command for Steer {
     fn run(tx: &mut Tx, i: SteerIn) -> Result<SteeringOut, Fault> {
         person(tx)?;

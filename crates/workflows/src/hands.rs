@@ -261,6 +261,10 @@ pub(crate) fn tell(tx: &mut Tx, a: &Attempt, d: &Desk) -> Result<(), Fault> {
 /// The machine is gone, or could not be prepared, and the step goes on without it.
 pub(crate) fn gone(tx: &mut Tx, doing: &mut Doing, i: usize, a: &Attempt, why: &str) -> Result<(), Fault> {
     let Some(mut d) = desk(tx, &doing.steps[i])? else { return Ok(()) };
+    // It held still for a pause. The agent begins on another one when its run goes on.
+    if doing.steps[i].stood.is_some() && doing.acts(a).is_none() {
+        return doing.lets_go(tx, |s| (s.at, s.item) == (a.at, a.item));
+    }
     doing.leave_machine(tx, i)?;
     (d.had_one, d.done_here) = (d.had_one || d.done_here > 0, 0);
     if d.came.is_none() {
@@ -288,6 +292,9 @@ pub struct NextOut {
     /// A person took the machine over. Let them in until this is false.
     #[serde(default)]
     pub taken: bool,
+    /// The run is paused. Hold everything in the step still, with its files, until this is false.
+    #[serde(default)]
+    pub still: bool,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "MachineErrandNumbered")]
@@ -298,13 +305,16 @@ pub struct Numbered {
 impl Query for Next {
     fn run(v: &View, i: NextIn) -> Result<NextOut, Fault> {
         v.as_system(WHY, |v| {
-            let Some((_, d)) = held(v, &i.machine, &i.attempt)? else {
-                return Ok(NextOut { errand: None, done: false, taken: false });
+            let Some((doing, d)) = held(v, &i.machine, &i.attempt)? else {
+                return Ok(NextOut { errand: None, done: false, taken: false, still: false });
             };
+            let rests = doing.acts(&i.attempt).is_none();
             let (done, taken) = (d.closing.is_some(), d.taken.is_some());
             let errand = d.came.is_none().then_some(Numbered { number: d.number, what: d.what });
             // What the agent asked for before somebody took over waits for them.
-            Ok(NextOut { errand: errand.filter(|_| !done && !taken), done, taken: taken && !done })
+            // Whoever is at the machine of a paused run could do nothing there if it held still.
+            let still = rests && !done && !taken;
+            Ok(NextOut { errand: errand.filter(|_| !done && !taken && !rests), done, taken: taken && !done, still })
         })
     }
 }

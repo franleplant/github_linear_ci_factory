@@ -232,3 +232,108 @@ fn the_last_page_that_an_agent_saw_can_be_followed() {
     assert_eq!(seen["part"]["results"][0]["picture"]["media"], "image/jpeg", "{seen}");
     assert!(all.to_string().contains("These are no steps"), "{all}");
 }
+
+/// LIFE-4, FAC-17: while its run is paused, the machine of an agent holds still for up to two hours. Nothing is asked
+/// or done meanwhile, and then the agent goes on there, with what it was told in between. An emergency stop, or a
+/// machine that cannot hold still, ends it at once.
+#[test]
+fn a_paused_agent_goes_on_where_it_was_unless_everything_had_to_stop() {
+    let o = Org::new();
+    let create = ("use", json!({ "operation": "tickets.create", "input": { "team": "core", "title": "Found" } }));
+    o.script.says(vec![vec![run("one"), create, run("two")], vec![run("three")]]);
+    let text = format!(
+        "name = 'Look'\n[[on]]\nby_hand = true\n[may]\nwrite = ['team:core']\n{STEP}\n[steps.agent]\nagent = 'Helper'\ntask = 'Look.'\n"
+    );
+    let w = o.ok("workflows.save", json!({ "place": "team:core", "text": text, "on": true }))["id"].clone();
+    let start = || o.ok("workflows.start", json!({ "workflow": w }))["id"].clone();
+    let take = |stills: bool| {
+        o.settle();
+        o.on_machine(
+            "machines.take",
+            json!({ "stills": stills, "token_hash": sha256_hex(o.now.get().to_string().as_bytes()) }),
+        )
+        .unwrap()["work"]["attempt"]
+            .clone()
+    };
+    let renews = |a: &Value| o.on_machine("machines.renew", json!({ "attempt": a })).unwrap()["go_on"].clone();
+    let pass = |minutes: u64, a: &Value| {
+        (0..2 * minutes).all(|_| {
+            o.now.set(o.now.get() + 30_000);
+            o.settle();
+            renews(a) == true
+        })
+    };
+    let get = |r: &Value| o.ok("runs.get", json!({ "run": r }))["run"].clone();
+
+    let r = start();
+    let key = o.now.get().to_string();
+    let a = take(true);
+    let first = o.errand(&a);
+    assert!(o.engine.sign_in("r", &key, "api", o.now.get()).is_ok());
+    let p = o.ok("runs.pause", json!({ "run": r }));
+    assert!(p["pause"]["machine_until"].as_u64().unwrap() > o.now.get(), "{p}");
+    o.settle();
+    let now = o.errand(&a);
+    assert_eq!((&now["still"], &now["errand"]), (&json!(true), &json!(null)));
+    let refused = o.engine.sign_in("r", &key, "api", o.now.get()).unwrap_err();
+    assert!(format!("{refused:?}").contains("a run that is paused"), "{refused:?}");
+    // What it was at may have ended just before. Nothing comes after it.
+    o.done(&a, &first);
+    assert!(pass(100, &a), "the machine was taken away");
+    assert_eq!((o.titles(), o.script.heard.lock().unwrap().len()), (0, 1));
+    o.ok("agents.tell", json!({ "run": r, "at": 0, "item": 0, "text": "Look twice." }));
+
+    o.ok("runs.resume", json!({ "run": r }));
+    o.settle();
+    assert_eq!((o.titles(), &get(&r)["state"]), (1, &json!("running")));
+    assert!(o.engine.sign_in("r", &key, "api", o.now.get()).is_ok());
+    let second = o.errand(&a);
+    assert_eq!((&second["still"], &second["errand"]["what"]["run"]["command"]), (&json!(false), &json!("two")));
+    o.done(&a, &second);
+    let heard = format!("{:?}", o.script.heard.lock().unwrap().last().unwrap().turns);
+    assert!(heard.contains("paused for 100 minutes") && heard.contains("Look twice."), "{heard}");
+    assert!(!heard.contains("is gone"), "{heard}");
+    // Its hour did not go on either.
+    assert!(pass(50, &a), "the pause counted for its time");
+
+    // Whoever is at its machine gives it back then, and nobody gets in as long as it holds still.
+    let which = json!({ "run": r, "at": 0, "minutes": 30 });
+    let door = o.ok("agents.take_machine", which.clone());
+    o.on_machine("machines.ready", json!({ "attempt": a })).unwrap();
+    o.ok("runs.pause", json!({ "run": r }));
+    o.settle();
+    let closed = o.ok("previews.get", json!({ "preview": door["id"] }));
+    assert!(closed["state"] == "closed" && closed["note"].as_str().unwrap().contains("holds still"), "{closed}");
+    let refused = o.ask(&o.boss, "agents.take_machine", which).unwrap_err();
+    assert!(refused.message.contains("The run is paused"), "{}", refused.message);
+    let work = o.ok("agents.work", json!({ "run": r, "at": 0 }))["work"].clone();
+    assert_eq!((&work["still"], &work["now"], &work["has_machine"]), (&json!(true), &json!("Paused"), &json!(false)));
+    o.ok("runs.resume", json!({ "run": r }));
+    o.settle();
+    assert_eq!(o.errand(&a)["errand"]["what"]["run"]["command"], "three");
+
+    // Longer than that, the machine is free for others, and the run says so.
+    o.ok("runs.pause", json!({ "run": r }));
+    assert!(!pass(121, &a), "it was kept for ever");
+    let p = get(&r);
+    assert!(p["state"] == "paused" && p["pause"]["machine_until"].as_u64().unwrap() <= o.now.get(), "{p}");
+    o.script.says(vec![vec![run("four")], vec![run("five")]]);
+    o.ok("runs.resume", json!({ "run": r }));
+    let b = take(true);
+    assert_eq!(b["attempt"], 2);
+
+    // An emergency stop takes it away also if it held still already.
+    o.ok("runs.pause", json!({ "run": r }));
+    assert_eq!(renews(&b), true);
+    o.ok("agents.stop_all", json!({ "place": "team:core" }));
+    assert!(o.on_machine("machines.errand", json!({ "attempt": b })).is_err());
+    assert_eq!(renews(&b), false);
+    o.ok("agents.lift_stop", json!({ "place": "team:core", "resume": true }));
+    o.ok("runs.resume", json!({ "run": r }));
+    let c = take(false);
+    // This one cannot hold still, so it is not kept.
+    let p = o.ok("runs.pause", json!({ "run": r }));
+    assert_eq!((renews(&c), &p["pause"]["machine_until"]), (json!(false), &json!(o.now.get())));
+    o.ok("runs.cancel", json!({ "run": r }));
+    o.settle();
+}
