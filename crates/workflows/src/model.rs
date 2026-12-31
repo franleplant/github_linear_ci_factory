@@ -504,12 +504,12 @@ pub struct Run {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alarm: Option<u64>,
 }
-/// A program of an agent's own used up what it may. Its next question to its model waits, and its files stay
+/// A program of an agent's own used up what it may, or its model does not answer. Its next question to its model waits, and its files stay
 /// on its machine meanwhile.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "RunStandsStill")]
 pub struct Stands {
-    /// What it needs more of, as in `short` of a pause.
+    /// What it needs more of, as in `short` of a pause, or `step:model` if its model does not answer.
     pub short: String,
     pub since: u64,
     /// How long its machine is kept for it. After that the run pauses.
@@ -518,11 +518,15 @@ pub struct Stands {
 impl Run {
     /// What it needs more of before it can go on, since when, and when it is cancelled if nobody gives that.
     pub fn is_short(&self) -> Option<(&str, u64, u64)> {
-        if let Some(s) = &self.stands {
+        if let Some(s) = self.stands.as_ref().filter(|s| s.short != crate::engine::MODEL) {
             return Some((&s.short, s.since, s.until.saturating_add(self.limits.paused())));
         }
         let p = self.pause.as_ref().filter(|p| p.has(PauseCause::Budget))?;
         Some((p.short.as_deref()?, p.at, p.until))
+    }
+    /// The program of an agent waits on its machine, because its model does not answer.
+    pub fn stands_for_model(&self) -> bool {
+        self.stands.as_ref().is_some_and(|s| s.short == crate::engine::MODEL)
     }
     /// The position of its only step, if it carries out a step for something else.
     pub fn only(&self) -> Option<u64> {
@@ -1031,7 +1035,7 @@ events! {
     Looped "workflow.looped" "Workflows started each other so many times in a row that the next one was not started." { workflow: String, run: String, owner: String }
     RunMoved "run.changed" "A run was queued, started, or is waiting, paused or stopping. When it is made, `line` is the same for all runs of the workflow about the same thing, and `overlap` says how they take turns." { run: String, workflow: String, state: RunState, line: Option<String>, overlap: Option<OverlapName> }
     PauseChanged "run.pause_changed" "Something else keeps a paused run from going on too, or one of several causes is gone. It is still paused." { run: String, workflow: String }
-    RunStands "run.stands" "The program of an agent used up what it may, and waits on its machine until it is given more. If nobody gives it more in time, the run pauses." { run: String, workflow: String }
+    RunStands "run.stands" "The program of an agent waits on its machine, because it used up what it may or because its model does not answer. If that is not over in time, the run pauses." { run: String, workflow: String }
     RunEnded "run.finished" "A run succeeded, failed, or was cancelled." { run: String, workflow: String, state: RunState }
     StepMoved "step.changed" "A step of a run started, ended, or is waiting." { run: String, step: String, item: u64, state: StepState, cleanup: Option<bool> }
     StepWorks "step.agent" "A run handed a step to an agent, or handed it back after a pause." { run: String, at: u64, item: u64, attempt: u64 }

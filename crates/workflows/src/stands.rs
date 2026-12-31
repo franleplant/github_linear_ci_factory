@@ -1,4 +1,5 @@
-//! A program of an agent's own that used up what it may, and waits for more on its machine (FAC-16, FAC-39).
+//! A program of an agent's own that used up what it may, or whose model does not answer, and waits for that on its
+//! machine (FAC-2, FAC-16, FAC-39).
 //! A pause would take the machine away, with everything on it that was not pushed, and such a program cannot
 //! go on elsewhere. So its next question waits instead, and the time of its run and step stands still.
 //! The machine still costs what it costs, so that is set aside first, and there is an end to it.
@@ -15,8 +16,8 @@ use rules::budget;
 /// How long a machine is kept for that. After it, the run pauses as any other does.
 pub const KEPT: u64 = 2 * 60 * MINUTE;
 
-/// The program of this step may not go on without more of `short`, which is a budget, or a limit as in
-/// [`Pause::short`]. Answers whether it waits on its machine. If not, nobody could pay for that.
+/// The program of this step may not go on without more of `short`, which is a budget, a limit as in
+/// [`Pause::short`], or [`engine::MODEL`]. Answers whether it waits on its machine. If not, nobody could pay for that.
 pub fn stand(tx: &mut Tx, a: &Attempt, short: &str) -> Result<bool, Fault> {
     let mut doing = Doing::load(tx, &a.run)?;
     let Some(i) = doing.live(a) else { return Ok(false) };
@@ -26,7 +27,7 @@ pub fn stand(tx: &mut Tx, a: &Attempt, short: &str) -> Result<bool, Fault> {
 }
 /// Some of the money that it was short of is free again. More requests or time only a person gives.
 pub fn try_again(tx: &mut Tx, run: &str) -> Result<(), Fault> {
-    let of_money = |s: &Stands| s.short != engine::REQUESTS && s.short != engine::TIME;
+    let of_money = |s: &Stands| ![engine::REQUESTS, engine::TIME, engine::MODEL].contains(&s.short.as_str());
     match tx.get::<Run>(&run.to_owned())?.and_then(|r| r.stands).filter(of_money) {
         Some(_) => go_on(tx, run, 0),
         None => Ok(()),
@@ -136,6 +137,9 @@ impl Doing {
     /// Nobody gave it more in time, so it pauses, and its machine is free for others.
     pub(crate) fn stood_too_long(&mut self, tx: &mut Tx) -> Result<bool, Fault> {
         let Some(s) = self.run.stands.clone().filter(|s| s.until <= tx.now()) else { return Ok(false) };
+        if s.short == engine::MODEL {
+            return self.pause(tx, PauseCause::Model, None);
+        }
         if !self.pause(tx, PauseCause::Budget, None)? {
             return Ok(false);
         }

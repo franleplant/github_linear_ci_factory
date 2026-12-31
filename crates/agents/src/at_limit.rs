@@ -122,7 +122,7 @@ pub(crate) fn on_run(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
 pub(crate) fn on_stands(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     let id = e.data["run"].as_str().unwrap_or_default().to_owned();
     // It may have been given more already.
-    if tx.get::<Run>(&id)?.is_none_or(|r| r.stands.is_none()) {
+    if tx.get::<Run>(&id)?.is_none_or(|r| r.is_short().is_none()) {
         return Ok(());
     }
     let Some(mut s) = session(tx, &id)? else { return Ok(()) };

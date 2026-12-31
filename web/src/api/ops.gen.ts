@@ -332,6 +332,12 @@ export type AgentGuide = {
   commit: string;
 };
 export type AgentHand = "read" | "change" | "run" | "browse";
+/** Something that an agent read while it worked. */
+export type AgentHeard = {
+  by: Author;
+  text: string;
+  at: number;
+};
 /** Another agent at work on a part of it. */
 export type AgentHelp = {
   run: string;
@@ -538,6 +544,10 @@ export type AgentWork = {
   screen?: number | null;
   /** How it went, once it ended. */
   outcome?: AgentOutcome | null;
+  /** What people wrote to it that it has not read yet. */
+  unread?: (ToldAgent)[];
+  /** What it read last of that. */
+  heard?: AgentHeard | null;
 };
 /** An agent finished a ticket, and what is known about it besides that. */
 export type AgentsWord = {
@@ -7744,9 +7754,9 @@ export type RunPausedBy = {
   by?: Author | null;
   at: number;
 };
-/** A program of an agent's own used up what it may. Its next question to its model waits, and its files stay on its machine meanwhile. */
+/** A program of an agent's own used up what it may, or its model does not answer. Its next question to its model waits, and its files stay on its machine meanwhile. */
 export type RunStandsStill = {
-  /** What it needs more of, as in `short` of a pause. */
+  /** What it needs more of, as in `short` of a pause, or `step:model` if its model does not answer. */
   short: string;
   since: number;
   /** How long its machine is kept for it. After that the run pauses. */
@@ -9316,6 +9326,10 @@ export type Told = {
   at: number;
   /** The team wrote it. Otherwise it is your own. */
   from_team: boolean;
+  text: string;
+};
+export type ToldAgent = {
+  by: Author;
   text: string;
 };
 /** How a state is shown, next to its word. */
@@ -29032,7 +29046,7 @@ export const events: Record<string, string> = {
   "run.changed": "A run was queued, started, or is waiting, paused or stopping. When it is made, `line` is the same for all runs of the workflow about the same thing, and `overlap` says how they take turns.",
   "run.finished": "A run succeeded, failed, or was cancelled.",
   "run.pause_changed": "Something else keeps a paused run from going on too, or one of several causes is gone. It is still paused.",
-  "run.stands": "The program of an agent used up what it may, and waits on its machine until it is given more. If nobody gives it more in time, the run pauses.",
+  "run.stands": "The program of an agent waits on its machine, because it used up what it may or because its model does not answer. If that is not over in time, the run pauses.",
   "sample.changed": "The sample project was made, or removed.",
   "search.answered": "Looking for the answer to a question came further, or ended.",
   "search.asked": "Someone asked a question about what they can read.",

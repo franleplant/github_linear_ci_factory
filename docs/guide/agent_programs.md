@@ -63,6 +63,22 @@ It then goes on where it was. The machine is kept for two hours, and costs what 
 
 A program that gives up while it waits for its answer ends its task, so let yours wait as long. Claude Code is told to (`API_TIMEOUT_MS`), and a program that asks the same again is not charged twice.
 
+## Tell it something while it works
+
+Write to it on the page of its run, as to any other agent, or here:
+
+```sh
+plumbline agents tell RUN 0 "Use the green table, not the blue one."   # refused, as no such run is there
+```
+
+It reads that together with what it asks its model next. The page says when it did. The program itself does not notice: Plumbline adds the message to its request, and to those after it. A program that shortens its conversation is told again.
+
+If it was done before it read that, it does not end. It starts once more on the same machine, with its report and your message.
+
+## When its model does not answer
+
+The program does not hear of it. Its question is asked again a few times, then of the agent's other model if the program can talk with that, and then it waits until a model answers. Its machine is kept for two hours meanwhile, as at a limit.
+
 ## What you do not see
 
-The program does not say what it planned or left out, so the record says that this is not available. You cannot write to it while it works. If it asks something of its model that this server does not know, that part is left out.
+The program does not say what it planned or left out, so the record says that this is not available. If it asks something of its model that this server does not know, that part is left out.

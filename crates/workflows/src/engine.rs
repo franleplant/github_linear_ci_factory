@@ -245,6 +245,8 @@ pub const TASK: &str = "step:";
 /// The same for how often it may ask its model, and for how long it may work.
 pub const REQUESTS: &str = "step:requests";
 pub const TIME: &str = "step:time";
+/// Its model does not answer. Nobody can give more of that.
+pub const MODEL: &str = "step:model";
 /// A budget cannot cover what a step has to do next, so its run pauses.
 pub fn short_of_money(tx: &mut Tx, a: &Attempt, budget: &str) -> Result<(), Fault> {
     if Doing::load(tx, &a.run)?.live(a).is_some() && pause(tx, &a.run, PauseCause::Budget, None)? {
@@ -787,7 +789,7 @@ pub fn pause(tx: &mut Tx, run: &str, cause: PauseCause, by: Option<Author>) -> R
 
 /// Ends one cause of a pause, if it is over, and continues the run if no other is left.
 pub fn over(tx: &mut Tx, run: &Run, cause: PauseCause) -> Result<(), Fault> {
-    if cause == PauseCause::Budget && run.stands.is_some() {
+    if run.stands.is_some() && cause == if run.stands_for_model() { PauseCause::Model } else { PauseCause::Budget } {
         return stands::go_on(tx, &run.id, 0);
     }
     if run.pause.as_ref().is_some_and(|p| p.has(cause)) {

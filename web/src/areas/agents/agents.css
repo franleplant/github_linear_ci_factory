@@ -92,6 +92,8 @@
 .agents-screen .mono { overflow-wrap: anywhere; }
 .agents-browsed { margin: 0; padding-inline-start: 20px; font-size: var(--small); }
 .steer { display: grid; gap: var(--s3); }
+.steer > .form { padding: 0; gap: var(--s3); }
+.steer textarea { min-block-size: 3.4lh; }
 .machine-taken { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); padding: var(--s3); background: var(--sunk); border-radius: var(--radius); }
 .machine-taken > span { flex: 1 1 220px; }
 .transcript { display: grid; gap: var(--s4); grid-template-columns: minmax(0, 1fr); }

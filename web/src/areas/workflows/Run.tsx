@@ -38,11 +38,11 @@ const usedUp = (r: Run): string | undefined => {
   return r.stands ? t("Waits, because it cost all that it may") : t("Paused, because it cost all that it may");
 };
 
-/** The program of an agent waits on its machine, where its files are, until it gets more. */
+/** The program of an agent waits on its machine, where its files are, until it gets more or its model answers. */
 function Stands(p: { stands: NonNullable<Run["stands"]>; atLimit: string | undefined }) {
   return (
     <div className="notice boxed" role="status">
-      <p>{p.atLimit ?? t("Waits, because a budget cannot cover its next step")}</p>
+      <p>{p.atLimit ?? (p.stands.short === "step:model" ? t("Waits, because its model does not answer. It goes on by itself once that does.") : t("Waits, because a budget cannot cover its next step"))}</p>
       <p className="muted">{rich("Its machine is kept until {when}", { when: <Time at={p.stands.until} /> })}</p>
     </div>
   );
@@ -276,7 +276,7 @@ function Inside(p: { run: Run; step: StepRun; detail: Detail; files: Artifact[] 
       )}
       {s.kind === "agent" && logs && (
         <p>
-          <Link className="button" to={`/agents/run/${s.run}`}>{t("See what it did")}</Link>
+          <Link className="button" to={`/agents/run/${s.run}`}>{over(p.run.state) ? t("See what it did") : t("Watch or steer it")}</Link>
         </p>
       )}
       {/* What an agent did is in its record. The log has only what its commands wrote, which is often nothing. */}

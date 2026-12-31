@@ -3079,7 +3079,7 @@ Something else keeps a paused run from going on too, or one of several causes is
 
 ## run.stands
 
-The program of an agent used up what it may, and waits on its machine until it is given more. If nobody gives it more in time, the run pauses.
+The program of an agent waits on its machine, because it used up what it may or because its model does not answer. If that is not over in time, the run pauses.
 
 | Field | Value | |
 |---|---|---|
