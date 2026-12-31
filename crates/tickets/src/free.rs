@@ -136,7 +136,7 @@ pub struct FreeAgentsIn {
 pub struct FreeAgents {
     /// How many agents have nothing left to do that you can see. Paused ones are left out.
     pub agents: usize,
-    /// Teams whose agents have something to do come first.
+    /// Teams where you can give out tickets come first, and among them those whose agents have something to do.
     pub teams: Vec<FreeTeam>,
     /// Agents that have a ticket already and did not begin. One ticket for each.
     pub not_begun: Vec<NotBegun>,
@@ -204,7 +204,8 @@ impl Query for Free {
             t.ready.sort_by_key(|x| !holds_up.contains(&subject(&x.id)));
             hand_out(v, t, of_team.get(&t.team).map_or(&[], Vec::as_slice), &mut able)?;
         }
-        out.teams.sort_by_key(|t| (t.why, std::cmp::Reverse(t.agents.len())));
+        // Whoever reads this can do something about their own teams only.
+        out.teams.sort_by_key(|t| (!t.can_give, t.why, std::cmp::Reverse(t.agents.len())));
         Ok(out)
     }
 }
