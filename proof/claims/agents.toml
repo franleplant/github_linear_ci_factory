@@ -2890,6 +2890,24 @@ check = "an agent that works elsewhere asks whoever wrote the ticket, and says w
 limits = "One story in Chromium with one agent whose calls over MCP the script makes, and no real program or model."
 
 [[claim]]
+supports = ["PLAN-6", "PLAN-8"]
+claim = "Once every ticket of a goal is closed, whoever leads it is asked whether it is reached, in one line of the inbox that counts what was cancelled, what is left, what rests on a guess and what only an agent says. The goal lists them with the reasons and words given. An agent that marks the goal as done does not settle it. A person does, and is then not asked about what is left any more."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "whoever_leads_a_goal_is_asked_whether_it_is_reached_once_every_ticket_is_closed"
+limits = "Two people, one agent and four tickets. Whether the goal is reached is not judged: something that an agent found out and wrote only in its findings is shown, and not pointed out as speaking against the goal. A program that uses a person's own sign-in in the browser counts as that person."
+
+[[claim]]
+supports = ["PLAN-6", "PLAN-8"]
+claim = "A person who leads a goal is asked in the inbox whether it is reached, sees on its page which ticket was cancelled and why, what is left and what an agent guessed, opens one again in one press, and says later in one press that it is reached."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/goal-reached.spec.ts"
+check = "whoever leads a goal sees what speaks against it before saying that it is reached"
+limits = "One story in Chromium with one agent whose calls over MCP the script makes, and no real program or model."
+
+[[claim]]
 supports = ["FAC-8", "NAV-14"]
 claim = "Three or more questions of agents about what tickets mean are one line in the inbox and one page, where each is answered with one of its own options or in own words. Work that rests on a guess is marked among the work that agents say is done."
 level = "demonstrated"

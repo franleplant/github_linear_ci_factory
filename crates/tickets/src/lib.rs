@@ -30,6 +30,7 @@ pub mod memory;
 pub mod model;
 pub mod offline;
 pub mod ops;
+pub mod outcome;
 pub mod outside;
 pub mod overlap;
 pub mod projects;

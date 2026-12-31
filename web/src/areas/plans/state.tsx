@@ -25,7 +25,7 @@ const stands: Record<GoalStand, { mark: Mark; name: string; tone?: Tone }> = {
   paused: { mark: "paused", name: t("Paused"), tone: "wait" },
   waits_for_person: { mark: "paused", name: t("Waits for a person"), tone: "wait" },
   stuck: { mark: "warn", name: t("Stuck"), tone: "bad" },
-  finished: { mark: "done", name: t("Finished"), tone: "good" },
+  finished: { mark: "done", name: t("All tickets closed") },
 };
 const doubts: Record<Doubt, string> = {
   work_is_left: t("Marked as over, but work is left"),
