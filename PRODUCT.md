@@ -571,6 +571,9 @@ Checks, deployments, and agent automations are all workflows. This section cover
   - An agent that is given a ticket which contradicts itself, or which can mean two things that lead to different work, asks before it begins. A detail that is easy to change later it decides itself, and names it with its result (FAC-11). Whether it notices is up to its model.
   - What a ticket means is asked of whoever wrote it, if they are a person who may still change it. If they neither answer nor take the question within four hours, whoever gave the ticket out is asked too, or whoever answers for the agent if that person has left. The first ones can still answer. The answer stands with the ticket for whoever works on it next, and does not change its description.
   - An approval, or an answer after which something is done at once, is still asked only of those who asked for the work. An outside agent (FAC-4) names itself whom it asks.
+  - An answer can be changed later (LIFE-6). Agents still at work with it are told. Tickets that agents handed in or finished with the earlier answer are listed, as far as the person may give them out. In the same step the person can send these back, each to its agent, which reads the new answer first. Finished ones are opened again.
+  - Work that is not sent back says to whoever looks at it that an answer behind it was changed, until the answer is the earlier one again. This does not cover a ticket that a person finished themselves, tickets built on such work, or the open pull requests of agents that stopped.
+  - Sending work back does not show what was asked and answered to people who could not read it before, and words in the question that are untrusted content stay so (ACC-14).
   - An agent that is refused access its task needs can ask for it, with its reason, and wait. All agents that lack the same at the same place are shown as one question. Once they have the access, however it came, their work goes on by itself.
   - It is given by someone who has manage access to the place, and who also is the agent's sponsor, answers for the sponsor at the time (NAV-14), or manages the organization. They give exactly what was asked, until someone takes it back. No standing answer (NAV-14) gives access. If the run that asks has read untrusted content, the question says so, and only a person can give it. A question from an outside agent (FAC-4) says that Plumbline does not know what that agent read.
   - They can refuse, with a reason. The agent hears it, goes on without, and does not ask for the same again. What was refused stays listed and can still be given.
@@ -946,7 +949,7 @@ These tables are complete: a move that is not listed is refused. "System" means 
   | Open | Expired | The deadline passed, and the stated default applies (FAC-8) | System |
   | Open | Withdrawn | No longer needed, or the run that asked has ended | Asker, system |
 
-  All but open are final. Only the first answer counts, and later ones are told so. Changing one's mind means asking a new decision linked to the old one. No standing answer applies to one that a person asks again.
+  All but open are final. Only the first answer counts, and later ones are told so. Changing one's mind makes a new decision linked to the old one, with the new answer, by someone who could have answered the first. An approval, or an answer from which a workflow went on, cannot be changed this way. Starting context (TKT-15) has only the one that holds now. No standing answer applies to one that a person asks again.
 - **LIFE-7 Deployment.**
 
   | From | To | What moves it | Who |
