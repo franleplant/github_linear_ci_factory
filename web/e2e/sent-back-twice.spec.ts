@@ -48,7 +48,7 @@ test("whoever comes back opens two finished tickets again and says once what was
       await page.getByRole("textbox", { name: "What is wrong or missing" }).fill(why);
       await page.getByRole("checkbox", { name: /Give it back to/ }).uncheck();
       await page.locator("form").getByRole("button", { name: "Reopen" }).click();
-      await expect(page.getByText("Why it was opened again")).toBeVisible();
+      await expect(page.getByText("Why it came back")).toBeVisible();
     };
     await again("Price the oars", "Every price has to include the deposit.");
     await expect(page.getByRole("button", { name: "Correct for good" })).toBeVisible();

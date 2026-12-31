@@ -97,5 +97,6 @@ fn line(all: &[AccessAskOut], level: &str, can_give: bool, manages: bool) -> Nee
         same: vec![],
         others: vec![],
         alike: None,
+        handed_in: None,
     }
 }

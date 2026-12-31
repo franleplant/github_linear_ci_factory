@@ -81,6 +81,7 @@ pub fn needs(v: &View) -> Result<Vec<Need>, Fault> {
         same: vec![],
         others: vec![],
         alike: None,
+        handed_in: None,
     }])
 }
 /// Begins with why it is for them, if that is the same for all of it.

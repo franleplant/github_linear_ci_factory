@@ -114,5 +114,6 @@ fn line(now: u64, of: Of, agents: usize) -> Need {
         same: vec![],
         others: vec![],
         alike: None,
+        handed_in: None,
     }
 }

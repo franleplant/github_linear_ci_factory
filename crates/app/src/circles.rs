@@ -51,6 +51,7 @@ pub fn needs(v: &View) -> Result<Vec<Need>, Fault> {
         same: vec![],
         others: vec![],
         alike: None,
+        handed_in: None,
     }])
 }
 fn told(v: &View, t: &CirclingTask) -> String {

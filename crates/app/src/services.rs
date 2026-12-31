@@ -50,5 +50,6 @@ fn line(c: Connection, s: Stops) -> Need {
         same: vec![],
         others: vec![],
         alike: None,
+        handed_in: None,
     }
 }

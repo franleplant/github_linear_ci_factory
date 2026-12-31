@@ -1,0 +1,60 @@
+// Work that an agent says is done: what is left all the same, what it made, and the way to what it did.
+import { Link } from "react-router";
+import type { Need } from "../../api/ops.gen";
+import { t } from "../../text";
+import { Act, Reference, Said, useNames } from "../../ui";
+import { SendBack } from "../tickets/Give";
+
+/** What there is to look at. */
+export function ToLookAt(p: { need: Need; /** Who did it, where nothing else says so. */ who?: boolean }) {
+  const { handed_in: h, said_by: by } = p.need;
+  const name = useNames();
+  if (!h) return null;
+  return (
+    <>
+      {h.left.length > 0 && (
+        <div>
+          <p className="muted small">{t("Still to do, as it says itself")}</p>
+          <ul className="plain">
+            {h.left.map((x) => (
+              <li key={x}>
+                <Said text={x} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {h.made.length > 0 && (
+        <ul className="plain">
+          {h.made.map((m) => (
+            <li key={m}>
+              <Reference subject={m} plain whenNear />
+            </li>
+          ))}
+        </ul>
+      )}
+      {h.asked && (
+        <div className="muted small">
+          <p>{t("What was missing before")}</p>
+          <Said text={h.asked} />
+        </div>
+      )}
+      {by?.run && (
+        <p className="muted small">
+          {p.who && <bdi>{name(by.member)}</bdi>} <Link to={`/agents/run/${by.run}`}>{h.evidence ? t("What it did, with evidence") : t("What it did")}</Link>
+        </p>
+      )}
+    </>
+  );
+}
+
+/** One by itself. Many are looked through together, in `Each`. */
+export function DoneNeed(p: { need: Need }) {
+  const ticket = p.need.about.slice("ticket:".length);
+  return (
+    <div className="home-do">
+      <Act op="tickets.finish" input={{ ticket }} label={t("Finish")} primary />
+      <SendBack ticket={ticket} agent={p.need.said_by?.member ?? ""} />
+    </div>
+  );
+}

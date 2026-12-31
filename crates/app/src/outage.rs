@@ -47,6 +47,7 @@ pub fn needs(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             same: vec![],
             others: vec![],
             alike: None,
+            handed_in: None,
         });
     }
     Ok(all)

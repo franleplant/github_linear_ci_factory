@@ -567,13 +567,63 @@ fn what_an_agent_says_is_done_waits_for_a_person_and_nobody_does_it_again() {
     o.ask(&ada, "tickets.cancel", json!({ "ticket": part, "reason": "Not needed." }));
     o.ask(&ada, "tickets.finish", json!({ "ticket": c }));
 
-    // Many are one line, and each is looked at.
+    // Many are looked through together, each with what there is to look at.
     let many: Vec<String> = ["Fourth", "Fifth", "Sixth"].into_iter().map(new).collect();
     many.iter().for_each(|t| give(t));
     let said = needs(&ada);
-    assert_eq!((said.len(), &said[0]["title"]), (1, &json!("Scout says that 3 tickets are done")), "{said:?}");
-    assert!(many.iter().all(|t| said[0]["said"].as_str().unwrap().contains(t.as_str())), "{said:?}");
-    assert_eq!(said[0]["actions"], json!([]));
+    assert_eq!(said.len(), 3, "{said:?}");
+    for (n, t) in said.iter().zip(&many) {
+        assert_eq!((&n["about"], &n["alike"]["key"]), (&json!(format!("ticket:{t}")), &json!("done")), "{n}");
+        assert_eq!(n["said_by"]["member"], json!(scout), "{n}");
+        assert_eq!(n["handed_in"], json!({ "made": [], "evidence": false, "left": [] }), "{n}");
+        let ops: Vec<&str> = n["actions"].as_array().unwrap().iter().map(|a| a["op"].as_str().unwrap()).collect();
+        assert_eq!(ops, ["tickets.finish", "tickets.give"]);
+    }
+}
+#[test]
+fn work_that_is_sent_back_says_what_is_missing_and_so_do_comments() {
+    let o = Org::new();
+    let (ada, scout) = (o.teammate("Ada"), o.agent());
+    let t = id(&o.ask(&ada, "tickets.create", json!({ "team": "core", "title": "Label the bins" })));
+    let give = json!({ "ticket": t, "agent": scout });
+    // It says that all is done, and its note says otherwise. So the person is told what is left.
+    let note = json!({ "ticket": t, "epoch": 1, "progress": "Seven.", "next": "Label the last two." });
+    o.says(vec![vec![uses("tickets.note", &note)], all_done("All bins have labels.\n\nI used the small ones.")]);
+    o.ask(&ada, "tickets.give", give.clone());
+    o.settle();
+    let need = || {
+        let all = o.ask(&ada, "home.show", json!({}))["needs"].as_array().unwrap().clone();
+        all.into_iter().find(|n| n["handed_in"].is_object())
+    };
+    let n = need().expect("it waits for her");
+    assert_eq!(n["handed_in"]["left"], json!(["Label the last two."]), "{n}");
+    assert_eq!(n["said"], json!("All bins have labels.\n\nI used the small ones."));
+
+    let context = |who: &str| o.ask(who, "tickets.context", json!({ "ticket": t }))["sections"].to_string();
+    o.ask(&ada, "chat.post", json!({ "conversation": format!("ticket:{t}"), "text": "Labels are in the drawer." }));
+    // With a program of hers it is still what she says. What an agent writes there is not.
+    let post = |who: &str, text: &str| {
+        let (by, now) = (Actor::member(who, "api"), o.now.get() + 1);
+        let input = json!({ "conversation": format!("ticket:{t}"), "text": text });
+        world::ask(&o.engine, "r", &by, "chat.post", input, None, now).unwrap();
+    };
+    post(&ada, "The green ones.");
+    post(&scout, "I begin with the shelf.");
+    let mut back = give;
+    back["why"] = json!("Two bins have none.");
+    o.says(vec![all_done("The last two have labels now.")]);
+    o.ask(&ada, "tickets.give", back);
+    let told = context(&scout);
+    assert!(told.contains("sent it back: Two bins have none."), "{told}");
+    assert!(told.contains("Ada wrote on this ticket") && told.contains("Labels are in the drawer."), "{told}");
+    assert!(told.contains("The green ones.") && !told.contains("I begin with the shelf."), "{told}");
+    o.settle();
+    // Whoever looks again sees what they asked for.
+    let n = need().expect("it waits for her again");
+    assert_eq!(n["handed_in"]["asked"], json!("Two bins have none."), "{n}");
+    // It is kept like what is said when a finished ticket is opened again, so it can be made to hold for good.
+    assert_eq!(o.ask(&ada, "tickets.get", json!({ "ticket": t }))["had_finished"]["member"], json!(scout));
+    assert!(o.try_as(&ada, "tickets.give", json!({ "ticket": t, "agent": scout, "why": "x".repeat(2001) })).is_err());
 }
 
 #[test]

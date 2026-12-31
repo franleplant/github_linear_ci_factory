@@ -24,7 +24,7 @@ export { Save, SaveDialog, Unsave } from "./save";
 export { Written } from "./written";
 export { type Screen, screen } from "./screen";
 export { Copyable, longSecret, useSecret, writtenSecret } from "./secret";
-export { Said, references } from "./said";
+export { InBrief, Said, references } from "./said";
 export { WhereFrom, askOrigin, nameIn, useExplained } from "./origin";
 export { Loaded, Notice, RefusalText } from "./states";
 export { type Mark, StatusMark, Tag, type Tone } from "./status";
