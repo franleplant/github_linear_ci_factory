@@ -1,17 +1,24 @@
 import { expect, say, test } from "./film";
-import { Agent, open, signIn } from "./product";
+import { member } from "./person";
+import { Agent, open, org, signIn } from "./product";
 
-test("a question goes to whoever can answer it", { tag: "@film" }, async ({ page, request }) => {
+test("a question goes to whoever can answer it", { tag: "@film" }, async ({ page, request, browser }) => {
   const boss = Agent.owner(request);
   const me = (await boss.use("access_me", {})).id;
   await boss.use("access_create_team", { name: "Lighthouse", handle: "lighthouse", visibility: "organization" }).catch(() => undefined);
-  const keeper = await boss.use("access_add_member", { name: "Nadia Quill", kind: "person" });
+  const keeper = await member(browser, "Nadia Quill");
   await boss.use("access_give", { place: "team:lighthouse", to: { member: keeper.id }, level: "write" });
   const agent = await Agent.join(request, "Lampwright", "lighthouse");
   const t = await agent.use("tickets_create", { team: "lighthouse", title: "Turn the lens" });
-  const ask = async (question: string, who: string[]) => (await agent.use("decisions_ask", { conversation: `ticket:${t.id}`, question, options: [{ label: "Yes" }, { label: "No" }], ask: who })).id as string;
-  const oil = await ask("Is the lens oiled every week?", [me]);
-  const paint = await ask("May the tower be painted red?", []);
+  const shared = { conversation: `ticket:${t.id}`, options: [{ label: "Yes" }, { label: "No" }] };
+  const oil = (await agent.use("decisions_ask", { ...shared, question: "Is the lens oiled every week?", ask: [me] })).id as string;
+  // What an agent asks nobody in particular goes to whoever knows its work. A person can ask the whole team.
+  const hers = await browser.newContext();
+  await hers.addCookies(keeper.cookies);
+  const asked = await hers.request.post(`${process.env.E2E_URL}/api/v1/${org}/decisions.ask`, { data: { ...shared, question: "May the tower be painted red?" } });
+  expect(asked.ok(), await asked.text()).toBe(true);
+  const paint = (await asked.json()).output.id as string;
+  await hers.close();
 
   await signIn(page);
   await open(page, `at/decision:${oil}`);
