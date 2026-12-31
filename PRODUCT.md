@@ -396,6 +396,7 @@ Tickets are designed first for agents that work in parallel, forget everything b
 - **TKT-10 Why not ready.** For any ticket, one request says what it is waiting on, directly and at the root.
 - **TKT-11 Claim.** Claiming assigns the ticket and starts a lease in one step. If two claim at once, one succeeds and the other is told who holds it. "Claim the next ready ticket" is a single request.
 - **TKT-12 Leases.** A lease lasts for a set time and is renewed by activity. Each step of an agent in a run that Plumbline carries out counts as activity, also when it does nothing to the ticket itself. For an agent program of one's own (FAC-39), its requests to its model and what it does in Plumbline count. When it expires, the ticket becomes ready again with the previous holder's notes. People's assignments do not expire unless the team turns that on. Anyone with manage access can take a ticket over, with a reason. A person's hold without an expiry is a lease in every other respect. The clock of an agent's lease stands still while the run that works on the ticket waits or is paused, so it can finish once it goes on. The ticket shows what it waits for, and can still be taken over. If the run ends without finishing the ticket, the lease ends too, except in review (TKT-24). An outside agent (FAC-4) renews its lease by activity only, since Plumbline does not know whether it waits.
+  - An agent that is given a ticket, and that Plumbline runs for it, holds the ticket from the moment its run begins, without having to claim it. In a workflow that people wrote, and for an outside agent, the lease starts when the agent claims the ticket.
 - **TKT-13 Notes and handover.** The holder records progress, findings, and next steps as structured notes. A new holder sees the latest state first, without reading the whole history.
 - **TKT-14 Found work.** Creating a ticket while working on another links the two automatically.
 
@@ -414,6 +415,9 @@ Tickets are designed first for agents that work in parallel, forget everything b
 - **TKT-22 Bulk changes.** Many tickets and links can be created or changed in one request that succeeds or fails as a whole.
 - **TKT-23 What a lease protects.** Holding the lease is required to change a held ticket's status, write handover notes, or push to its working branch. The exceptions are automatic status changes (PLAN-10) and people or agents with manage access. Comments and edits to other fields stay open to anyone with write access. Once a lease has ended, these actions by the earlier holder are refused, naming the new holder if there is one. Refused work can be pushed to a new branch, so it is not lost.
 - **TKT-24 Leases and review.** The holder keeps the lease while the ticket is in review, so they can go on fixing the pull request. The lease's clock stops while the pull request waits only on others. It starts again, at full length, when the pull request **needs work**, meaning that something in PR-4 waits on its author, such as requested changes, a failed check, a conflict, missing evidence, or removal from the merge queue. If the lease then expires, the ticket is ready with the pull request and its branch attached, so the next holder continues it and does not start again. If everything has merged and only other tickets are unfinished, the ticket stays in review with the clock stopped, and completes by itself. A ticket whose pull request has waited on others longer than the team's target (PLAN-12) is flagged to the team and to those it waits on.
+  - If an agent that was given a ticket ends its run saying that all is done, but did not finish the ticket and no pull request closes it, the ticket is in review and stays with the agent, with the clock stopped. So nobody does the work again.
+  - Whoever gave it out is asked to look. Someone with write access then finishes it, gives it again, or takes it. The agent's own word does not finish it, and what stands against finishing a ticket still does (TKT-3).
+  - If the agent says that something is left, or its run fails or is stopped, the lease ends as in TKT-12.
 - **TKT-25 Overlapping work.** Plumbline notices when work in progress overlaps, before it meets as a merge conflict: two tickets, runs, or open pull requests that change the same code, or that appear to ask for the same thing.
   - Both holders are told, with what overlaps and what each has done so far. Starting context (TKT-15) says so as well.
   - Overlap in code comes from the changes themselves. Likeness in meaning is marked as a suggestion.
@@ -431,6 +435,7 @@ Tickets are designed first for agents that work in parallel, forget everything b
 - **PLAN-7 Initiatives and roadmap.** Projects can be grouped under larger goals and shown on a roadmap with dependencies between projects. Each goal shows whether it moves, waits for a person, or is stuck, and who works on it, worked out from the record (PLAN-8). A status that someone typed is shown as theirs, and as disagreeing where the record does.
 - **PLAN-8 Honest progress.** Progress comes from merged changes and supported criteria, not only ticket status. A ticket marked done with unsupported criteria is shown that way.
   - A ticket that an agent finished, with no merged change, evidence, supported criteria, or anything it made to show for it, says that only the agent says so. This shows on the ticket, in lists, and in the count of its goal. That something was made is no sign that it is right, and is not shown as one.
+  - A ticket that waits for someone to look at what its agent says is done (TKT-24) is not counted as done. Its goal says that it waits for a person. If a program finishes it for that person, the ticket still says that only the agent says so.
   - When the agent itself says that something is left (FAC-11), the ticket says that, and whoever gave the agent the ticket is asked whether it is enough or should be opened again.
   - A person with write access can confirm that such a ticket is done as it is, which needs their own confirmation (ACC-11). The ticket's history shows who did.
 - **PLAN-9 Forecast.** Projects show a likely completion range based on past pace and remaining dependencies, and what is most likely to delay them.
@@ -859,11 +864,14 @@ These tables are complete: a move that is not listed is refused. "System" means 
   | (new) | Triage, backlog, or not started | Created. Tickets from outside the team start in triage | Anyone allowed to create |
   | Triage | Backlog or not started | Accepted | Write |
   | Backlog | Not started, and back | Planned or unplanned | Write |
-  | Not started | In progress | Claimed, which starts a lease | Write |
+  | Not started | In progress | Claimed, or an agent that was given it begins (TKT-12). Either starts a lease | Write, system |
   | In progress, in review | Not started | Lease expired or released. Open pull requests stay attached | System, holder |
   | In progress, in review | In progress | Taken over, which ends one lease and starts another | Manage |
   | Triage, backlog, not started | In review | A pull request that closes it is opened for review by someone with write access, who becomes the holder. One from an outsider is linked but moves nothing | Write, system |
   | In progress | In review | The holder opens a linked pull request for review, or hands back one that is already open | Holder, system |
+  | In progress | In review | The agent that was given it says that all is done, and no pull request closes it (TKT-24) | System |
+  | In review, on an agent's word | Not started, or in progress | Given again or taken by someone who looked at it, which ends the agent's lease. In progress also if the same agent goes on with it | Write, system |
+  | In review, on an agent's word | Done | Finished by someone who looked at it, TKT-3 is met, and everything it waits on has finished | Write |
   | In review | In progress | No linked pull request is open for review, and PLAN-10 is not met because of something the holder can supply, such as missing support, a draft, or work whose pull request was closed unmerged. The holder keeps the lease and its clock restarts | System |
   | Any unfinished | Done | PLAN-10 is met. Any lease ends | System |
   | In progress | Done | Finished without a pull request, TKT-3 is met, and everything it waits on has finished | Holder |
