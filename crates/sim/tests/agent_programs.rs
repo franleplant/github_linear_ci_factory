@@ -510,6 +510,45 @@ fn a_program_keeps_its_machine_while_its_model_is_away() {
     assert_eq!(money["aside"], 0, "{money}");
 }
 
+/// TKT-12: what it took stays with it while its question waits, for more as well as for a model.
+#[test]
+fn a_program_keeps_its_ticket_while_it_waits_on_its_machine() {
+    for by_model in [false, true] {
+        let o = Org::new(if by_model { "" } else { "limits = { requests = 1 }" });
+        let run = o.assign();
+        let (work, errand) = o.take();
+        let a = &work["attempt"];
+        let all = o.ok("access.members", json!({}))["items"].as_array().unwrap().clone();
+        let agent = all.iter().find(|m| m["name"] == "Helper").unwrap()["id"].as_str().unwrap().to_owned();
+        let who = Actor { run: Some(run.as_str().unwrap().into()), ..Actor::member(&agent, "mcp") };
+        let made = o.ok("tickets.create", json!({ "team": "core", "title": "Move the shelves", "unrelated": true }));
+        o.ask(&who, "tickets.claim", json!({ "ticket": made["id"] })).unwrap();
+        o.script.says(say(&["One.", "Two."]));
+        assert!(o.hears(a, &o.asks(a, &hello("1"))).is_some());
+        *o.script.down.lock().unwrap() = by_model.then_some(Trouble::Busy);
+        let second = o.asks(a, &hello("2"));
+        let hold = || {
+            while world::follow(&o.engine, "r", o.now.get()).unwrap() {}
+            o.ok("tickets.get", json!({ "ticket": made["id"] }))["ticket"]["hold"].clone()
+        };
+        for minute in 0..100 {
+            assert!(o.minutes(1, a));
+            assert_eq!(hold()["holder"], json!(agent), "after {minute} minutes, by model: {by_model}");
+        }
+        assert_eq!(o.hears(a, &second), None);
+        *o.script.down.lock().unwrap() = None;
+        if !by_model {
+            o.ok("agents.give_more", json!({ "runs": [run] }));
+        }
+        assert!(o.minutes(16, a));
+        assert!(o.hears(a, &second).is_some());
+        // From then on its time counts again.
+        let h = hold();
+        assert!(h["paused"].is_null() && h["until"].as_u64().unwrap() > o.now.get(), "{h}");
+        o.end(a, &errand, "Looked at it.", false);
+    }
+}
+
 #[test]
 fn only_a_person_chooses_a_program_and_only_by_its_exact_contents() {
     let o = Org::new("");
