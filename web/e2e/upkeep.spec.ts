@@ -173,17 +173,18 @@ test("an edit shows at once, and is taken back with the reason when it is refuse
 
 test("every number of a report opens the tickets it counts", { tag: "@film" }, async ({ page, request }) => {
   const boss = Agent.owner(request);
-  await boss.use("access_create_team", { name: "Garden", handle: "garden" }).catch(() => undefined);
-  const rake = await boss.use("tickets_create", { team: "garden", title: "Rake the leaves", estimate: 3, unrelated: true });
-  await boss.use("tickets_create", { team: "garden", title: "Mend the gate", unrelated: true });
+  // A team of its own, because the numbers count what every script finished in it.
+  await boss.use("access_create_team", { name: "Allotment", handle: "allotment" }).catch(() => undefined);
+  const rake = await boss.use("tickets_create", { team: "allotment", title: "Rake the leaves", estimate: 3, unrelated: true });
+  await boss.use("tickets_create", { team: "allotment", title: "Mend the gate", unrelated: true });
   await boss.use("tickets_set_status", { ticket: rake.id, status: "in_progress" });
   await boss.use("tickets_finish", { ticket: rake.id, anyway: "The garden is clean" });
-  const robot = await Agent.join(request, "Mower", "garden");
-  const lawn = await boss.use("tickets_create", { team: "garden", title: "Mow the lawn", unrelated: true });
+  const robot = await Agent.join(request, "Mower", "allotment");
+  const lawn = await boss.use("tickets_create", { team: "allotment", title: "Mow the lawn", unrelated: true });
   const held = await robot.use("tickets_claim", { ticket: lawn.id });
   await robot.use("tickets_finish", { ticket: lawn.id, epoch: held.ticket?.hold?.epoch ?? held.hold?.epoch });
   await signIn(page);
-  await open(page, "plans/insights/garden");
+  await open(page, "plans/insights/allotment");
   await say(page, "How the work goes, week by week. People and agents are told apart.");
   await page.getByRole("button", { name: /^Finished, week from .*People 1, Agents 1/ }).click();
   const behind = page.getByRole("region", { name: /^Finished, week/ });
