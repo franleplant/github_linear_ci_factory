@@ -250,10 +250,12 @@ pub fn unsettled(v: &View, me: &str, most: usize) -> Result<Vec<Unsettled>, Faul
             continue;
         }
         let look = look_again::show(v, &p.id)?;
-        // It is too early to tell, and someone said when it is not.
-        if look.as_ref().is_some_and(|l| !l.look.due) {
+        let due = look.as_ref().is_none_or(|l| l.look.due);
+        // It is too early to tell, and someone said when it is not. That an agent says it is over is another question.
+        if !due && ended(v, &p)? != Ended::Unheard {
             continue;
         }
+        let look = look.filter(|_| due);
         let tickets = v.by::<Ticket>("project", &(&p.id,), None, usize::MAX)?.items;
         let Some(outcome) = of(v, &p, &tickets)? else { continue };
         if !crate::proposals::open_for(v, &p.id)?.is_empty() {

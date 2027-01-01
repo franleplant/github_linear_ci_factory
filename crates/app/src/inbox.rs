@@ -754,7 +754,15 @@ fn ticket(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         }
         "project.update_posted" => "There is an update on how this project is going.",
         "project.look_due" => return look(tx, h),
-        "project.looks_again" => return settled(tx, &e.subject, None, |w| w == LOOK).map(drop),
+        "project.looks_again" => {
+            settled(tx, &e.subject, None, |w| w == LOOK)?;
+            let p = tx.get::<Project>(&text(h, "project"))?;
+            if let Some(to) = p.map(|p| tickets::late::hears(tx, &p)).transpose()?.flatten() {
+                let what = "Someone chose a day to look again whether this goal is reached. You are asked then.";
+                tell(tx, h, &to, Why::Yours, &notice(h, Kind::Outcome, what))?;
+            }
+            return Ok(());
+        }
         "project.ended" => {
             settled(tx, &e.subject, None, |w| w == LATE || w == LOOK)?;
             "This project ended."

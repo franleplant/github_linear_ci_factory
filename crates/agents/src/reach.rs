@@ -135,6 +135,9 @@ fn begin(tx: &mut Tx, w: &Wish, again: bool) -> Result<Value, Fault> {
     if s.rehearses && tool.changes {
         return Ok(false.into());
     }
+    if tool.changes && crate::own::only_reads(tx, &s.run)? {
+        return no("You only look something up here, and this tool changes something.");
+    }
     if tool.changes && flags::holds_back(tx, &s.run)? {
         return no(
             "Something about this work was flagged, so nothing goes outside until a person has looked. Say in your report what you would have done.",

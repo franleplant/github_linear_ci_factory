@@ -8,6 +8,7 @@ use chat::text::excerpt;
 use kernel::*;
 use std::collections::BTreeSet;
 use tickets::documents::Doc;
+use tickets::look_again::Went;
 use tickets::model::{Note, Relation, Ticket, subject};
 use tickets::word::Last;
 use workflows::model::{Run, RunEnded, StepMoved, StepRun};
@@ -67,14 +68,19 @@ pub fn left(v: &View, t: &Ticket, by: &Author) -> Result<Vec<String>, Fault> {
     }
     Ok(all.iter().map(|x| excerpt(x.trim(), WORDS)).collect())
 }
-/// What an agent found when it looked again whether a goal is reached. See `tickets::look_again`.
-pub fn found(v: &View, look: &tickets::look_again::LookAgain) -> Result<Option<String>, Fault> {
-    let Some(run) = &look.run else { return Ok(None) };
-    if !v.may_know_run(run)? {
-        return Ok(None);
+/// How it went when an agent looked again whether a goal is reached, and what it found. See `tickets::look_again`.
+pub fn found(v: &View, run: &str, agent: Option<&String>) -> Result<(Went, Option<String>), Fault> {
+    let over = v.as_system("only whether it is over", |v| {
+        Ok(v.get::<Run>(&run.to_owned())?.is_none_or(|r| r.state.is_final()))
+    })?;
+    if !over {
+        return Ok((Went::Looking, None));
     }
-    let said = report(v, run, look.agent.as_ref())?.map(|o| whole(o.summary.trim()));
-    Ok(said.filter(|s| !s.is_empty()))
+    if !v.may_know_run(run)? {
+        return Ok((Went::Hidden, None));
+    }
+    let said = report(v, &run.to_owned(), agent)?.map(|o| whole(o.summary.trim())).filter(|s| !s.is_empty());
+    Ok(if said.is_some() { (Went::Found, said) } else { (Went::Nothing, None) })
 }
 /// How an agent says that its work in a run went, the last one that did. Ask first whether they may know the run.
 pub fn report(v: &View, run: &String, by: Option<&String>) -> Result<Option<Outcome>, Fault> {

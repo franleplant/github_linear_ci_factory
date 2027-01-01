@@ -129,17 +129,45 @@ pub fn of(v: &View, project: &str) -> Result<Option<LookAgain>, Fault> {
 pub struct LookStanding {
     #[serde(flatten)]
     pub look: LookAgain,
-    /// What the agent says that it found. Absent until it is done, or if you cannot see all that it read.
+    /// How it goes with the agent that looks it up. Absent if there is none, or the day has not come.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub went: Option<Went>,
+    /// What the agent says that it found, if you can see all that it read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub found: Option<String>,
 }
-/// Finds what an agent said in the run in which it looked. Connected in `crates/app`, because tickets do not know
-/// what an agent is.
-pub struct Found(pub fn(&View, &LookAgain) -> Result<Option<String>, Fault>);
+/// How it goes with an agent that looks up whether a goal is reached.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "LookWent")]
+pub enum Went {
+    /// It is still looking.
+    Looking,
+    /// It said what it found.
+    Found,
+    /// It is done, and read something that you cannot see, so you are not told what it found.
+    Hidden,
+    /// It ended without saying what it found.
+    Nothing,
+    /// It could not start. `not_started` says why.
+    NotStarted,
+}
+/// Finds how it went in the run in which an agent looked, and what it said. Connected in `crates/app`, because tickets
+/// do not know what an agent is.
+pub struct Found(pub fn(&View, &str, Option<&String>) -> HowItWent);
+pub type HowItWent = Result<(Went, Option<String>), Fault>;
 pub fn show(v: &View, project: &str) -> Result<Option<LookStanding>, Fault> {
     let Some(look) = of(v, project)? else { return Ok(None) };
-    let found = v.service::<Found>().map_or_else(|_| Ok(None), |f| (f.0)(v, &look))?;
-    Ok(Some(LookStanding { look, found }))
+    let (went, found) = match &look {
+        l if !l.due || l.agent.is_none() => (None, None),
+        LookAgain { not_started: Some(_), .. } => (Some(Went::NotStarted), None),
+        LookAgain { run: Some(run), agent, .. } => {
+            let (went, found) = v.service::<Found>()?.0(v, run, agent.as_ref())?;
+            (Some(went), found)
+        }
+        _ => (Some(Went::Looking), None),
+    };
+    Ok(Some(LookStanding { look, went, found }))
 }
 /// Rings when the day begins. One for another day has nothing to do.
 pub fn ring(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
