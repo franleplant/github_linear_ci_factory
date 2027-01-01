@@ -249,7 +249,8 @@ fn side(v: &View, subject: &str) -> Result<Option<Side>, Fault> {
         }),
     })
 }
-fn is_private(v: &View, place: &Scope) -> Result<bool, Fault> {
+/// Whether not even that something is there may be said to those who cannot see it (TKT-25).
+pub fn is_private(v: &View, place: &Scope) -> Result<bool, Fault> {
     v.as_system(WHY, |v| Ok(v.get::<Place>(&place.0)?.is_none_or(|p| p.visibility != Visibility::Organization)))
 }
 

@@ -269,7 +269,7 @@ pub struct BroughtByOut {
     /// whose author assumed the same. They may be wrong in the same way.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub same_guess: Vec<SameGuess>,
-    /// There are more of those that you cannot see.
+    /// There are more of those that you cannot see. Nothing says so of what is in a private place.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub same_guess_unseen: bool,
 }

@@ -25580,7 +25580,7 @@ export interface Ops {
   tickets: (string)[];
   /** Once something speaks against it, because it brought one of these or is being taken back: the other changes whose author assumed the same. They may be wrong in the same way. */
   same_guess?: (SameGuess)[];
-  /** There are more of those that you cannot see. */
+  /** There are more of those that you cannot see. Nothing says so of what is in a private place. */
   same_guess_unseen?: boolean;
 } };
   /** Adds to what an agent can do, or takes something away, in the words that tickets have in `needs`. Where Plumbline chooses which agent gets a ticket, only one that can do all that the ticket needs gets it. The agent itself, whoever answers for it, and whoever manages the organization can say so. */
