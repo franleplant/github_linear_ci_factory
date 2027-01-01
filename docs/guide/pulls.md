@@ -61,7 +61,7 @@ plumbline pulls settle-assumption $PULL --n 1 --correction "Cakes are sold by th
 
 A person confirms or corrects each assumption on screen, and the ticket then says so too. A correction becomes one of its acceptance criteria. The pull request waits on its author until there are new commits.
 
-What an agent names only when its work is over, as left or guessed, is in `at_end` of `pulls get`, for those who can see its run. It is in the inbox of whoever merges too. A guess from there is settled by its words, and everyone who can read the pull request sees it from then on. If nobody could see it before the merge, the ticket says that something is left.
+What an agent names only when its work is over, as left or guessed, is in `at_end` of `pulls get`, for those who can see its run. Others read there that there is more (`hidden`). It is in the inbox of whoever merges too. A guess from there is settled by its words, and everyone who can read the pull request sees it from then on. If nobody could see it before the merge, the ticket says that something is left.
 
 ```sh
 plumbline pulls settle-assumption $PULL --said "Cakes are never cut"   # refused

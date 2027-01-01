@@ -44,7 +44,7 @@ It answers:
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -96,7 +96,7 @@ It answers:
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -175,7 +175,7 @@ It answers:
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -225,7 +225,7 @@ It answers:
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -273,7 +273,7 @@ It answers:
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -439,7 +439,7 @@ It answers:
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -599,7 +599,7 @@ It answers:
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -716,7 +716,7 @@ It answers:
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -765,7 +765,7 @@ It answers:
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -1004,7 +1004,7 @@ It answers:
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -1095,7 +1095,7 @@ It answers:
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -1146,7 +1146,7 @@ It answers:
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -1220,7 +1220,7 @@ It answers:
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -1312,7 +1312,7 @@ It answers:
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -1431,7 +1431,7 @@ It answers:
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -1482,7 +1482,7 @@ It answers:
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -1531,7 +1531,7 @@ It answers:
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -1649,7 +1649,7 @@ It answers:
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -1901,7 +1901,7 @@ It answers:
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -2009,7 +2009,7 @@ It answers:
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |

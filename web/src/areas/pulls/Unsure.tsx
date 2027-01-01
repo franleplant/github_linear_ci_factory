@@ -71,7 +71,7 @@ function Settled(p: { detail: Detail; doubt: AuthorDoubt }) {
 
 export function Unsure(p: { detail: Detail }) {
   const { pull: x, unsure } = p.detail;
-  const { left = [], assumed: guessed = [] } = p.detail.at_end ?? {};
+  const { left = [], assumed: guessed = [], hidden = false } = p.detail.at_end ?? {};
   // What stands among the claims is settled there, and not said twice.
   const unaddressed = p.detail.unaddressed.filter((u) => !u.claim);
   const agent = useMembers().get(x.author.member)?.kind === "agent";
@@ -82,10 +82,15 @@ export function Unsure(p: { detail: Detail }) {
   const settled = assumed.filter((d) => d.settled && !waits(d));
   const least = unsure.filter((d) => d.kind === "least_sure");
   const tried = unsure.filter((d) => d.kind === "tried");
-  if (unsure.length === 0 && unaddressed.length === 0 && left.length === 0 && guessed.length === 0)
+  if (unsure.length === 0 && unaddressed.length === 0 && left.length === 0 && guessed.length === 0 && !hidden)
     return agent && !x.said_unsure && x.reverts == null ? <p className="muted small">{t("Its author has not said what it was unsure of.")}</p> : null;
   return (
     <div className="pulls-unsure">
+      {hidden && (
+        <StatusMark mark="warn" tone="wait">
+          {t("Its agent left or guessed something that you cannot see. Ask whoever gave it the work before you merge.")}
+        </StatusMark>
+      )}
       {left.length > 0 && <StillToDo detail={p.detail} left={left} />}
       {(open.length > 0 || guessed.length > 0 || unaddressed.length > 0 || assumed.some(waits)) && (
         <section aria-label={t("Assumptions")}>
@@ -115,6 +120,7 @@ export function Unsure(p: { detail: Detail }) {
               <li key={text}>
                 <p dir="auto">{text}</p>
                 <Settle detail={p.detail} what={{ said: text }} text={text} />
+                {!isFinished(x) && p.detail.access !== "read" && <p className="muted small">{t("Answering shows this to everyone who can read the pull request.")}</p>}
               </li>
             ))}
             {unaddressed.map((u) => (
