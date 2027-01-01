@@ -3104,3 +3104,12 @@ covers = "code"
 file = "web/e2e/takes-it-back.spec.ts"
 check = "a person takes back what an agent did on a wrong idea"
 limits = "One story in one browser with an agent that works elsewhere. Taking back a hundred things is not tried."
+
+[[claim]]
+supports = ["FAC-36", "QUAL-11", "PLAN-10"]
+claim = "Taking back what an agent did leaves documents in which others wrote, says why on each thing that goes, and cancels with a change the ticket that the agent made for it, so that the ticket does not open again when the change is gone. A ticket that somebody else wanted does open again."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/take_back.rs"
+check = "what_others_wrote_stays_every_thing_says_why_and_a_finished_ticket_does_not_come_back"
+limits = "One story. A ticket that the agent made and somebody else finished is not named. A document with more than 1,000 edits counts as one in which others wrote."

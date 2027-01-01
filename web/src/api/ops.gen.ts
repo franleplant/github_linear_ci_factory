@@ -5166,7 +5166,7 @@ export type MadeByAgent = {
   cannot?: string | null;
   /** Later changes of others on the same lines, which is why it cannot be reverted by itself. */
   built_on?: (string)[];
-  /** It goes only together with this later one. */
+  /** It goes only together with this: a later change on the same lines, or for a finished ticket the change that finished it. If that goes without the ticket, the ticket opens again once the change is gone. */
   with?: string | null;
   /** An open pull request takes it back already. */
   taken_by?: string | null;
@@ -18559,7 +18559,7 @@ export interface Ops {
   /** The latest that are over, newest first. */
   past: (SteeringOut)[];
 } };
-  /** Takes back what you choose of what an agent made and changed, for one reason. Merged changes get a pull request each that reverts them, open ones are closed, tickets it made are cancelled and those it closed are opened again, documents go back to their text from before, and saved facts are retired. All of it happens, or none. Nothing is erased. Only a person does this. Read fleet.made first. */
+  /** Takes back what you choose of what an agent made and changed, for one reason. Merged changes get a pull request each that reverts them, open ones are closed, tickets it made are cancelled, also those that such a change finished, and those it closed are opened again, documents go back to their text from before, and saved facts are retired. All of it happens, or none. Nothing is erased. Only a person does this. Read fleet.made first. */
   "fleet.take_back": { input: {
   agent: string;
   /** What goes, as `about` of fleet.made, such as `pull:12` or `ticket:k3f9`. At most 100. */
@@ -29196,7 +29196,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "fleet.steer": { title: "Steer agent work", about: "Pauses, stops or reprioritizes all agent work for a goal, project, team, repository or agent at once. It takes effect where you manage the place, for tasks you started, and for agents you answer for, and asks someone who manages the place for the rest. Machines of agents hold still with their files for up to two hours of a pause, and are free again after that. Work of people is left alone.", query: false, destructive: true, needs: ["of","kind","why"], fields: {"of":"text","kind":"text","why":"text","until":"json","priority":"json"} },
   "fleet.steering": { title: "Steering", about: "One action that steered the work of many agents: what it was, why, where it takes effect, and which agents have not said since where they stand.", query: true, destructive: false, needs: ["steering"], fields: {"steering":"text"} },
   "fleet.steerings": { title: "Steered work", about: "Pauses of the work of many agents that hold now, what waits for someone to agree, and what was done lately.", query: true, destructive: false, needs: [], fields: {"of":"text"} },
-  "fleet.take_back": { title: "Take back what an agent did", about: "Takes back what you choose of what an agent made and changed, for one reason. Merged changes get a pull request each that reverts them, open ones are closed, tickets it made are cancelled and those it closed are opened again, documents go back to their text from before, and saved facts are retired. All of it happens, or none. Nothing is erased. Only a person does this. Read fleet.made first.", query: false, destructive: false, needs: ["agent","things","reason"], fields: {"agent":"text","things":"texts","reason":"text","since":"json"} },
+  "fleet.take_back": { title: "Take back what an agent did", about: "Takes back what you choose of what an agent made and changed, for one reason. Merged changes get a pull request each that reverts them, open ones are closed, tickets it made are cancelled, also those that such a change finished, and those it closed are opened again, documents go back to their text from before, and saved facts are retired. All of it happens, or none. Nothing is erased. Only a person does this. Read fleet.made first.", query: false, destructive: false, needs: ["agent","things","reason"], fields: {"agent":"text","things":"texts","reason":"text","since":"json"} },
   "freedom.give": { title: "Let it work alone again", about: "Lets a policy hold for an agent again, after its results took it out or its model, instructions or tools changed. Counting starts anew. The policy itself stays as it is. Only a person who manages the place can do this.", query: false, destructive: true, needs: ["agent","policy","place","why"], fields: {"agent":"text","policy":"text","place":"text","why":"text"} },
   "freedom.show": { title: "What it may do alone", about: "How an agent's work turned out, by place, kind and risk, next to what it may do without a person, and whether the record speaks for more or less. Counts changes that merged and tickets that it closed, in places you can read.", query: true, destructive: false, needs: ["agent"], fields: {"agent":"text"} },
   "freedom.take": { title: "Have it work with a person", about: "Takes an agent out of a policy that lets its work go on without a person. The policy goes on for the others. Only a person can put the agent back.", query: false, destructive: false, needs: ["agent","policy","place","why"], fields: {"agent":"text","policy":"text","place":"text","why":"text"} },

@@ -50,7 +50,8 @@ pub struct Thing {
     /// Later changes of others on the same lines, which is why it cannot be reverted by itself.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub built_on: Vec<String>,
-    /// It goes only together with this later one.
+    /// It goes only together with this: a later change on the same lines, or for a finished ticket the change that
+    /// finished it. If that goes without the ticket, the ticket opens again once the change is gone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub with: Option<String>,
     /// An open pull request takes it back already.
@@ -106,7 +107,7 @@ pub struct TookBack {
     /// So many other things are taken back already.
     pub done: u64,
 }
-operation!(TakeBack: TakeBackIn => TookBack, "fleet.take_back", "Take back what an agent did", "Takes back what you choose of what an agent made and changed, for one reason. Merged changes get a pull request each that reverts them, open ones are closed, tickets it made are cancelled and those it closed are opened again, documents go back to their text from before, and saved facts are retired. All of it happens, or none. Nothing is erased. Only a person does this. Read fleet.made first.");
+operation!(TakeBack: TakeBackIn => TookBack, "fleet.take_back", "Take back what an agent did", "Takes back what you choose of what an agent made and changed, for one reason. Merged changes get a pull request each that reverts them, open ones are closed, tickets it made are cancelled, also those that such a change finished, and those it closed are opened again, documents go back to their text from before, and saved facts are retired. All of it happens, or none. Nothing is erased. Only a person does this. Read fleet.made first.");
 impl Command for TakeBack {
     fn run(tx: &mut Tx, i: TakeBackIn) -> Result<TookBack, Fault> {
         let me = tx.actor().member.clone();
@@ -145,7 +146,15 @@ impl Command for TakeBack {
                 t.title
             )));
         }
-        if let Some(t) = things.iter().find(|t| t.with.as_ref().is_some_and(|w| !chosen.contains(w))) {
+        let alone = things.iter().find(|t| t.with.as_ref().is_some_and(|w| !chosen.contains(w)));
+        if let Some(t) = alone.filter(|t| t.how == How::Cancel) {
+            return Err(Fault::conflict(format!(
+                "“{}” is done, by {}. Take that back with it, or leave the ticket out.",
+                t.title,
+                t.with.as_deref().unwrap_or_default()
+            )));
+        }
+        if let Some(t) = alone {
             return Err(Fault::conflict(format!(
                 "“{}” goes only together with {}, which came later and is on the same lines. Choose both, or neither.",
                 t.title,

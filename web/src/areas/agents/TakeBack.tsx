@@ -86,7 +86,11 @@ function Choose(p: { agent: string; since: number; things: MadeByAgent[]; messag
       if (yes) next.add(about);
       else next.delete(about);
       if (before === yes) return;
-      if (yes) can.filter((o) => o.about === about && o.with).forEach((o) => walk(o.with!));
+      if (yes) {
+        can.filter((o) => o.about === about && o.with).forEach((o) => walk(o.with!));
+        // A ticket that the change finished would open again. Whoever wants that leaves it out.
+        can.filter((o) => o.with === about && o.how === "cancel" && x.about === about).forEach((o) => next.add(o.about));
+      }
       else can.filter((o) => o.with === about).forEach((o) => walk(o.about));
     };
     walk(x.about);
@@ -170,6 +174,7 @@ function Choose(p: { agent: string; since: number; things: MadeByAgent[]; messag
                   <input type="checkbox" id={`take-${x.about}`} checked={on.has(x.about)} onChange={(e) => toggle(x, e.target.checked)} />
                   <label htmlFor={`take-${x.about}`}>
                     <bdi>{x.title}</bdi>
+                    {x.how === "cancel" && x.with && <span className="muted small"> · {t("Done. Left out, it opens again once the change is gone")}</span>}
                     {x.held_by && x.held_by !== p.agent && <span className="muted small"> · {rich("{who} works on it", { who: <Who key="who" id={x.held_by} /> })}</span>}
                   </label>
                   <Link to={`/at/${x.about}`} className="small" aria-label={t("Open {title}", { title: x.title })}>
