@@ -545,6 +545,7 @@ impl Command for AddNote {
             findings: i.findings,
             next: i.next,
             assumed,
+            wrong: vec![],
             origin,
         };
         tx.put(&note)?;
@@ -557,6 +558,19 @@ impl Command for AddNote {
         tx.emit(&t.scope(), &t.subject(), &said::Noted { ticket: t.id.clone() })?;
         Ok(note)
     }
+}
+/// A person said that something is wrong which agents took for granted here. Whoever reads the notes from now on does
+/// not take it for granted again. The caller made sure that the actor may say what the ticket asks for.
+pub fn was_wrong(tx: &mut Tx, ticket: &str, is: impl Fn(&str) -> bool) -> Result<(), Fault> {
+    for mut n in tx.list::<Note>(&(ticket,), None, 100)?.items {
+        let (wrong, rest): (Vec<String>, Vec<String>) = n.assumed.into_iter().partition(|a| is(a));
+        if !wrong.is_empty() {
+            n.assumed = rest;
+            n.wrong.extend(wrong);
+            tx.put(&n)?;
+        }
+    }
+    Ok(())
 }
 operation!(Notes: NotesIn => kernel::tx::Page<Note>, "tickets.notes", "Notes", "The notes on a ticket, latest first. The first says where the work stands now.");
 #[derive(Serialize, Deserialize, JsonSchema)]

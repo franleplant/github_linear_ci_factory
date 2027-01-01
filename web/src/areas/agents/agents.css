@@ -526,3 +526,18 @@
 .gaps { display: grid; gap: var(--s4); max-block-size: 60vh; overflow: auto; }
 .gap-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); }
 .gap-tickets > li { padding-block: var(--s1); overflow-wrap: anywhere; }
+
+/* What rests on a guess that turned out wrong, by what happens to it. */
+.beliefs { display: grid; gap: var(--s4); margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+.belief-stage { display: grid; gap: var(--s1); }
+.belief { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; column-gap: var(--s2); overflow-wrap: anywhere; }
+.belief > input { inline-size: 18px; block-size: 18px; margin: 3px; }
+.belief > label { min-block-size: 24px; align-content: center; }
+.belief > a { min-block-size: 24px; min-inline-size: 24px; align-content: center; }
+.belief-came { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
+.belief-came li > :first-child { min-inline-size: 11rem; }
+.belief-came li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); min-block-size: 24px; }
+@media (max-width: 640px) {
+  .belief-came { gap: var(--s4); }
+  .belief-came li > :first-child { flex-basis: 100%; }
+}

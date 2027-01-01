@@ -184,16 +184,19 @@ fn pull(v: &View, p: Pull) -> Result<Link, Fault> {
     Ok(l)
 }
 
-/// When people confirmed what pull requests for a ticket had assumed, and who. The ticket then says
-/// so too, which edits it.
-fn confirmed(v: &View, ticket: &str) -> Result<Vec<(u64, String)>, Fault> {
-    v.as_system("only when it was confirmed is used, to tell it from a new request", |v| {
+/// When people confirmed or corrected what pull requests for a ticket had assumed, and who. The ticket then says
+/// so too, which edits it. A correction sends the pull request back, which says so itself.
+fn settled(v: &View, ticket: &str) -> Result<Vec<(u64, String)>, Fault> {
+    v.as_system("only when it was settled is used, to tell it from a new request", |v| {
         let mut out = vec![];
-        for p in v.by::<Closing>("closes", &(&ticket.to_owned(),), None, usize::MAX)?.items {
+        let all = v.by::<Closing>("closes", &(&ticket.to_owned(),), None, usize::MAX)?.items;
+        let only_one = all.len() == 1;
+        for p in all {
             // One on another service is no pull request here.
             let Ok(pull) = p.id.parse() else { continue };
             for d in ::pulls::doubts::all(v, pull)? {
-                out.extend(d.settled.filter(|s| s.correction.is_none()).map(|s| (s.at, s.by.member)));
+                // Another pull request for the same ticket does not know what was corrected on this one.
+                out.extend(d.settled.filter(|s| only_one || s.correction.is_none()).map(|s| (s.at, s.by.member)));
             }
         }
         Ok(out)
@@ -210,13 +213,13 @@ fn ticket(v: &View, t: Ticket) -> Result<Link, Fault> {
     // A run that made it leads further by itself, so only few tickets take this.
     if edited || of_agent && t.created_by.run.is_none() {
         let mut taken = false;
-        let confirmed = if edited { confirmed(v, &t.id)? } else { vec![] };
+        let settled = if edited { settled(v, &t.id)? } else { vec![] };
         for h in v.history(&about, None, EDITS)? {
             let is_text = |f: &serde_json::Value| f.as_str().is_some_and(|f| TEXT.contains(&f));
             match h.event.kind.as_str() {
                 "ticket.changed" if h.event.data["fields"].as_array().is_some_and(|f| f.iter().any(is_text)) => {
-                    // Saying that the work assumed right asks for nothing else (PR-19).
-                    let as_assumed = confirmed.contains(&(h.at, h.actor.member.clone()));
+                    // Saying whether the work assumed right is part of looking at it, and no new wish (PR-19).
+                    let as_assumed = settled.contains(&(h.at, h.actor.member.clone()));
                     if holder.as_ref() != Some(&h.actor.member) && !as_assumed {
                         changed = changed.max(Some(h.at));
                         // A person has to know what agents and programs make of it.

@@ -696,6 +696,10 @@ pub struct Note {
     /// What was taken for granted because nobody had said.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub assumed: Vec<String>,
+    /// What of that a person said is wrong since. What holds instead stands among the acceptance criteria, or with
+    /// why the ticket was opened again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub wrong: Vec<String>,
     pub origin: Origin,
 }
 impl Record for Note {

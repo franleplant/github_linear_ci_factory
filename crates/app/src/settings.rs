@@ -809,6 +809,7 @@ mod tests {
         "chat.set_quiet",
         "chat.set_shared_members",
         "chat.set_status",
+        "corrections.set_right",
         "pulls.set_aside_review",
         "security.set_credit",
         "tests.set_aside",

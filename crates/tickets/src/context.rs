@@ -353,11 +353,12 @@ impl Query for Start {
 
         let notes = v.list::<Note>(&(&t.id,), None, 3)?;
         for (n, note) in notes.items.iter().enumerate() {
-            let assumed = note.assumed.join(" ");
+            let (assumed, wrong) = (note.assumed.join(" "), note.wrong.join(" "));
             let parts = [
                 ("Done", &note.progress),
                 ("Learned", &note.findings),
                 ("Took for granted", &assumed),
+                ("Took for granted, and a person said since that it is wrong", &wrong),
                 ("Next", &note.next),
             ];
             let said = parts.iter().filter(|(_, p)| !p.is_empty()).map(|(name, p)| format!("{name}: {p}"));

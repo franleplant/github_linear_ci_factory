@@ -45,6 +45,12 @@ pub fn places() -> Places {
         is_done,
         tell,
         start,
+        believed: crate::beliefs::believed,
+        resting: crate::beliefs::resting,
+        put_right: crate::beliefs::put_right,
+        reword: crate::beliefs::reword,
+        came: crate::beliefs::came,
+        may_know_of: crate::beliefs::may_know_of,
     }
 }
 

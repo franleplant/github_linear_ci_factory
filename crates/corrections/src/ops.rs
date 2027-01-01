@@ -1,4 +1,5 @@
 use crate::against::{against, same};
+use crate::belief;
 use crate::model::*;
 use crate::told;
 use ::access::tokens::answers_for;
@@ -216,7 +217,7 @@ pub(crate) fn find(v: &View, id: &str) -> Result<Correction, Fault> {
 pub(crate) fn is_person(v: &View) -> Result<bool, Fault> {
     Ok(v.actor().run.is_none() && v.get::<Member>(&v.actor().member)?.is_some_and(|m| m.is_active_person()))
 }
-fn text(t: &str) -> Result<String, Fault> {
+pub(crate) fn text(t: &str) -> Result<String, Fault> {
     let t = t.trim();
     if t.is_empty() || t.len() > LONGEST {
         return Err(Fault::invalid(
@@ -225,7 +226,7 @@ fn text(t: &str) -> Result<String, Fault> {
     }
     Ok(t.to_owned())
 }
-fn save(tx: &mut Tx, c: Correction) -> Result<CorrectionOut, Fault> {
+pub(crate) fn save(tx: &mut Tx, c: Correction) -> Result<CorrectionOut, Fault> {
     tx.as_system("whether they may was just checked", |tx| {
         tx.put(&c)?;
         tx.emit(&c.place, &c.subject(), &CorrectionChanged { correction: c.id.clone() })
@@ -320,40 +321,50 @@ impl Command for Propose {
                 "Only a person can correct an agent for good. An agent keeps what it learns with memory.save, or proposes a rule with rules.propose.",
             ));
         }
-        let work = (tx.service::<Places>()?.work)(tx, &i.about)?;
-        let w = work.ok_or_else(|| {
-            Fault::not_found(
-                "work of an agent with that name. Give a pull request, a ticket that an agent finished, a run, a message or odd behavior of an agent, such as pull:12",
-            )
-        })?;
-        let untrusted = tx.level(&w.place)? < Level::Write && !answers_for(tx, &w.agent)?;
-        let mut c = Correction {
-            id: tx.new_id(),
-            agent: w.agent,
-            about: i.about,
-            place: w.place,
-            run: w.run,
-            text,
-            by: tx.actor().author(),
-            at: tx.now(),
-            untrusted,
-            again: None,
-            kept: None,
-            ended: None,
-        };
-        for o in others(tx, &c.agent, None)? {
-            let is_seen = tx.level(&o.place)? >= Level::Read;
-            if is_seen
-                && same(&o.text, &c.text)
-                && !against(&o.text, &c.text)
-                && state(tx, &o)? == CorrectionState::Holds
-            {
-                c.again = Some(o.id);
-                break;
-            }
-        }
+        let id = tx.new_id();
+        let c = propose(tx, id, i.about, text, None)?;
         save(tx, c)
     }
+}
+
+/// What a person says about the work of an agent, before it is written down.
+pub(crate) fn propose(
+    tx: &View,
+    id: String,
+    about: String,
+    text: String,
+    guess: Option<String>,
+) -> Result<Correction, Fault> {
+    let work = (tx.service::<Places>()?.work)(tx, &about)?;
+    let w = work.ok_or_else(|| {
+        Fault::not_found(
+            "work of an agent with that name. Give a pull request, a ticket that an agent finished, a run, a message or odd behavior of an agent, such as pull:12",
+        )
+    })?;
+    let untrusted = tx.level(&w.place)? < Level::Write && !answers_for(tx, &w.agent)?;
+    let mut c = Correction {
+        id,
+        agent: w.agent,
+        about,
+        place: w.place,
+        run: w.run,
+        text,
+        by: tx.actor().author(),
+        at: tx.now(),
+        untrusted,
+        again: None,
+        guess,
+        kept: None,
+        ended: None,
+    };
+    for o in others(tx, &c.agent, None)? {
+        let is_seen = tx.level(&o.place)? >= Level::Read;
+        if is_seen && same(&o.text, &c.text) && !against(&o.text, &c.text) && state(tx, &o)? == CorrectionState::Holds {
+            c.again = Some(o.id);
+            break;
+        }
+    }
+    Ok(c)
 }
 
 /// Tells those it is for in the tasks that they are at. The others hear it when they begin.
@@ -371,6 +382,15 @@ fn tell(tx: &mut Tx, c: &Correction, news: &str) -> Result<(), Fault> {
             told::note(tx, c, a)?;
         }
     }
+    Ok(())
+}
+
+/// Puts it there, and tells those at work.
+pub(crate) fn keep(tx: &mut Tx, c: &mut Correction, at: KeptAt, team: Option<String>) -> Result<(), Fault> {
+    let through = (tx.service::<Places>()?.keep)(tx, c, &at, team.as_deref())?;
+    let team = team.filter(|_| at == KeptAt::Team);
+    c.kept = Some(Kept { at, team, by: tx.actor().author(), when: tx.now(), through });
+    tell(tx, c, &format!("This holds from now on, also for what you are doing: {}", c.text))?;
     Ok(())
 }
 
@@ -395,10 +415,7 @@ impl Command for Keep {
         if c.text != i.text.trim() {
             return Err(Fault::conflict("Its text changed since you read it. Read it again."));
         }
-        let through = (tx.service::<Places>()?.keep)(tx, &c, &i.at, i.team.as_deref())?;
-        let team = i.team.filter(|_| i.at == KeptAt::Team);
-        c.kept = Some(Kept { at: i.at, team, by: tx.actor().author(), when: tx.now(), through });
-        tell(tx, &c, &format!("This holds from now on, also for what you are doing: {}", c.text))?;
+        keep(tx, &mut c, i.at, i.team)?;
         save(tx, c)
     }
 }
@@ -408,7 +425,7 @@ pub struct ChangeCorrectionIn {
     pub correction: String,
     pub text: String,
 }
-operation!(Change: ChangeCorrectionIn => CorrectionOut, "corrections.change", "Change a correction", "Gives a correction another text, also where it is kept. In the guidance of a repository that is another pull request. Needs the right to change that place, or to have proposed it if nobody agreed yet.", NEEDS_PERSON);
+operation!(Change: ChangeCorrectionIn => CorrectionOut, "corrections.change", "Change a correction", "Gives a correction another text, also where it is kept and in what was put right because of it. In the guidance of a repository that is another pull request. Needs the right to change that place, or to have proposed it if nobody agreed yet.", NEEDS_PERSON);
 impl Command for Change {
     fn run(tx: &mut Tx, i: ChangeCorrectionIn) -> Result<CorrectionOut, Fault> {
         let mut c = find(tx, &i.correction)?;
@@ -428,6 +445,7 @@ impl Command for Change {
             }
             None => may_decide(tx, &c)?,
         }
+        belief::reword(tx, &c, &new)?;
         c.text = new;
         save(tx, c)
     }

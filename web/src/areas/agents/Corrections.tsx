@@ -7,6 +7,7 @@ import { useRead } from "../../api/client";
 import type { CorrectionChoice as Choice, CorrectionOut, CorrectionState, KeptAt } from "../../api/ops.gen";
 import { number, plural, rich, t } from "../../text";
 import { Act, By, Dialog, Facts, Form, FormButton, Loaded, Notice, Page, Reference, Row, Rows, Said, Section, Side, StatusMark, Tag, TextField, Time, Who, useMembers } from "../../ui";
+import { WhatRestedOnIt } from "./Beliefs";
 
 function StateMark(p: { state: CorrectionState }) {
   switch (p.state) {
@@ -344,10 +345,14 @@ function Outcome(p: { of: CorrectionOut }) {
 /** Work from before the agents heard it. Which of it is wrong, only a person can tell, so nothing is chosen yet. */
 function MayHaveIt(p: { of: CorrectionOut }) {
   const { id } = p.of;
-  const x = useRead("corrections.earlier", { correction: id }, p.of.state === "holds").data;
+  const found = useRead("corrections.earlier", { correction: id }, p.of.state === "holds").data;
+  const rests = useRead("corrections.same_belief", { correction: id }, p.of.guess != null).data;
   const [picked, setPicked] = useState<string[]>([]);
-  if (!x) return null;
-  const again = x.again ?? [];
+  if (!found || (p.of.guess != null && !rests)) return null;
+  // What rests on the guess is shown above, with what came of it.
+  const above = new Set((rests?.items ?? []).flatMap((i) => [i.about, i.ticket]));
+  const x = { ...found, items: found.items.filter((i) => !above.has(i.about)) };
+  const again = (x.again ?? []).filter((a) => !above.has(a.ticket));
   const done = again.length > 0 && (
     <Section title={t("Done again")} folded note={t("{done} of {all}", { done: number(again.filter((a) => a.done).length), all: number(again.length) })}>
       <ul className="plain">
@@ -430,6 +435,12 @@ export function OneCorrection() {
           <p className="agent-state">
             <StateMark state={x.state} /> {x.kept && <span><Place at={x.kept.at} team={x.kept.team} /></span>} {x.kept?.through && <Reference subject={x.kept.through} />}
           </p>
+          {x.state === "waits" && x.kept?.through && <p>{t("Whoever begins before that pull request merges does not hear this.")}</p>}
+          {x.guess && (
+            <p className="muted">
+              <s dir="auto">{x.guess}</s>
+            </p>
+          )}
           <blockquote>
             <Said text={x.text} />
           </blockquote>
@@ -459,6 +470,7 @@ export function OneCorrection() {
             </Notice>
           )}
           {x.state === "proposed" && !asked.isLoading && <Choose key={x.text} of={x} asked={who} />}
+          {x.guess && <WhatRestedOnIt of={x} />}
           <MayHaveIt of={x} />
           <Outcome of={x} />
           <Facts
@@ -470,7 +482,7 @@ export function OneCorrection() {
               ...(x.ended ? [[t("Ended by"), <span key="ended"><By of={x.ended.by} /> <Time at={x.ended.at} /> <bdi>{x.ended.why}</bdi></span>] as [string, React.ReactNode]] : []),
             ]}
           />
-          {x.kept && (!x.reach || x.given > 0) && (
+          {x.kept && (x.state === "waits" ? x.given > 0 : !x.reach || x.given > 0) && (
             <Section title={t("Work that was given it")}>
               {x.given === 0 ? (
                 <p className="muted">{t("None yet.")}</p>
