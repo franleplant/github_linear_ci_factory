@@ -14,7 +14,7 @@ test("a customer's wish is counted, and they hear when it is there", { tag: "@fi
   const keeper = await member(browser, "Edda Lindqvist");
   await boss.use("access_give", { place: "team:quayside", to: { member: keeper.id }, level: "write" });
   // Whoever administers begins, because the place for customers is there from the first one on.
-  await boss.use("customers_save", { name: "Quayside tours" });
+  await boss.use("customers_save", { name: "Puffin tours" });
   await boss.use("access_give", { place: "customers", to: { member: keeper.id }, level: "write" });
   await page.context().addCookies(keeper.cookies);
   await open(page, "plans/customers");
