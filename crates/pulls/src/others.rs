@@ -144,6 +144,8 @@ pub struct Others {
     pub started_by: fn(&View, &str) -> Result<Option<String>, Fault>,
     /// Puts it in the merge queue, for whoever asked.
     pub enqueue: Option<Enqueue>,
+    /// Whether someone else than this member wrote below a comment.
+    pub replied: fn(&View, &str, &str) -> Result<bool, Fault>,
     pub chat: Option<Chat>,
 }
 impl Default for Others {
@@ -166,6 +168,7 @@ impl Default for Others {
             answered: |_, _| Ok(()),
             started_by: |_, _| Ok(None),
             enqueue: None,
+            replied: |_, _, _| Ok(false),
             chat: None,
         }
     }

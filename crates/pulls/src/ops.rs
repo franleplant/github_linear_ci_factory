@@ -10,6 +10,7 @@ use crate::model::*;
 use crate::named;
 use crate::others::{About, Beside, BesideHow, InShort, Merges, others};
 use crate::ready::{self, Asking, Counted, Item};
+use crate::returned::{self, CameBack};
 use crate::templates;
 use code::map::How;
 use code::model::Method;
@@ -143,6 +144,9 @@ pub struct Detail {
     pub approvals: Vec<Counted>,
     /// Reviews, oldest first.
     pub reviews: Vec<Review>,
+    /// You asked for changes, and what came of that.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_before: Option<CameBack>,
     /// The evidence on it now, by identifier.
     pub evidence: Vec<String>,
     /// Which of the reviews you may set aside.
@@ -192,6 +196,7 @@ pub fn show(v: &View, p: Pull) -> Result<Detail, Fault> {
         approvals: s.approvals,
         evidence: s.evidence,
         reviews,
+        asked_before: returned::before(v, &p, &v.actor().member)?,
         description_is_old: p.description_is_old(),
         unaddressed: doubts::unaddressed(v, &p, &unsure)?,
         at_end: doubts::at_end(v, &p, &unsure)?,
@@ -431,6 +436,9 @@ pub struct Listed {
     /// With `waiting`: another change that it may not go together with is in a place that you cannot see.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub beside_unseen: bool,
+    /// With `waiting`: you asked for changes before, and what came of that.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_before: Option<CameBack>,
 }
 fn beside(v: &View, p: &Pull) -> Result<Option<Beside>, Fault> {
     if let Some(b) = crate::stack::sent_back_below(v, p)? {
@@ -561,6 +569,7 @@ impl Query for List {
                 merges: waits.and_then(|w| w.1),
                 doubtful: waits.map_or(Ok(None), |_| doubtful(v, &pull))?,
                 beside: waits.map_or(Ok(None), |_| beside(v, &pull))?,
+                asked_before: waits.map_or(Ok(None), |_| returned::before(v, &pull, &v.actor().member))?,
                 beside_unseen: waits.map_or(Ok(false), |_| (others(v)?.beside_unseen)(v, &pull))?,
                 at_work: waits.map_or(Ok(false), |_| (others(v)?.at_work)(v, &pull))?,
                 pull: seen(v, pull)?.0,
@@ -984,7 +993,7 @@ impl Command for Approve {
         review(tx, i, Verdict::Approve)
     }
 }
-operation!(RequestChanges: ReviewIn => Detail, "pulls.request_changes", "Request changes", "Says what has to change first. If you have write access, this holds up the merge until you approve or someone who manages the repository sets it aside.");
+operation!(RequestChanges: ReviewIn => Detail, "pulls.request_changes", "Request changes", "Says what has to change first. If you have write access, this holds up the merge until you approve or someone who manages the repository sets it aside. An agent of Plumbline that made it then goes on with it by itself.");
 impl Command for RequestChanges {
     fn run(tx: &mut Tx, i: ReviewIn) -> Result<Detail, Fault> {
         review(tx, i, Verdict::RequestChanges)

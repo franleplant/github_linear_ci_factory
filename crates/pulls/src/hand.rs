@@ -62,6 +62,44 @@ pub struct Handoff {
     pub state: Progress,
     /// The version that answered it.
     pub version: Option<u64>,
+    /// The run in which an agent of Plumbline works on it. Absent for one that works elsewhere, and until it begins.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<String>,
+    /// Why the agent could not begin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub not_started: Option<String>,
+    /// When that run ended without a new version, in milliseconds since 1970.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stopped: Option<u64>,
+}
+/// After this time without a new version, nobody should count on an agent that works elsewhere.
+pub const SILENT: u64 = 24 * 3_600_000;
+impl Handoff {
+    /// Nobody works on it any more, although it was not answered.
+    pub fn is_stuck(&self, now: u64) -> bool {
+        let silent = self.run.is_none() && now.saturating_sub(self.at) >= SILENT;
+        self.state == Progress::Asked && (self.stopped.is_some() || self.not_started.is_some() || silent)
+    }
+}
+/// What agents were asked about a pull request, oldest first.
+pub fn of(v: &View, pull: u64) -> Result<Vec<Handoff>, Fault> {
+    Ok(v.list::<Handoff>(&(pull,), None, usize::MAX)?.items)
+}
+/// An agent began on it in this run, or could not (as the system).
+pub fn began(tx: &mut Tx, mut h: Handoff, run: Result<String, String>) -> Result<(), Fault> {
+    match run {
+        Ok(run) => h.run = Some(run),
+        Err(why) => h.not_started = Some(why),
+    }
+    tx.put(&h)
+}
+/// A run ended. What it was for and did not answer waits for whoever asked (as the system).
+pub fn run_ended(tx: &mut Tx, run: &str) -> Result<(), Fault> {
+    for h in tx.by::<Handoff>("run", &(run,), None, usize::MAX)?.items {
+        let now = tx.now();
+        tx.put(&Handoff { stopped: Some(now), ..h })?;
+    }
+    Ok(())
 }
 impl Record for Handoff {
     const TABLE: &'static str = "pull_handoff";
@@ -73,7 +111,12 @@ impl Record for Handoff {
         Scope::repo(&self.repo)
     }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
-        if self.state == Progress::Asked { vec![index("to", (&self.to, self.id))] } else { vec![] }
+        if self.state != Progress::Asked {
+            return vec![];
+        }
+        let mut all = vec![index("to", (&self.to, self.id)), index("by", (&self.by.member, self.id))];
+        all.extend(self.run.iter().filter(|_| self.stopped.is_none()).map(|r| index("run", (r,))));
+        all
     }
     fn origins(&self) -> Vec<&Origin> {
         vec![&self.origin]
@@ -90,47 +133,58 @@ pub struct HandOverIn {
     #[serde(default)]
     pub note: String,
 }
-operation!(HandOver: HandOverIn => Handoff, "pulls.hand_over", "Ask an agent", "Asks an agent to settle a comment, what a reviewer asked for, a failed check, missing evidence, or conflicts. What it does comes back as new commits.");
+operation!(HandOver: HandOverIn => Handoff, "pulls.hand_over", "Ask an agent", "Asks an agent to settle a comment, what a reviewer asked for, a failed check, missing evidence, or conflicts. An agent of Plumbline begins by itself. What it does comes back as new commits.");
 impl Command for HandOver {
     fn run(tx: &mut Tx, i: HandOverIn) -> Result<Handoff, Fault> {
         let p = get(tx, i.pull)?;
-        tx.require(&p.scope(), Level::Write)?;
-        if p.state.is_finished() {
-            return Err(Fault::conflict("This pull request is finished. Open a new one for further work."));
-        }
-        let agent = tx.get::<Member>(&i.to)?.ok_or_else(|| Fault::not_found("such member"))?;
-        if !agent.is_agent() {
-            return Err(Fault::invalid("This is a person. Mention them in a comment instead."));
-        }
-        if tx.level_for(&Actor::member(&agent.id, "system"), &Scope::repo(&p.from.repo))? < Level::Write {
-            return Err(Fault::conflict(format!(
-                "{} cannot push to this branch. Give it write access to the repository, or ask another agent.",
-                agent.name
-            )));
-        }
-        let same = |h: &Handoff| h.state == Progress::Asked && h.to == i.to && h.about == i.about;
-        if tx.list::<Handoff>(&(p.id,), None, usize::MAX)?.items.iter().any(same) {
+        ask(tx, &p, i)
+    }
+}
+/// Asks an agent, for whoever acts, who has to be able to change things here.
+pub fn ask(tx: &mut Tx, p: &Pull, i: HandOverIn) -> Result<Handoff, Fault> {
+    tx.require(&p.scope(), Level::Write)?;
+    if p.state.is_finished() {
+        return Err(Fault::conflict("This pull request is finished. Open a new one for further work."));
+    }
+    let agent = tx.get::<Member>(&i.to)?.ok_or_else(|| Fault::not_found("such member"))?;
+    if !agent.is_agent() {
+        return Err(Fault::invalid("This is a person. Mention them in a comment instead."));
+    }
+    if tx.level_for(&Actor::member(&agent.id, "system"), &Scope::repo(&p.from.repo))? < Level::Write {
+        return Err(Fault::conflict(format!(
+            "{} cannot push to this branch. Give it write access to the repository, or ask another agent.",
+            agent.name
+        )));
+    }
+    let same = |h: &Handoff| h.state == Progress::Asked && h.to == i.to && h.about == i.about;
+    for mut h in of(tx, p.id)?.into_iter().filter(same) {
+        if !h.is_stuck(tx.now()) {
             return Err(Fault::conflict(format!("{} has been asked for this and has not answered yet.", agent.name)));
         }
-        let h = Handoff {
-            pull: p.id,
-            repo: p.repo.clone(),
-            id: tx.seq(),
-            about: i.about,
-            to: agent.id,
-            by: tx.actor().author(),
-            origin: tx.origin(&p.scope(), &[&i.note], None)?,
-            note: i.note,
-            head: p.head,
-            at: tx.now(),
-            state: Progress::Asked,
-            version: None,
-        };
-        tx.put(&h)?;
-        let e = HandedOver { pull: p.id, repo: p.repo.clone(), request: h.id, to: h.to.clone() };
-        tx.emit(&p.scope(), &p.subject(), &e)?;
-        Ok(h)
+        // Asked once more, that one is over.
+        end(tx, &mut h, Progress::TakenBack, None)?;
     }
+    let h = Handoff {
+        pull: p.id,
+        repo: p.repo.clone(),
+        id: tx.seq(),
+        about: i.about,
+        to: agent.id,
+        by: tx.actor().author(),
+        origin: tx.origin(&p.scope(), &[&i.note], None)?,
+        note: i.note,
+        head: p.head,
+        at: tx.now(),
+        state: Progress::Asked,
+        version: None,
+        run: None,
+        not_started: None,
+        stopped: None,
+    };
+    tx.put(&h)?;
+    let e = HandedOver { pull: p.id, repo: p.repo.clone(), request: h.id, to: h.to.clone() };
+    tx.emit(&p.scope(), &p.subject(), &e)?;
+    Ok(h)
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]

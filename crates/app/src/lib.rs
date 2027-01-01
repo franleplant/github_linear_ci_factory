@@ -44,6 +44,7 @@ mod reach;
 mod reviews;
 mod running_out;
 pub mod sample;
+mod sent_back;
 mod services;
 mod settings;
 mod sizes;
@@ -204,7 +205,7 @@ pub fn registry() -> Registry {
         .timer(bridges::MENTIONED, bridges::begin)
         .timer(bridges::WRITTEN, bridges::hear);
     let r = convert::register(r);
-    let r = r.timer(bridges::WANTED, bridges::supply);
+    let r = r.timer(bridges::WANTED, bridges::supply).timer(bridges::ASKED, bridges::settle);
     let r = r.timer(bridges::ELSEWHERE, bridges::is_silent);
     let r = r
         .timer(bridges::GIVEN, bridges::take_up)

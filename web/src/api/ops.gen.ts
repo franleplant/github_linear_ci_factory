@@ -1125,6 +1125,22 @@ export type CallStep = {
   /** Keep only the status. An answer comes from outside, so a run that keeps one is given no secrets afterwards. */
   ignore_answer?: boolean;
 };
+/** What someone who looks at a change again had asked for, and what came of it. */
+export type CameBack = {
+  /** Their last review. Its words are in `text`. */
+  review: number;
+  text: string;
+  /** The version that it was about. */
+  version: number;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** How often they asked for changes here. */
+  times: number;
+  /** There is no new commit since, although they are asked to look again. */
+  unchanged: boolean;
+  /** Their comments on lines, by identifier, that nobody replied to or settled, and where the lines are still the same. */
+  untouched: (string)[];
+};
 export type CameFrom = {
   service: string;
   /** What it is called there. */
@@ -4021,6 +4037,12 @@ export type Handoff = {
   state: HandedOverState;
   /** The version that answered it. */
   version?: number | null;
+  /** The run in which an agent of Plumbline works on it. Absent for one that works elsewhere, and until it begins. */
+  run?: string | null;
+  /** Why the agent could not begin. */
+  not_started?: string | null;
+  /** When that run ended without a new version, in milliseconds since 1970. */
+  stopped?: number | null;
 };
 /** An event with when, by whom and where in the log it happened. */
 export type Happened = {
@@ -4827,6 +4849,8 @@ export type Listed = {
   beside?: Beside | null;
   /** With `waiting`: another change that it may not go together with is in a place that you cannot see. */
   beside_unseen?: boolean;
+  /** With `waiting`: you asked for changes before, and what came of that. */
+  asked_before?: CameBack | null;
 };
 /** A way of looking at tickets that someone keeps. */
 export type ListedView = {
@@ -21187,6 +21211,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** You asked for changes, and what came of that. */
+  asked_before?: CameBack | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -21237,6 +21263,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** You asked for changes, and what came of that. */
+  asked_before?: CameBack | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -21304,6 +21332,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** You asked for changes, and what came of that. */
+  asked_before?: CameBack | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -21355,6 +21385,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** You asked for changes, and what came of that. */
+  asked_before?: CameBack | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -21405,6 +21437,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** You asked for changes, and what came of that. */
+  asked_before?: CameBack | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -21495,6 +21529,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** You asked for changes, and what came of that. */
+  asked_before?: CameBack | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -21615,6 +21651,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** You asked for changes, and what came of that. */
+  asked_before?: CameBack | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -21699,6 +21737,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** You asked for changes, and what came of that. */
+  asked_before?: CameBack | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -21747,6 +21787,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** You asked for changes, and what came of that. */
+  asked_before?: CameBack | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -21770,7 +21812,7 @@ export interface Ops {
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
-  /** Asks an agent to settle a comment, what a reviewer asked for, a failed check, missing evidence, or conflicts. What it does comes back as new commits. */
+  /** Asks an agent to settle a comment, what a reviewer asked for, a failed check, missing evidence, or conflicts. An agent of Plumbline begins by itself. What it does comes back as new commits. */
   "pulls.hand_over": { input: {
   pull: number;
   /** The agent to ask. */
@@ -21797,6 +21839,12 @@ export interface Ops {
   state: HandedOverState;
   /** The version that answered it. */
   version?: number | null;
+  /** The run in which an agent of Plumbline works on it. Absent for one that works elsewhere, and until it begins. */
+  run?: string | null;
+  /** Why the agent could not begin. */
+  not_started?: string | null;
+  /** When that run ended without a new version, in milliseconds since 1970. */
+  stopped?: number | null;
 } };
   /** Everything that happened to a pull request, latest first, with who did it, for whom, and through which route. */
   "pulls.history": { input: {
@@ -21883,6 +21931,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** You asked for changes, and what came of that. */
+  asked_before?: CameBack | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -21963,6 +22013,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** You asked for changes, and what came of that. */
+  asked_before?: CameBack | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -22019,6 +22071,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** You asked for changes, and what came of that. */
+  asked_before?: CameBack | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -22074,6 +22128,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** You asked for changes, and what came of that. */
+  asked_before?: CameBack | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -22128,7 +22184,7 @@ export interface Ops {
   promoted?: Author | null;
   resolved?: ThreadResolved | null;
 } };
-  /** Says what has to change first. If you have write access, this holds up the merge until you approve or someone who manages the repository sets it aside. */
+  /** Says what has to change first. If you have write access, this holds up the merge until you approve or someone who manages the repository sets it aside. An agent of Plumbline that made it then goes on with it by itself. */
   "pulls.request_changes": { input: {
   pull: number;
   /** The last commit you looked at. What you say is about that version, whatever was pushed since. */
@@ -22161,6 +22217,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** You asked for changes, and what came of that. */
+  asked_before?: CameBack | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -22251,6 +22309,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** You asked for changes, and what came of that. */
+  asked_before?: CameBack | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -22307,6 +22367,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** You asked for changes, and what came of that. */
+  asked_before?: CameBack | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -22357,6 +22419,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** You asked for changes, and what came of that. */
+  asked_before?: CameBack | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -22441,6 +22505,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** You asked for changes, and what came of that. */
+  asked_before?: CameBack | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -22513,6 +22579,12 @@ export interface Ops {
   state: HandedOverState;
   /** The version that answered it. */
   version?: number | null;
+  /** The run in which an agent of Plumbline works on it. Absent for one that works elsewhere, and until it begins. */
+  run?: string | null;
+  /** Why the agent could not begin. */
+  not_started?: string | null;
+  /** When that run ended without a new version, in milliseconds since 1970. */
+  stopped?: number | null;
 } };
   /** Whether a team hands reviews to its members by itself, and to how many. */
   "pulls.team_reviews": { input: {
@@ -22562,6 +22634,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** You asked for changes, and what came of that. */
+  asked_before?: CameBack | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -22631,6 +22705,8 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** You asked for changes, and what came of that. */
+  asked_before?: CameBack | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -28936,7 +29012,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "pulls.drop_comment": { title: "Drop a kept comment", about: "Takes away a comment that you kept for your review and have not sent, or all of them.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json","comment":"json"} },
   "pulls.edit": { title: "Edit pull request", about: "Changes what a pull request says, the branch it goes into, the tickets it closes, or what it waits for. Leave out what stays. Sending the description again confirms that it fits the latest commits.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json","title":"text","description":"text","into":"text","closes":"texts","after":"json","template":"text"} },
   "pulls.get": { title: "Pull request", about: "One pull request: what it is for, its reviews, and everything it still needs before it can merge.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
-  "pulls.hand_over": { title: "Ask an agent", about: "Asks an agent to settle a comment, what a reviewer asked for, a failed check, missing evidence, or conflicts. What it does comes back as new commits.", query: false, destructive: false, needs: ["pull","to","about"], fields: {"pull":"json","to":"text","about":"json","note":"text"} },
+  "pulls.hand_over": { title: "Ask an agent", about: "Asks an agent to settle a comment, what a reviewer asked for, a failed check, missing evidence, or conflicts. An agent of Plumbline begins by itself. What it does comes back as new commits.", query: false, destructive: false, needs: ["pull","to","about"], fields: {"pull":"json","to":"text","about":"json","note":"text"} },
   "pulls.history": { title: "History", about: "Everything that happened to a pull request, latest first, with who did it, for whom, and through which route.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json","before":"json"} },
   "pulls.keep_comment": { title: "Keep for your review", about: "Keeps a comment on lines until you review the pull request. Only you see it until then. Send it with your review by saying `with_kept`.", query: false, destructive: false, needs: ["pull","on"], fields: {"pull":"json","on":"json","text":"text","suggestion":"text","instead_of":"json"} },
   "pulls.kept_comments": { title: "Comments you kept", about: "The comments on a pull request that you keep for your review and have not sent. Nobody else sees them.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
@@ -28949,7 +29025,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "pulls.remove_unattended": { title: "Remove policy for merging without a person", about: "Ends a policy. What waits to merge because of it waits for a person again. What it said stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`.", query: false, destructive: true, needs: ["repo","id","reason"], fields: {"repo":"text","id":"text","reason":"text"} },
   "pulls.reopen": { title: "Reopen", about: "Opens a closed pull request again, with whatever its branch has now.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.reopen_thread": { title: "Reopen", about: "Says that a comment is not settled after all.", query: false, destructive: false, needs: ["pull","thread"], fields: {"pull":"json","thread":"text"} },
-  "pulls.request_changes": { title: "Request changes", about: "Says what has to change first. If you have write access, this holds up the merge until you approve or someone who manages the repository sets it aside.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","text":"text","comments":"json","with_kept":"flag"} },
+  "pulls.request_changes": { title: "Request changes", about: "Says what has to change first. If you have write access, this holds up the merge until you approve or someone who manages the repository sets it aside. An agent of Plumbline that made it then goes on with it by itself.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","text":"text","comments":"json","with_kept":"flag"} },
   "pulls.requests": { title: "Requests to agents", about: "What agents were asked to settle on a pull request, and what came of it.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.resolve_thread": { title: "Resolve", about: "Says that a comment and its replies are settled.", query: false, destructive: false, needs: ["pull","thread"], fields: {"pull":"json","thread":"text"} },
   "pulls.revert": { title: "Revert", about: "Opens a pull request that takes back what a merged one did, and nothing that came after it. Say why.", query: false, destructive: false, needs: ["pull","reason"], fields: {"pull":"json","reason":"text","closes":"texts"} },

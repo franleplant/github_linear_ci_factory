@@ -305,11 +305,11 @@ pub fn standing(v: &View, p: &Pull, asking: &Asking) -> Result<Standing, Fault> 
                 items.push(Item { who, about: vec![format!("review-{}", r.id)], ..i });
             }
             Holds::Reviewer => {
-                let i = item(
-                    What::ChangesRequested,
-                    Waits::Reviewers,
-                    "A reviewer asked for changes, and there is something new to look at.",
-                );
+                let text = match f.approval.current {
+                    true => "A reviewer asked for changes, and is asked to look again. Nothing is new since.",
+                    false => "A reviewer asked for changes, and there is something new to look at.",
+                };
+                let i = item(What::ChangesRequested, Waits::Reviewers, text);
                 items.push(Item { who, about: vec![format!("review-{}", r.id)], ..i });
             }
         }

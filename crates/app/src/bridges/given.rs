@@ -94,7 +94,7 @@ pub fn is_silent(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
     given::stopped_elsewhere(tx, &ticket, silent.then(|| heard.unwrap_or(g.at)))
 }
 
-fn is_ours(v: &View, e: &Event, agent: &str) -> Result<bool, Fault> {
+pub(super) fn is_ours(v: &View, e: &Event, agent: &str) -> Result<bool, Fault> {
     Ok(v.is_taken::<Agent>(&agent.to_owned())? && !is_taken_care_of(v, e, agent)?)
 }
 

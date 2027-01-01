@@ -264,7 +264,7 @@ test("an agent is asked to settle a comment, and comes back with a commit", { ta
   await said.getByRole("button", { name: "Ask an agent" }).click();
   await shot(page, "hand-over");
   await page.getByRole("dialog").getByRole("button", { name: "Ask" }).click();
-  await expect(page.getByText("At work")).toBeVisible();
+  await expect(page.getByText("Asked", { exact: true })).toBeVisible();
   await say(page, "Lin works on it, and answers with a commit.");
   own.commit("Count every piece", { "src/cart.ts": cart(false).replace("  total(): Price {", "  count(): number {\n    return this.items.reduce((n, x) => n + x.count, 0);\n  }\n\n  total(): Price {") });
   own.git("push", "-q", "origin", "count");
@@ -555,7 +555,7 @@ test("a failed check, missing evidence and conflicts are handed to an agent", as
   expect(merged.ok(), await merged.text()).toBe(true);
   await needed(/conflict/i).getByRole("button", { name: "Ask an agent" }).click();
   await ask("Keep both.");
-  await expect(page.getByText("At work")).toHaveCount(1);
+  await expect(page.getByText("Asked", { exact: true })).toHaveCount(1);
 });
 
 test("the title and what is missing stay in view, also on a phone", async ({ page, request }) => {
