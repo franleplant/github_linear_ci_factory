@@ -26,6 +26,7 @@ use tickets::bulk::Change;
 use tickets::dates;
 use tickets::direction::{DirectionKind, DirectionOut, DirectionState};
 use tickets::given::Given;
+use tickets::look_again::Went;
 use tickets::model::{Block, Category, Note, Ticket};
 use tickets::outcome::RestsOn;
 use tickets::overlap;
@@ -1140,7 +1141,17 @@ fn reached(v: &View, me: &str) -> Result<(Vec<Need>, BTreeSet<String>), Fault> {
         let found = u.look.as_ref().and_then(|l| l.found.clone());
         let mut what = match who.flatten() {
             _ if wanted.is_some() => {
-                format!("{} said to look at it again now.", wanted.map(|m| m.name).unwrap_or_default())
+                let who = u.look.as_ref().and_then(|l| l.look.agent.as_ref());
+                let who = who.map(|a| v.get::<Member>(a)).transpose()?.flatten().map(|m| m.name);
+                let who = who.unwrap_or_else(|| "The agent".into());
+                let went = match u.look.as_ref().and_then(|l| l.went) {
+                    Some(Went::Looking) => format!(" {who} is still looking it up."),
+                    Some(Went::NotStarted) => format!(" {who} could not look it up."),
+                    Some(Went::Nothing) => format!(" {who} ended without saying what it found."),
+                    Some(Went::Hidden) => format!(" {who} looked it up, and read something that you cannot see."),
+                    Some(Went::Found) | None => String::new(),
+                };
+                format!("{} said to look at it again now.{went}", wanted.map(|m| m.name).unwrap_or_default())
             }
             Some(m) if o.outdated => format!("{} said that it is reached, and tickets were closed since.", m.name),
             Some(m) if given_up => format!("{} gave it up, and no person has said so.", m.name),

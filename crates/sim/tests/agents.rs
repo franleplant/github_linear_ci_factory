@@ -5647,18 +5647,35 @@ fn a_goal_is_looked_at_again_on_the_day_that_someone_chose() {
     assert!(says(10, look("1970-01-01", None)).unwrap_err().message.contains("after today"));
     let place = format!("project:{p}");
     assert!(says(10, look("1970-02-01", Some(&ana))).unwrap_err().message.contains("such agent"));
+    // If someone else chooses the day, whoever leads the goal hears of it. She can choose another one.
+    let ben = o.person("Ben", Some("write"));
+    let access = |who: &str| json!({ "place": place, "to": { "member": who }, "level": "write" });
+    ok(10, &ana, "access.give", access(&ben));
+    ok(10, &ana, "access.give", access(&helper));
+    o.here(10, &ben, "projects.look_again", look("1970-12-01", None)).unwrap();
+    settle(10);
+    let told = ok(10, &ana, "inbox.list", json!({}))["items"].to_string();
+    assert!(told.contains("Someone chose a day to look again"), "{told}");
     says(10, look("1970-02-01", Some(&helper))).unwrap();
 
     // Until then nobody is asked, and the goal says when someone looks.
     let needs = ok(10, &ana, "home.show", json!({}))["needs"].to_string();
     assert!(!needs.contains(&p) && !needs.contains(&mail), "{needs}");
+    // That an agent says meanwhile that it is over is another question, and that one does not wait.
+    ok(5 * DAY, &helper, "projects.edit", json!({ "project": p, "state": "done" }));
+    assert!(asked(5 * DAY).unwrap()["what"].as_str().unwrap().contains("marked it as done"));
+    ok(5 * DAY, &ana, "projects.edit", json!({ "project": p, "state": "active" }));
+    assert!(asked(5 * DAY).is_none());
+    // The agent may write in the team, and here it can only read.
     o.script.answers(|r| {
         let all = format!("{:?}", r.turns);
         assert!(all.contains("Twenty orders came.") && all.contains("In January, twenty orders come."), "{all}");
-        vec![(
-            "finish",
-            json!({ "outcome": "done", "summary": "It is not so: 12 orders came. I counted them in the shop." }),
-        )]
+        if !all.contains("Sneaked in") {
+            let new = json!({ "team": "core", "title": "Sneaked in", "unrelated": true });
+            return vec![("use", json!({ "operation": "tickets.create", "input": new }))];
+        }
+        let found = "It is not so: 12 orders came. I counted them in the shop.";
+        vec![("finish", json!({ "outcome": "done", "summary": found }))]
     });
     settle(30 * DAY);
     assert!(asked(30 * DAY).is_none());
@@ -5676,7 +5693,11 @@ fn a_goal_is_looked_at_again_on_the_day_that_someone_chose() {
     assert_eq!(one["said_by"]["member"], json!(helper));
     let inbox = ok(day, &ana, "inbox.list", json!({}))["items"].clone();
     assert!(inbox.to_string().contains(&place), "{inbox}");
-    assert!(get(day)["look_again"]["run"].is_string());
+    let l = get(day)["look_again"].clone();
+    assert!(l["run"].is_string() && l["went"] == "found", "{l}");
+    let tickets = ok(day, &ana, "tickets.list", json!({ "team": "core" })).to_string();
+    let heard = format!("{:?}", o.script.heard.lock().unwrap().last().unwrap().turns);
+    assert!(!tickets.contains("Sneaked in") && heard.contains("only said that it reads"), "{tickets} {heard}");
 
     // An agent that proposes more for it is told which tickets were cancelled, and works in the team.
     o.script.answers(|_| vec![("finish", json!({ "outcome": "done", "summary": "Nothing more." }))]);
@@ -5696,10 +5717,12 @@ fn a_goal_is_looked_at_again_on_the_day_that_someone_chose() {
     ok(march, &ana, "projects.edit", json!({ "project": p, "state": "done" }));
     assert!(asked(march).is_none() && get(march)["look_again"].is_null());
     // Also a goal that is reached can be looked at again.
-    says(march, look("1970-04-01", None)).unwrap();
+    says(march, look("1970-04-01", Some(&helper))).unwrap();
+    ok(march, &o.owner, "agents.pause", json!({ "agent": helper, "why": "It rests." }));
     assert!(asked(march).is_none());
     settle(90 * DAY);
-    assert!(asked(90 * DAY).is_some());
+    let what = asked(90 * DAY).unwrap()["what"].to_string();
+    assert!(what.contains("could not look it up"), "{what}");
     assert_eq!(get(90 * DAY)["outcome"]["settled"], json!(false));
     ok(90 * DAY, &ana, "projects.edit", json!({ "project": p, "state": "done" }));
     assert!(asked(90 * DAY).is_none());

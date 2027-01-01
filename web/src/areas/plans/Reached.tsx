@@ -55,6 +55,14 @@ function Folded(p: { title: string; all: Came[] }) {
 
 type Look = NonNullable<Ops["projects.get"]["output"]["look_again"]>;
 
+const wentWell: Record<NonNullable<Look["went"]>, string> = {
+  looking: t("is still looking it up"),
+  found: t("looked it up"),
+  hidden: t("looked it up, and read something that you cannot see"),
+  nothing: t("ended without saying what it found"),
+  not_started: t("could not look it up"),
+};
+
 /** Too early to say, or the day has come: who wanted to look, what for, and what an agent found. */
 function LooksAgain(p: { look: Look }) {
   const { look: l } = p;
@@ -69,7 +77,7 @@ function LooksAgain(p: { look: Look }) {
         <p className="ticket-meta">
           <Who id={l.agent} />
           <span className="muted">
-            {l.not_started ? t("could not look it up: {why}", { why: fromServer(l.not_started) }) : !l.due ? t("looks it up that day") : l.found ? t("looked it up") : t("was asked to look it up")}
+            {l.went === "not_started" && l.not_started ? t("could not look it up: {why}", { why: fromServer(l.not_started) }) : l.went ? wentWell[l.went] : t("looks it up that day")}
           </span>
           {l.run && <Reference subject={`run:${l.run}`} plain />}
         </p>
@@ -114,7 +122,7 @@ export function Reached(p: { detail: Ops["projects.get"]["output"]; add: ReactNo
   const gone = x.state === "cancelled";
   const again = !isOver(x);
   const doubtful = o.finished.filter((f) => doubts[f.rests_on]);
-  const waits = Boolean(look && !look.due);
+  const waits = Boolean(look && !look.due && !isOver(x));
   const many = o.cancelled.length + doubtful.length;
   const title = t("Cancelled, left or guessed");
   const against = (

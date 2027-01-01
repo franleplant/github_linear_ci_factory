@@ -4866,9 +4866,13 @@ export type LookStanding = {
   /** Why the agent could not begin. */
   not_started?: string | null;
   origin: Origin;
-  /** What the agent says that it found. Absent until it is done, or if you cannot see all that it read. */
+  /** How it goes with the agent that looks it up. Absent if there is none, or the day has not come. */
+  went?: LookWent | null;
+  /** What the agent says that it found, if you can see all that it read. */
   found?: string | null;
 };
+/** How it goes with an agent that looks up whether a goal is reached. */
+export type LookWent = "looking" | "found" | "hidden" | "nothing" | "not_started";
 /** A place where some of the agents could do less. */
 export type LostPlace = {
   place: Scope;
