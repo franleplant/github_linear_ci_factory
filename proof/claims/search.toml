@@ -245,6 +245,24 @@ check = "what_an_agent_from_outside_gives_out_ends_at_it_and_is_marked"
 limits = "Assigning a task directly. Mentions and claims go through the same place in the code, without a test of their own."
 
 [[claim]]
+supports = ["NAV-15", "PR-1", "TKT-12"]
+claim = "Changes that agents left over are not among those to review or merge for whoever answers for the agents. Each says why, only what was given up and nothing open builds on is recommended for closing, and a person's word keeps it. A change whose ticket is cancelled does not merge by itself any more."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "what_agents_left_over_says_why_and_is_not_offered_for_merging"
+limits = "Eight changes of two agents elsewhere in one repository. It looks at the last 200 closed changes of a repository and 200 open ones of an agent. Tickets that the reader cannot see are not named. Of tickets closed as a duplicate only the sentence differs, which this test does not try."
+
+[[claim]]
+supports = ["NAV-15", "NAV-14"]
+claim = "Someone who comes back finds the changes that agents left over as one line, closes those that were given up in one press, and decides about the others with the reason beside each."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/left-over.spec.ts"
+check = "what agents left over is cleared from one line"
+limits = "Four changes in Chromium, all made a moment ago. That nobody looked at one for two weeks is only in the test of the server."
+
+[[claim]]
 supports = ["NAV-15", "NAV-2"]
 claim = "Open work that nobody asked for is listed and on Now for whoever answers for the agent, until a person says they want it. An agent cannot say so."
 level = "tested"

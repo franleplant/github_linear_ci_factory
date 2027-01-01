@@ -15,6 +15,7 @@ import { Changes, rangeOf } from "./Changes";
 import { Overlapping } from "../tickets/Overlaps";
 import { Conversation, Intent, Rest, usePeople } from "./Conversation";
 import { History } from "./History";
+import { LeftOver } from "./LeftOver";
 import { HandOver } from "./Requests";
 import { AskReview, Reviewers } from "./Reviewers";
 import { FailedUnasked, Runs, WhyFailed } from "./Runs";
@@ -452,6 +453,7 @@ export function OnePull() {
             quiet
             id={`#${id}`}
             wide={tab === "code"}
+            {...(d.left_over ? { wished: false } : {})}
             status={<PullMark pull={x} />}
             facts={
               <>
@@ -472,6 +474,7 @@ export function OnePull() {
             needs={
               (tab === "evidence" || (everything && tab !== "code")) && (
                 <>
+                  <LeftOver detail={d} />
                   <Needs detail={d} me={me} />
                   <FailedUnasked detail={d} />
                   <FailsSince detail={d} />

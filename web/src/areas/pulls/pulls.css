@@ -167,6 +167,8 @@
 .pulls-seen > summary { cursor: pointer; }
 
 /* What the author was unsure of. Assumptions stand out, because someone has to say whether they are right. */
+.pulls-left { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
+.pulls-left > div { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .pulls-unsure { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); margin-block-start: var(--s4); }
 .pulls-unsure h3 { display: flex; align-items: center; gap: var(--s2); font-size: var(--small); font-weight: 500; }
 .pulls-assumed { list-style: none; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); }

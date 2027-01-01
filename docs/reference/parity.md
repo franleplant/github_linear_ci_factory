@@ -1192,7 +1192,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 |---|---|---|---|
 | Work without a wish | agents, everywhere | `wish_astray` | `plumbline wish astray` |
 | Whose wish this is | everywhere | `wish_show` | `plumbline wish show` |
-| I want this | everywhere | `wish_want` | `plumbline wish want` |
+| I want this | everywhere, pulls | `wish_want` | `plumbline wish want` |
 
 ## work
 

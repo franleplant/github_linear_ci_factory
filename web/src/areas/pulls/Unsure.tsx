@@ -71,7 +71,7 @@ function Settled(p: { detail: Detail; doubt: AuthorDoubt }) {
 
 export function Unsure(p: { detail: Detail }) {
   const { pull: x, unsure } = p.detail;
-  const { left = [], assumed: guessed = [], hidden = false } = p.detail.at_end ?? {};
+  const { left = [], assumed: guessed = [], settled: over = [], hidden = false } = p.detail.at_end ?? {};
   // What stands among the claims is settled there, and not said twice.
   const unaddressed = p.detail.unaddressed.filter((u) => !u.claim);
   const agent = useMembers().get(x.author.member)?.kind === "agent";
@@ -82,7 +82,7 @@ export function Unsure(p: { detail: Detail }) {
   const settled = assumed.filter((d) => d.settled && !waits(d));
   const least = unsure.filter((d) => d.kind === "least_sure");
   const tried = unsure.filter((d) => d.kind === "tried");
-  if (unsure.length === 0 && unaddressed.length === 0 && left.length === 0 && guessed.length === 0 && !hidden)
+  if (unsure.length === 0 && unaddressed.length === 0 && left.length === 0 && guessed.length === 0 && over.length === 0 && !hidden)
     return agent && !x.said_unsure && x.reverts == null ? <p className="muted small">{t("Its author has not said what it was unsure of.")}</p> : null;
   return (
     <div className="pulls-unsure">
@@ -131,6 +131,18 @@ export function Unsure(p: { detail: Detail }) {
             ))}
           </ul>
         </section>
+      )}
+      {over.length > 0 && (
+        <details>
+          <summary>{plural(over.length, { one: "Its agent says that {n} thing it had left or assumed is settled", other: "Its agent says that {n} things it had left or assumed are settled" })}</summary>
+          <ul>
+            {over.map((text) => (
+              <li key={text} dir="auto">
+                {text}
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
       {least.length > 0 && (
         <section aria-label={t("Least sure of")}>

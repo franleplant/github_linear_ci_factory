@@ -248,6 +248,8 @@ export function ObjectPage(p: {
   sticky?: boolean;
   /** For code and tables: all the width there is, and nothing at the side. */
   wide?: boolean;
+  /** The page says itself whether anybody still wants it. */
+  wished?: boolean;
   /** The page shows the conversation itself, or on another tab. */
   quiet?: boolean;
   children?: ReactNode;
@@ -313,7 +315,7 @@ export function ObjectPage(p: {
       <div className="columns" data-alone={!open || p.wide}>
         <div className="main">
           {p.needs}
-          {hasWish(p.subject) && !p.wide && <WishTrouble subject={p.subject} />}
+          {hasWish(p.subject) && p.wished !== false && !p.wide && <WishTrouble subject={p.subject} />}
           {Asked && (Discussion || kind === "pull") && (
             // Nothing is shown for it, and yet the page knows that something is to come above the rest.
             <Suspense fallback={<span hidden data-state="loading" />}>
@@ -332,7 +334,7 @@ export function ObjectPage(p: {
         </div>
         {/* It is there while it is closed, so that keys and the command menu do what is in it. */}
         <aside id={details} aria-label={t("Details")} hidden={!open}>
-          {hasWish(p.subject) && p.wide && <WishTrouble subject={p.subject} />}
+          {hasWish(p.subject) && p.wished !== false && p.wide && <WishTrouble subject={p.subject} />}
           {p.side}
           <div className="stacked more-of">
             {p.more}
