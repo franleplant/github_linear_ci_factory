@@ -80,7 +80,11 @@ pub(crate) fn action(op: &str, input: Value) -> Action {
 
 fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     let me = v.actor().member.clone();
+    // What nobody may want any more is not offered to be reviewed or merged by whoever decides what becomes of it.
+    let left = crate::left_over::needs(v, &me, teams)?;
     let mut all = reviews(v, &me)?;
+    all.retain(|n| !left.iter().any(|l| l.about == n.about));
+    all.extend(left);
     all.extend(decisions(v, &me)?);
     all.extend(conversations(v)?);
     let known: BTreeSet<String> = all.iter().map(|n| n.about.clone()).collect();
@@ -2191,7 +2195,7 @@ fn open(v: &View, ids: impl IntoIterator<Item = String>) -> Result<Vec<Ticket>, 
 }
 
 /// All that it is for was stopped with its goal, so nobody has to look at it now.
-fn is_stopped(v: &View, p: &Pull) -> Result<bool, Fault> {
+pub(crate) fn is_stopped(v: &View, p: &Pull) -> Result<bool, Fault> {
     for t in &p.closes {
         if !tickets::direction::is_stopped(v, t)? {
             return Ok(false);
@@ -2267,6 +2271,9 @@ fn alone(v: &View, me: &str, teams: &[String]) -> Result<Vec<(Pull, Alone)>, Fau
         for agent in v.by::<Member>("sponsor", &(kind, id), None, usize::MAX)?.items {
             for p in v.by::<Pull>("author", &(&agent.id, false), None, MOST)?.items {
                 if p.state != State::Open || p.needs_work || v.level(&p.scope())? < Level::Write || is_stopped(v, &p)? {
+                    continue;
+                }
+                if crate::left_over::of(v, &p)?.is_some() {
                     continue;
                 }
                 let now = standing(v, &p, &Asking::default())?;
@@ -2356,7 +2363,7 @@ fn agents_late(v: &View, me: &str, teams: &[String]) -> Result<Vec<(u64, Pull)>,
     for (kind, id) in [("member", me)].into_iter().chain(teams.iter().map(|t| ("team", t.as_str()))) {
         for agent in v.by::<Member>("sponsor", &(kind, id), None, usize::MAX)?.items {
             for p in v.by::<Pull>("author", &(&agent.id, false), None, MOST)?.items {
-                if is_stopped(v, &p)? {
+                if is_stopped(v, &p)? || crate::left_over::of(v, &p)?.is_some() {
                     continue;
                 }
                 let waits = by_agents::waits(v, &p)?.filter(|w| w.is_late(v.now()));

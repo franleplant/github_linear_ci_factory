@@ -46,6 +46,9 @@ pub struct AtEnd {
     /// What it took for granted where nobody had said. Settle each with `pulls.settle_assumption`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub assumed: Vec<String>,
+    /// What it had left or taken for granted before, and says does not hold any more. Nobody checked that.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub settled: Vec<String>,
     /// Its run had read something from outside.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub untrusted: bool,

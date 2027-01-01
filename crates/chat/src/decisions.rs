@@ -624,6 +624,22 @@ pub fn asked_by(v: &View, member: &str) -> Result<Vec<Decision>, Fault> {
     let open = open.into_iter().map(|d| d.at(v.now()));
     Ok(open.filter(|d| d.state == Outcome::Open && d.asked_by.member == member).collect())
 }
+/// What agents elsewhere asked about only this, which someone else has settled without an answer. Call as the system.
+pub fn withdraw_about(tx: &mut Tx, about: &str, by: &str) -> Result<(), Fault> {
+    for d in tx.by::<Decision>("state", &(false,), None, usize::MAX)?.items {
+        let d = d.at(tx.now());
+        let of = if d.about.is_empty() { d.conversation == about } else { d.about.iter().all(|a| a == about) };
+        // A run that waits ends or goes on by itself, as does a question with a deadline, and whoever closes a ticket
+        // knows of their own question.
+        if d.state != Outcome::Open || !of || d.run.is_some() || d.deadline.is_some() || d.asked_by.member == by {
+            continue;
+        }
+        if tx.get::<Member>(&d.asked_by.member)?.is_some_and(|m| m.is_agent()) {
+            withdraw(tx, d, None)?;
+        }
+    }
+    Ok(())
+}
 /// Whoever asked is gone, so nobody waits for the answer. Call as the system.
 pub fn withdraw_for_member(tx: &mut Tx, member: &str) -> Result<(), Fault> {
     for d in asked_by(tx, member)? {

@@ -117,7 +117,7 @@ pub struct SameQuestion {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct AskedAlike {
     /// The same for questions of the same step of a workflow, or of the same agent, with the same options in the
-    /// same place, and `done` for tickets that agents say are done. What each is about differs, so each has an
+    /// same place, and `done` for tickets that agents say are done, and `left_over` for changes that nobody may want. What each is about differs, so each has an
     /// answer of its own.
     pub key: String,
     /// The workflow that asks, such as `workflow:x7k2`. Absent if an agent or a person asks by themselves.

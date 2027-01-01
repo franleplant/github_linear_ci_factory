@@ -3,7 +3,7 @@
 import type { Beside, Doubtful, EvidenceBrief, Listed } from "../../api/ops.gen";
 import { org, useRead } from "../../api/client";
 import { useRef } from "react";
-import { rich, t } from "../../text";
+import { fromServer, rich, t } from "../../text";
 import { StatusMark, Tag, holdsUp } from "../../ui";
 import { CameBackWith, isDoubtful } from "./CameBack";
 
@@ -20,7 +20,7 @@ export const piles: Record<Pile, string> = { careful: t("Look closely"), usual: 
 const troubled = (b: EvidenceBrief | undefined): boolean => b !== undefined && (b.failing > 0 || b.weakened > 0 || b.disputed > 0);
 
 function pileOf(x: Listed, brief: EvidenceBrief | undefined): Pile {
-  if (x.weight?.risk === "high" || x.pull.content.untrusted || x.doubtful || (x.beside && x.beside.how !== "somewhat_alike") || x.beside_unseen || isDoubtful(x.asked_before) || troubled(brief)) return "careful";
+  if (x.weight?.risk === "high" || x.pull.content.untrusted || x.doubtful || x.left_over || (x.beside && x.beside.how !== "somewhat_alike") || x.beside_unseen || isDoubtful(x.asked_before) || troubled(brief)) return "careful";
   const little = x.size != null && x.size.files <= FILES && x.size.added + x.size.removed <= LINES;
   const shown = x.weight?.risk === "low" || (x.weight?.risk === "medium" && brief !== undefined && holdsUp(brief));
   // Until its agent is done, it may still say that something is left.
@@ -101,11 +101,16 @@ export function BesideOther(p: { of: Pick<Listed, "beside" | "beside_unseen"> })
 }
 
 /** Why it needs a careful look, if that is because of what it changes, where it comes from, what its agent said, what came of the reader's own words, or another change. */
-export function Careful(p: { of: Pick<Listed, "weight" | "pull" | "doubtful" | "at_work" | "beside" | "beside_unseen" | "asked_before"> }) {
-  const { weight, pull, doubtful, at_work, asked_before } = p.of;
+export function Careful(p: { of: Pick<Listed, "weight" | "pull" | "doubtful" | "left_over" | "at_work" | "beside" | "beside_unseen" | "asked_before"> }) {
+  const { weight, pull, doubtful, left_over, at_work, asked_before } = p.of;
   const why = weight?.because[0];
   return (
     <>
+      {left_over && (
+        <StatusMark mark="warn" tone="wait">
+          {fromServer(left_over.what)}
+        </StatusMark>
+      )}
       {(why || pull.content.untrusted) && (
         <StatusMark mark="warn" tone="wait">
           {!why ? t("Comes from outside") : why.reason ? rich("Critical: {why}", { why: <bdi key="why">{why.reason}</bdi> }) : rich("Changes how things are judged: {path}", { path: <bdi key="path">{why.path}</bdi> })}

@@ -37,7 +37,11 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         "message.posted" => hears::posted(tx, e),
         "ticket.assigned" => given::assigned(tx, e),
         "ticket.changed" => meanwhile::changed(tx, e),
-        "ticket.closed" | "ticket.taken_over" | "ticket.given_to_another" => meanwhile::not_theirs(tx, e),
+        "ticket.closed" => {
+            meanwhile::not_theirs(tx, e)?;
+            crate::left_over::on_closed(tx, e)
+        }
+        "ticket.taken_over" | "ticket.given_to_another" => meanwhile::not_theirs(tx, e),
         "ticket.ready" | "ticket.moved" if given::is_free(e) => {
             given::freed(tx, e)?;
             given::one_more(tx, e)
@@ -56,6 +60,8 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         "project.look_due" => given::to_look(tx, e),
         "claim.evidence_wanted" => wanted::asked(tx, e),
         "pull.reviewed" if e.data["verdict"] == "request_changes" => returned::reviewed(tx, e),
+        "pull.reviewed" if e.data["verdict"] == "approve" => returned::good_as_it_is(tx, e),
+        "pull.moved" if e.data["to"] == "closed" || e.data["to"] == "merged" => returned::good_as_it_is(tx, e),
         "pull.handed_over" => returned::asked(tx, e),
         "pull.request_ended" if e.data["state"] != "answered" => returned::not_wanted(tx, e),
         "agent.worked" | "run.changed" => {

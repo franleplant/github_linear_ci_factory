@@ -8,7 +8,7 @@ use crate::kept;
 use crate::life::{self, act, save};
 use crate::model::*;
 use crate::named;
-use crate::others::{About, Beside, BesideHow, InShort, Merges, others};
+use crate::others::{About, Beside, BesideHow, InShort, LeftOver, Merges, others};
 use crate::ready::{self, Asking, Counted, Item};
 use crate::returned::{self, CameBack};
 use crate::templates;
@@ -147,6 +147,9 @@ pub struct Detail {
     /// You asked for changes, and what came of that.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked_before: Option<CameBack>,
+    /// Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left_over: Option<LeftOver>,
     /// The evidence on it now, by identifier.
     pub evidence: Vec<String>,
     /// Which of the reviews you may set aside.
@@ -197,6 +200,7 @@ pub fn show(v: &View, p: Pull) -> Result<Detail, Fault> {
         evidence: s.evidence,
         reviews,
         asked_before: returned::before(v, &p, &v.actor().member)?,
+        left_over: (others(v)?.left_over)(v, &p)?,
         description_is_old: p.description_is_old(),
         unaddressed: doubts::unaddressed(v, &p, &unsure)?,
         at_end: doubts::at_end(v, &p, &unsure)?,
@@ -433,6 +437,9 @@ pub struct Listed {
     /// With `waiting`: another change to know of before you let this one go. See `overlaps.list`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beside: Option<Beside>,
+    /// With `waiting`: nobody may want it any more, such as because its ticket was cancelled.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left_over: Option<LeftOver>,
     /// With `waiting`: another change that it may not go together with is in a place that you cannot see.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub beside_unseen: bool,
@@ -568,6 +575,7 @@ impl Query for List {
                 asked_at: waits.map(|w| w.0),
                 merges: waits.and_then(|w| w.1),
                 doubtful: waits.map_or(Ok(None), |_| doubtful(v, &pull))?,
+                left_over: waits.map_or(Ok(None), |_| (others(v)?.left_over)(v, &pull))?,
                 beside: waits.map_or(Ok(None), |_| beside(v, &pull))?,
                 asked_before: waits.map_or(Ok(None), |_| returned::before(v, &pull, &v.actor().member))?,
                 beside_unseen: waits.map_or(Ok(false), |_| (others(v)?.beside_unseen)(v, &pull))?,

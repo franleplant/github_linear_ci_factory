@@ -778,7 +778,7 @@ export type AskStep = {
 };
 /** What several questions have in common that can be looked through together. */
 export type AskedAlike = {
-  /** The same for questions of the same step of a workflow, or of the same agent, with the same options in the same place, and `done` for tickets that agents say are done. What each is about differs, so each has an answer of its own. */
+  /** The same for questions of the same step of a workflow, or of the same agent, with the same options in the same place, and `done` for tickets that agents say are done, and `left_over` for changes that nobody may want. What each is about differs, so each has an answer of its own. */
   key: string;
   /** The workflow that asks, such as `workflow:x7k2`. Absent if an agent or a person asks by themselves. */
   workflow?: string | null;
@@ -825,6 +825,8 @@ export type AtEnd = {
   left?: (string)[];
   /** What it took for granted where nobody had said. Settle each with `pulls.settle_assumption`. */
   assumed?: (string)[];
+  /** What it had left or taken for granted before, and says does not hold any more. Nobody checked that. */
+  settled?: (string)[];
   /** Its run had read something from outside. */
   untrusted?: boolean;
   /** It left or guessed more, and you cannot see what, because its run read something that you cannot. */
@@ -4747,6 +4749,15 @@ export type LeftOut = {
   operation: string;
   input: unknown;
 };
+/** Why nobody may want a change any more. */
+export type LeftOver = {
+  /** In a sentence or two. */
+  what: string;
+  /** It was given up, and nothing that is open needs it. Otherwise someone should look first. */
+  certain: boolean;
+  /** The branch that it can go into instead, if what it was built on was closed. */
+  into?: string | null;
+};
 /** It was taken out of the merge queue. This waits on the author until it has new commits or is queued again (TKT-24). */
 export type LeftQueue = {
   /** Why, in plain words. */
@@ -4853,6 +4864,8 @@ export type Listed = {
   at_work?: boolean;
   /** With `waiting`: another change to know of before you let this one go. See `overlaps.list`. */
   beside?: Beside | null;
+  /** With `waiting`: nobody may want it any more, such as because its ticket was cancelled. */
+  left_over?: LeftOver | null;
   /** With `waiting`: another change that it may not go together with is in a place that you cannot see. */
   beside_unseen?: boolean;
   /** With `waiting`: you asked for changes before, and what came of that. */
@@ -21219,6 +21232,8 @@ export interface Ops {
   reviews: (Review)[];
   /** You asked for changes, and what came of that. */
   asked_before?: CameBack | null;
+  /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
+  left_over?: LeftOver | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -21271,6 +21286,8 @@ export interface Ops {
   reviews: (Review)[];
   /** You asked for changes, and what came of that. */
   asked_before?: CameBack | null;
+  /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
+  left_over?: LeftOver | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -21340,6 +21357,8 @@ export interface Ops {
   reviews: (Review)[];
   /** You asked for changes, and what came of that. */
   asked_before?: CameBack | null;
+  /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
+  left_over?: LeftOver | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -21393,6 +21412,8 @@ export interface Ops {
   reviews: (Review)[];
   /** You asked for changes, and what came of that. */
   asked_before?: CameBack | null;
+  /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
+  left_over?: LeftOver | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -21445,6 +21466,8 @@ export interface Ops {
   reviews: (Review)[];
   /** You asked for changes, and what came of that. */
   asked_before?: CameBack | null;
+  /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
+  left_over?: LeftOver | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -21537,6 +21560,8 @@ export interface Ops {
   reviews: (Review)[];
   /** You asked for changes, and what came of that. */
   asked_before?: CameBack | null;
+  /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
+  left_over?: LeftOver | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -21659,6 +21684,8 @@ export interface Ops {
   reviews: (Review)[];
   /** You asked for changes, and what came of that. */
   asked_before?: CameBack | null;
+  /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
+  left_over?: LeftOver | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -21745,6 +21772,8 @@ export interface Ops {
   reviews: (Review)[];
   /** You asked for changes, and what came of that. */
   asked_before?: CameBack | null;
+  /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
+  left_over?: LeftOver | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -21795,6 +21824,8 @@ export interface Ops {
   reviews: (Review)[];
   /** You asked for changes, and what came of that. */
   asked_before?: CameBack | null;
+  /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
+  left_over?: LeftOver | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -21943,6 +21974,8 @@ export interface Ops {
   reviews: (Review)[];
   /** You asked for changes, and what came of that. */
   asked_before?: CameBack | null;
+  /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
+  left_over?: LeftOver | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -22025,6 +22058,8 @@ export interface Ops {
   reviews: (Review)[];
   /** You asked for changes, and what came of that. */
   asked_before?: CameBack | null;
+  /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
+  left_over?: LeftOver | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -22083,6 +22118,8 @@ export interface Ops {
   reviews: (Review)[];
   /** You asked for changes, and what came of that. */
   asked_before?: CameBack | null;
+  /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
+  left_over?: LeftOver | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -22140,6 +22177,8 @@ export interface Ops {
   reviews: (Review)[];
   /** You asked for changes, and what came of that. */
   asked_before?: CameBack | null;
+  /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
+  left_over?: LeftOver | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -22229,6 +22268,8 @@ export interface Ops {
   reviews: (Review)[];
   /** You asked for changes, and what came of that. */
   asked_before?: CameBack | null;
+  /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
+  left_over?: LeftOver | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -22321,6 +22362,8 @@ export interface Ops {
   reviews: (Review)[];
   /** You asked for changes, and what came of that. */
   asked_before?: CameBack | null;
+  /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
+  left_over?: LeftOver | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -22379,6 +22422,8 @@ export interface Ops {
   reviews: (Review)[];
   /** You asked for changes, and what came of that. */
   asked_before?: CameBack | null;
+  /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
+  left_over?: LeftOver | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -22431,6 +22476,8 @@ export interface Ops {
   reviews: (Review)[];
   /** You asked for changes, and what came of that. */
   asked_before?: CameBack | null;
+  /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
+  left_over?: LeftOver | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -22517,6 +22564,8 @@ export interface Ops {
   reviews: (Review)[];
   /** You asked for changes, and what came of that. */
   asked_before?: CameBack | null;
+  /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
+  left_over?: LeftOver | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -22650,6 +22699,8 @@ export interface Ops {
   reviews: (Review)[];
   /** You asked for changes, and what came of that. */
   asked_before?: CameBack | null;
+  /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
+  left_over?: LeftOver | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -22721,6 +22772,8 @@ export interface Ops {
   reviews: (Review)[];
   /** You asked for changes, and what came of that. */
   asked_before?: CameBack | null;
+  /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
+  left_over?: LeftOver | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
