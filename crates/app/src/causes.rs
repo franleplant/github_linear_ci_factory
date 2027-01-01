@@ -248,6 +248,15 @@ fn merged(
     Ok(found)
 }
 
+/// Repositories, those where something merged last before all others. Their own order says nothing, and there can be many.
+fn busy(v: &View) -> Result<Vec<String>, Fault> {
+    let newest = v.by::<Pull>("all", &(true,), None, 4 * MERGED)?.items;
+    let merged = newest.into_iter().filter(|p| p.landed.is_some()).map(|p| p.repo);
+    let others = v.list::<::code::Repo>(&(), None, REPOSITORIES)?.items.into_iter().map(|r| r.id);
+    let mut known = BTreeSet::new();
+    Ok(merged.chain(others).filter(|r| known.insert(r.clone())).take(REPOSITORIES).collect())
+}
+
 fn went_out(v: &View, t: &Ticket, before: u64) -> Result<Vec<WentOut>, Fault> {
     let report = reported(v, t)?;
     let named = |repo: &String| t.repositories.is_empty() || t.repositories.contains(repo);
@@ -282,7 +291,7 @@ fn went_out(v: &View, t: &Ticket, before: u64) -> Result<Vec<WentOut>, Fault> {
         });
     }
     let repos = match t.repositories.is_empty() {
-        true => v.list::<::code::Repo>(&(), None, REPOSITORIES)?.items.into_iter().map(|r| r.id).collect(),
+        true => busy(v)?,
         false => t.repositories.clone(),
     };
     // What was there before the first deployment did not come with one.
