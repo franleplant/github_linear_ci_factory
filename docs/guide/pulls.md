@@ -149,7 +149,7 @@ Reviews that wait for you are one list, the one that waited longest first: those
 plumbline pulls list --waiting
 ```
 
-Changes of agents that you answer for are in it too if they wait for a person and nobody was asked, or only an agent that has not come for hours. With `merges`, nothing is missing and it only waits for someone to merge it: with `pulls merge` if that says `at_once`, or with `queue add` if it says `through_queue`. With `doubtful`, read it first: a check `failed`, something is `left`, it rests on something `guessed`, or its agent said more than you can see (`hidden`). `pulls get` has the words.
+Changes of agents that you answer for are in it too if they wait for a person and nobody was asked, or only an agent that has not come for hours. With `merges`, nothing is missing and it only waits for someone to merge it: with `pulls merge` if that says `at_once`, or with `queue add` if it says `through_queue`. With `doubtful`, read it first: a check `failed`, something is `left`, it rests on something `guessed`, or its agent said more than you can see (`hidden`). `pulls get` has the words. With `at_work`, its agent is not done yet and may still say so.
 
 ## Comment on lines
 

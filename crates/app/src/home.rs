@@ -2291,11 +2291,10 @@ fn alone(v: &View, me: &str, teams: &[String]) -> Result<Vec<(Pull, Alone)>, Fau
 pub fn unasked(v: &View) -> Result<Vec<Unasked>, Fault> {
     let me = &v.actor().member;
     let teams = v.teams_of(me)?;
-    let late = agents_late(v, me, &teams)?.into_iter().map(|(_, pull)| Unasked { pull, merges: None, failed: false });
+    let late = agents_late(v, me, &teams)?.into_iter().map(|(_, pull)| Unasked { pull, merges: None });
     let all = alone(v, me, &teams)?.into_iter().map(|(pull, why)| match why {
-        Alone::Look => Unasked { pull, merges: None, failed: false },
-        Alone::Failed(how) => Unasked { pull, merges: Some(how), failed: true },
-        Alone::Merge(how, _) => Unasked { pull, merges: Some(how), failed: false },
+        Alone::Look => Unasked { pull, merges: None },
+        Alone::Failed(how) | Alone::Merge(how, _) => Unasked { pull, merges: Some(how) },
     });
     Ok(all.chain(late).collect())
 }

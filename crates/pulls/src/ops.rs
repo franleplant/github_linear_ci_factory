@@ -422,12 +422,15 @@ pub struct Listed {
     /// With `waiting`: what its agent or its checks say against letting it go unread. What exactly is in `pulls.get`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub doubtful: Option<Doubtful>,
+    /// With `waiting`: the agent that made it is not done yet, so it may still say that something is left.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub at_work: bool,
 }
 /// Why a change is not to be let go without reading it. The most serious one is named.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Doubtful {
-    /// A check failed that no rule asks for.
+    /// A check failed, whether or not a rule asks for it.
     Failed,
     /// Its agent says that something is left.
     Left,
@@ -436,7 +439,9 @@ pub enum Doubtful {
     /// It rests on a guess that nobody has settled.
     Guessed,
 }
-fn doubtful(v: &View, p: &Pull, failed: bool) -> Result<Option<Doubtful>, Fault> {
+fn doubtful(v: &View, p: &Pull) -> Result<Option<Doubtful>, Fault> {
+    let now = v.as_system("what failed does not depend on who looks", |v| ready::standing(v, p, &Asking::default()))?;
+    let failed = !now.failing.is_empty() || now.items.iter().any(|i| i.what == ready::What::CheckFailed);
     let known = doubts::all(v, p.id)?;
     let end = doubts::at_end(v, p, &known)?;
     let open = known.iter().any(|d| d.kind == DoubtKind::Assumed && d.settled.is_none());
@@ -481,13 +486,13 @@ impl Query for List {
         if i.waiting {
             for w in waiting_for(v, &v.actor().member)? {
                 if repo.as_ref().is_none_or(|r| *r == w.pull.repo) {
-                    asked.insert(w.pull.id, (w.since, None, false));
+                    asked.insert(w.pull.id, (w.since, None));
                     out.push(w.pull);
                 }
             }
             for u in (others(v)?.unasked)(v)? {
                 if repo.as_ref().is_none_or(|r| *r == u.pull.repo) && !asked.contains_key(&u.pull.id) {
-                    asked.insert(u.pull.id, (u.pull.updated_at, u.merges, u.failed));
+                    asked.insert(u.pull.id, (u.pull.updated_at, u.merges));
                     out.push(u.pull);
                 }
             }
@@ -542,7 +547,8 @@ impl Query for List {
                 },
                 asked_at: waits.map(|w| w.0),
                 merges: waits.and_then(|w| w.1),
-                doubtful: waits.map_or(Ok(None), |w| doubtful(v, &pull, w.2))?,
+                doubtful: waits.map_or(Ok(None), |_| doubtful(v, &pull))?,
+                at_work: waits.map_or(Ok(false), |_| (others(v)?.at_work)(v, &pull))?,
                 pull: seen(v, pull)?.0,
             });
         }

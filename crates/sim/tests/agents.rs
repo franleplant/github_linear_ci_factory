@@ -6253,6 +6253,8 @@ fn what_an_agent_left_or_guessed_stands_on_its_pull_request_before_anyone_merges
     o.ok(&o.owner, "tickets.create", json!({ "team": "secret", "title": "Salaries" }));
     let helper = o.agent(&o.owner, &more).unwrap()["agent"]["id"].as_str().unwrap().to_owned();
     let does = |operation: &str, input: Value| ("use", json!({ "operation": operation, "input": input }));
+    // What the list of reviews said meanwhile: whether its agent was still at it, and what speaks against it.
+    let meanwhile = std::cell::RefCell::new(vec![]);
     let work = |title: &str, n: u64, first: Option<(&str, Value)>, left: Value| {
         let t = o.ok(&o.owner, "tickets.create", json!({ "team": "core", "title": title, "unrelated": true }));
         let t = t["id"].as_str().unwrap().to_owned();
@@ -6275,7 +6277,14 @@ fn what_an_agent_left_or_guessed_stands_on_its_pull_request_before_anyone_merges
         // It says the last thing as often as it has to.
         o.script.answers(move |r| all[(r.turns.len() / 2).min(all.len() - 1)].clone());
         o.ok(&o.owner, "tickets.give", json!({ "ticket": t, "agent": helper }));
-        o.settle();
+        while o.next() {
+            let all = o.ok(&o.owner, "pulls.list", json!({ "waiting": true }))["items"].as_array().unwrap().clone();
+            let now = all.iter().find(|x| x["pull"]["id"] == json!(n));
+            let now = now.map(|x| (x["at_work"] == json!(true), x["doubtful"].clone()));
+            if now.is_some() && meanwhile.borrow().last() != now.as_ref() {
+                meanwhile.borrow_mut().extend(now);
+            }
+        }
         t
     };
     let need = |about: String| {
@@ -6365,4 +6374,10 @@ fn what_an_agent_left_or_guessed_stands_on_its_pull_request_before_anyone_merges
     o.ok(&o.owner, "pulls.close", json!({ "pull": 7 }));
     o.settle();
     assert_eq!(word(&six), (json!("done"), json!(true)));
+
+    // It asks for a review before it is done. Until then nobody knows what it leaves, and the list says so.
+    meanwhile.borrow_mut().clear();
+    let ask = json!({ "pull": 8, "who": [{ "member": o.owner }] });
+    work("Shadows", 8, Some(("pulls.ask_review", ask)), json!(["The emails."]));
+    assert_eq!(meanwhile.take(), [(true, json!("guessed")), (false, json!("left"))]);
 }

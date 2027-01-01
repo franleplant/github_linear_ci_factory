@@ -4814,6 +4814,8 @@ export type Listed = {
   merges?: Merges | null;
   /** With `waiting`: what its agent or its checks say against letting it go unread. What exactly is in `pulls.get`. */
   doubtful?: Doubtful | null;
+  /** With `waiting`: the agent that made it is not done yet, so it may still say that something is left. */
+  at_work?: boolean;
 };
 /** A way of looking at tickets that someone keeps. */
 export type ListedView = {

@@ -2552,7 +2552,13 @@ fn a_failed_check_that_no_rule_asks_for_is_said_all_the_same() {
         o.engine.system("r", "test", 10, say).unwrap();
     };
     assert_eq!(o.get(p)["failing"], json!([]));
+    // Whoever was asked for a review reads it in the list, before they let several go together.
+    let bo = o.add("Bo", "person", Some("read"));
+    o.ok(&o.boss, "pulls.ask_review", json!({ "pull": p, "who": [{ "member": bo.member }] }));
+    let doubtful = || o.ok(&bo, "pulls.list", json!({ "waiting": true }))["items"][0]["doubtful"].clone();
+    assert_eq!(doubtful(), Value::Null);
     report(false);
+    assert_eq!(doubtful(), json!("failed"));
     let d = o.get(p);
     assert_eq!((&d["failing"], &d["needed"]), (&json!(["tests"]), &json!([])));
     assert_eq!(d["verdict"], "No rule holds it back. tests failed.");
@@ -2563,6 +2569,7 @@ fn a_failed_check_that_no_rule_asks_for_is_said_all_the_same() {
     let rule = json!({ "pattern": "main", "checks": ["tests"] });
     o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "id": null, "rule": rule, "reason": "R" }));
     assert_eq!((&o.get(p)["failing"], o.needs(p)), (&json!([]), vec!["check_failed".to_owned()]));
+    assert_eq!(doubtful(), json!("failed"));
 }
 
 /// PLAN-16: an agent that works elsewhere holds a ticket whose goal is stopped. It is told once, people see
