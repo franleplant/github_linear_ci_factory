@@ -190,6 +190,10 @@ fn what_merged_lately_counts_where_nobody_says_what_went_out_and_the_same_guess_
     assert_eq!(first["assumed"], json!(["Prices are whole pesos, so the cents can go."]));
     assert_eq!((&first["let_in_by"]["member"], first["merged_at"].is_u64()), (&json!(boss.member), true));
 
+    // The same if the ticket names the repository.
+    s.ok("tickets.update", json!({ "ticket": bug, "repositories": [repo] }));
+    assert_eq!(s.causes(&bug)["went_out"], found["went_out"]);
+
     // Nothing speaks against it yet, so nothing else is called into question.
     let brought = |s: &mut Shop| s.ok("tickets.brought_by", json!({ "pull": made[0] }));
     assert_eq!(brought(&mut s), json!({ "tickets": [] }));

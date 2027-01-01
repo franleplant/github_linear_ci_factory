@@ -1467,7 +1467,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/causes.rs"
 check = "what_merged_lately_counts_where_nobody_says_what_went_out_and_the_same_guess_is_found_elsewhere"
-limits = "Six changes of one agent in one repository. Guesses are compared by their words, so the same guess in other words is not found. It looks at the last 100 open and 100 closed changes of the repository and of the author. That there are more which the reader cannot see is not tried here."
+limits = "Six changes of one agent in one repository. Of a repository that the ticket names, the last 200 closed changes are looked at, and otherwise the last 200 of all. Guesses are compared by their words, so the same guess in other words is not found. It looks at the last 100 open and 100 closed changes of the repository and of the author. That there are more which the reader cannot see is not tried here."
 
 [[claim]]
 supports = ["CI-13", "PR-16", "PR-19"]

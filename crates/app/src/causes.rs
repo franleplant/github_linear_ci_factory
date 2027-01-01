@@ -226,31 +226,49 @@ fn is_near(v: &View, t: &Ticket, w: &WentOut) -> Result<bool, Fault> {
     Ok(false)
 }
 
-/// What merged lately where nothing is deployed or released from here, so that nobody knows when people got it.
-fn merged(v: &View, report: &BTreeMap<String, String>, repo: &String, before: u64) -> Result<Option<WentOut>, Fault> {
-    let Some(r) = v.get::<::code::Repo>(repo)? else { return Ok(None) };
-    let mut all: Vec<(u64, u64)> = Vec::new();
-    for p in v.by::<Pull>("repo", &(repo, true), None, 4 * MERGED)?.items {
+/// What merged lately in repositories where nothing is deployed or released from here, so that nobody knows when people
+/// got it. If the ticket names none of them, only the newest changes of all are looked at, however many there are.
+fn merged(
+    v: &View,
+    report: &BTreeMap<String, String>,
+    (quiet, named): (&[String], bool),
+    before: u64,
+) -> Result<Vec<WentOut>, Fault> {
+    let mut newest = Vec::new();
+    if named {
+        for repo in quiet {
+            newest.extend(v.by::<Pull>("repo", &(repo, true), None, 4 * MERGED)?.items);
+        }
+    } else if !quiet.is_empty() {
+        newest = v.by::<Pull>("all", &(true,), None, 4 * MERGED)?.items;
+    }
+    let mut by_repo: BTreeMap<String, Vec<(u64, u64)>> = BTreeMap::new();
+    for p in newest.into_iter().filter(|p| quiet.contains(&p.repo)) {
         let Some(at) = p.landed.as_ref().map(|l| l.at) else { continue };
-        if p.into == r.default_branch && at <= before && at.saturating_add(RECENT) >= before {
-            all.push((at, p.id));
+        let main = v.get::<::code::Repo>(&p.repo)?.is_some_and(|r| r.default_branch == p.into);
+        if main && at <= before && at.saturating_add(RECENT) >= before {
+            by_repo.entry(p.repo).or_default().push((at, p.id));
         }
     }
-    all.sort_unstable_by(|a, b| b.cmp(a));
-    all.truncate(MERGED);
-    let Some((at, _)) = all.first().copied() else { return Ok(None) };
-    let changes = rank(v, report, all.into_iter().map(|(_, id)| (id, vec![])).collect())?;
-    Ok(Some(WentOut {
-        repo: repo.clone(),
-        at,
-        deployment: None,
-        target: None,
-        can_go_back: false,
-        went_back: false,
-        tag: None,
-        release: None,
-        changes,
-    }))
+    let mut found = Vec::new();
+    for (repo, mut all) in by_repo {
+        all.sort_unstable_by(|a, b| b.cmp(a));
+        all.truncate(MERGED);
+        let at = all.first().map_or(0, |(at, _)| *at);
+        let changes = rank(v, report, all.into_iter().map(|(_, id)| (id, vec![])).collect())?;
+        found.push(WentOut {
+            repo,
+            at,
+            deployment: None,
+            target: None,
+            can_go_back: false,
+            went_back: false,
+            tag: None,
+            release: None,
+            changes,
+        });
+    }
+    Ok(found)
 }
 
 fn went_out(v: &View, t: &Ticket, before: u64) -> Result<Vec<WentOut>, Fault> {
@@ -295,10 +313,11 @@ fn went_out(v: &View, t: &Ticket, before: u64) -> Result<Vec<WentOut>, Fault> {
     for o in workflows::reach::went_out(v, u64::MAX, 1)? {
         ever.insert(o.detail.deployment.contents.repo);
     }
+    let mut quiet = Vec::new();
     for repo in repos.into_iter().filter(|r| !deployed.contains(r)) {
         let out = ::code::releases::published(v, &repo)?;
         if out.is_empty() && !ever.contains(&repo) {
-            all.extend(merged(v, &report, &repo, before)?);
+            quiet.push(repo.clone());
         }
         for r in out.into_iter().filter(|r| r.published_at.is_some_and(|at| at <= before)).take(VERSIONS) {
             let brings = r.pulls.iter().filter_map(|p| {
@@ -324,6 +343,7 @@ fn went_out(v: &View, t: &Ticket, before: u64) -> Result<Vec<WentOut>, Fault> {
             });
         }
     }
+    all.extend(merged(v, &report, (&quiet, !t.repositories.is_empty()), before)?);
     let mut near = Vec::new();
     for w in all {
         if is_near(v, t, &w)? {
