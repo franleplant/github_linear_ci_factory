@@ -72,6 +72,8 @@ pub struct Link {
     pub over_by: Option<String>,
     /// When what it asks for was last changed by someone other than whoever works on it.
     pub changed: Option<u64>,
+    /// Whoever works on it was told what changed, by Plumbline itself.
+    pub told: Option<String>,
     /// For a ticket: when whoever works on it last did something there. A goal that changed before
     /// that is no news to them.
     pub heard: Option<u64>,
@@ -404,6 +406,9 @@ pub struct Astray {
     pub because: Option<String>,
     /// When the work began, in milliseconds since 1970.
     pub since: u64,
+    /// What it is for changed, and its agent was told of that while it works. It may still need a look.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub told: bool,
     /// It is not open any more: it merged, and no person has looked at it.
     #[serde(default)]
     pub merged: bool,
@@ -439,6 +444,10 @@ pub fn astray(v: &View, of_whom: Option<Whose>) -> Result<Vec<Astray>, Fault> {
         let Some(w) = of(v, &o.about)? else { continue };
         let (Some(trouble), Some(last)) = (w.trouble, w.steps.last()) else { continue };
         let merged = trouble == Trouble::Unasked && link(v, &o.about)?.is_some_and(|l| l.unseen);
+        let told = match w.because.as_deref().filter(|_| trouble == Trouble::Changed) {
+            Some(because) => link(v, because)?.is_some_and(|l| l.told.as_ref() == Some(&o.by)),
+            None => false,
+        };
         let what = match (trouble, w.because.as_deref().and_then(|b| b.split(':').next())) {
             (Trouble::Unasked, _) if merged => "Nobody asked for this work, and it merged without a person.",
             (Trouble::Unasked, _) => "Nobody asked for this work.",
@@ -447,6 +456,9 @@ pub fn astray(v: &View, of_whom: Option<Whose>) -> Result<Vec<Astray>, Fault> {
             }
             (Trouble::Over, Some("ticket")) => "The ticket that this work is for was closed.",
             (Trouble::Over, _) => "The goal that this work is for is over.",
+            (Trouble::Changed, _) if told => {
+                "What was asked for changed after this work began, and its agent was told."
+            }
             (Trouble::Changed, _) => "What was asked for changed after this work began.",
         };
         let before = w.steps.iter().filter_map(|s| s.about.clone()).filter(|a| *a != o.about);
@@ -458,6 +470,7 @@ pub fn astray(v: &View, of_whom: Option<Whose>) -> Result<Vec<Astray>, Fault> {
             trouble,
             what: what.into(),
             because: w.because,
+            told,
             since: last.at.unwrap_or_default(),
             merged,
         });

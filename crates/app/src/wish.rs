@@ -203,7 +203,7 @@ fn confirmed(v: &View, ticket: &str) -> Result<Vec<(u64, String)>, Fault> {
 fn ticket(v: &View, t: Ticket) -> Result<Link, Fault> {
     let about = t.subject();
     let holder = t.hold.as_ref().map(|h| h.holder.clone());
-    let (mut changed, mut wanted) = (None, false);
+    let (mut changed, mut wanted, mut handed_in, mut by_agent) = (None, false, None, false);
     let mut began = holder.as_ref().map(|_| t.created_at);
     let edited = TEXT.iter().any(|f| t.changed.get(*f).is_some_and(|s| *s > t.created_seq));
     let of_agent = !is_person(v, &t.created_by.member)?;
@@ -219,8 +219,11 @@ fn ticket(v: &View, t: Ticket) -> Result<Link, Fault> {
                     let as_assumed = confirmed.contains(&(h.at, h.actor.member.clone()));
                     if holder.as_ref() != Some(&h.actor.member) && !as_assumed {
                         changed = changed.max(Some(h.at));
+                        // A person has to know what agents make of each other's work.
+                        by_agent |= h.actor.run.is_some() || !is_person(v, &h.actor.member)?;
                     }
                 }
+                "ticket.moved" if h.event.data["to"] == "in_review" => handed_in = handed_in.max(Some(h.at)),
                 "ticket.claimed" | "ticket.taken_over" if began.is_some() && !taken => {
                     (began, taken) = (Some(h.at), true);
                 }
@@ -232,6 +235,13 @@ fn ticket(v: &View, t: Ticket) -> Result<Link, Fault> {
             }
         }
     }
+    // What changed while an agent worked on it was told to it (`bridges::meanwhile`). Once its work is handed in,
+    // nobody listens any more.
+    let at_work = changed.is_some() && !by_agent && (t.category == Category::InProgress || changed < handed_in);
+    let told = match holder.as_ref().filter(|_| at_work) {
+        Some(h) if !is_person(v, h)? => Some(h.clone()),
+        _ => None,
+    };
     // Only a goal that changed asks whether whoever works on it knows.
     let mut heard = None;
     if let (Some(holder), Some(project)) = (&holder, &t.project)
@@ -258,6 +268,7 @@ fn ticket(v: &View, t: Ticket) -> Result<Link, Fault> {
         over,
         over_by: over_by.and_then(|h| h.actor.run).map(|r| format!("run:{r}")),
         changed,
+        told,
         heard,
         began,
         ..Link::default()

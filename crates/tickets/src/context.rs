@@ -179,6 +179,13 @@ fn summary(v: &View, t: &Ticket) -> Result<String, Fault> {
     if let Some(why) = open_again(t) {
         text += &format!("\nSomeone looked at what was done before, and sent it back: {}", first_lines(why, 400));
     }
+    if t.category == Category::Cancelled {
+        // Those that came after it can begin then, and would look for what it was to bring.
+        let why = t.reason.as_deref().map_or_else(String::new, |r| format!(" {}", first_lines(r, 400)));
+        text += &format!(
+            "\nIt was cancelled, so what it asks for will not be there. Do not wait for it, and do not do it instead.{why}"
+        );
+    }
     if !said.is_empty() {
         text += &format!("\n{said}");
     }
@@ -214,6 +221,12 @@ impl Query for Start {
         }
         if let Some(why) = open_again(&t) {
             description += &format!("Someone looked at what was done before, and sent it back: {why}\n\n");
+        }
+        // Somebody took it from whoever had it.
+        if let Some(why) = t.reason.as_deref().filter(|_| !t.category.is_closed()) {
+            description += &format!(
+                "Someone else worked on this before, until it was given to another: {why}\nRead their notes first.\n\n"
+            );
         }
         let beyond = *v.service::<Beyond>()?;
         let mut called = Vec::new();

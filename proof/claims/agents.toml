@@ -2953,6 +2953,24 @@ check = "whoever changes an answer sends back what was done with the old one, or
 limits = "One story in Chromium with two agents and two tickets, with a script in place of the model."
 
 [[claim]]
+supports = ["FAC-7", "TKT-12", "NAV-15"]
+claim = "When someone else rewrites the title, the description or the acceptance criteria of a ticket while an agent works on it, the agent is told to read it again, and nobody is asked about the change. If another agent rewrote it, a person is asked. When a person cancels the ticket or closes it as a duplicate, or when it is taken over or given to another agent, the run that was begun for it ends. Whoever goes on reads why it changed hands, and whoever comes after a cancelled ticket reads that it will not be there, and why. Opening it again can give it back to the same agent. An agent in a program of its own hears the same in its inbox. Giving a held ticket to another agent needs manage access and a reason."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "agents_hear_of_a_change_of_mind_while_they_work"
+limits = "Two people and four agents, with a script in place of the model. Whether an agent that was told also changes what it did is not checked. Work that was handed in before the change, open pull requests, and agents that took the ticket along in a wider task are not in this test."
+
+[[claim]]
+supports = ["FAC-7", "TKT-12", "NAV-14"]
+claim = "Before a ticket is cancelled, its page says which agent stops and which tickets no longer wait for it, and undoing it gives the ticket back to the same agent. The same page gives a ticket to another agent than the one at work on it. Afterwards nothing of this is left in the inbox of whoever did it."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/changes-their-mind.spec.ts"
+check = "whoever changes their mind sees whom it reaches, and the agents at work hear of it"
+limits = "One story in Chromium with three agents and four tickets, with a script in place of the model."
+
+[[claim]]
 supports = ["TKT-25", "FAC-21"]
 claim = "Before tickets are given out to agents, it is said which of them have nothing but a title, and which have nearly the same title as one that someone has already or that is given out with them. Two that are linked are not pointed out. Agents that go on by themselves leave such a second ticket to a person."
 level = "tested"

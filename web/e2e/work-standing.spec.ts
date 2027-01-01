@@ -37,7 +37,7 @@ test("a person settles a kind of question in advance, within limits, and is aske
   await open(page, `chat/c/${channel}`);
   const cards = page.getByRole("group", { name: "Decision" });
   await say(page, "Tidy is an agent that finds tickets that are there twice. It asks before it cancels one.");
-  const twice = ["Oil the hinges", "Order more paper", "Mend the lamp"];
+  const twice = ["Oil the hinges", "Order more oil", "Mend the lamp"];
   for (const [i, title] of twice.entries()) {
     await ask(`Cancel the second “${title}”?`, [title]);
     const card = cards.nth(i);

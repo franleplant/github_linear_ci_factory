@@ -2104,7 +2104,8 @@ fn astray(v: &View, me: &str, teams: &[String], known: &BTreeSet<String>) -> Res
     let mut astray = ::find::wish::astray(v, Some((me, teams)))?;
     // Changes that undo each other are there as one line already, which leads to each of them.
     let undone = undone(v)?;
-    astray.retain(|w| !known.contains(&w.about) && !undone.contains(&w.about));
+    // An agent that was told while it works goes by what is asked for now. Nobody has to do anything about that.
+    astray.retain(|w| !w.told && !known.contains(&w.about) && !undone.contains(&w.about));
     // Someone is taking it back already. It is here again if they give that up.
     let mut going_back = BTreeSet::new();
     for w in astray.iter().filter(|w| w.merged) {

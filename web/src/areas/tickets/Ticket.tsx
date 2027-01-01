@@ -11,6 +11,7 @@ import { SpotCheck } from "../agents/SpotChecks";
 import { Moderate, Order } from "../moderation/parts";
 import { CameBefore } from "./Before";
 import { WhatBroughtIt } from "./Cause";
+import { CancelTicket, GiveInstead, HearsOfIt } from "./Change";
 import { ConflictsOf } from "./Conflicts";
 import { promiseFacts } from "./Flagged";
 import { Exchange } from "./Outside";
@@ -639,7 +640,6 @@ function MoreActions(p: { detail: Detail; mine: number | undefined }) {
   const { ticket: x } = p.detail;
   const flow = useFlow(x.team);
   const moved = useMoved(x);
-  const start = useStart();
   const { mine } = p;
   const closed = isClosed(x.category);
   const epoch = mine ?? null;
@@ -655,6 +655,7 @@ function MoreActions(p: { detail: Detail; mine: number | undefined }) {
         now={nowIn<"tickets.update", "tickets.get">("tickets.get", changed)}
         input={(form) => ({ ticket: x.id, ...fieldsOf(form, flow, x.fields), clear: cleared(form) })}
       >
+        <HearsOfIt detail={p.detail} />
         <TicketFields flow={flow} ticket={x} />
       </FormButton>
       <FormButton
@@ -666,19 +667,8 @@ function MoreActions(p: { detail: Detail; mine: number | undefined }) {
       >
         <TextField name="until" label={t("Until")} type="date" autoFocus hint={t("It is not ready before this day. Leave it empty to take the date away.")} />
       </FormButton>
-      <FormButton
-        op="tickets.cancel"
-        label={t("Cancel ticket")}
-        input={(form) => ({ ticket: x.id, epoch, reason: String(form.get("reason")) })}
-        onDone={() =>
-          toast({
-            text: t("Ticket cancelled"),
-            undo: () => void start("tickets.reopen", { ticket: x.id }).catch((e: Refused) => toast({ text: e.refusal.message, problem: true })),
-          })
-        }
-      >
-        <TextField name="reason" label={t("Why it is not needed")} required autoFocus rows={2} />
-      </FormButton>
+      <CancelTicket detail={p.detail} epoch={epoch} />
+      {mine === undefined && <GiveInstead detail={p.detail} />}
       {x.hold && x.hold.epoch !== COMING && mine === undefined && (
         <FormButton op="tickets.take_over" input={(form) => ({ ticket: x.id, reason: String(form.get("reason")) })}>
           <TextField name="reason" label={t("Why you are taking it")} tell={t("Whoever holds it now is told, and can no longer change its status.")} required autoFocus rows={2} />
@@ -840,7 +830,7 @@ export function One() {
               </Section>
             )}
             {x.reason && (
-              <Notice title={x.completed_anyway ? t("Completed although something was missing") : t("Why")}>
+              <Notice title={x.completed_anyway ? t("Completed although something was missing") : isClosed(x.category) ? t("Why") : t("Why someone else has it now")}>
                 <Said text={x.reason} />
               </Notice>
             )}

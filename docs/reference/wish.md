@@ -25,7 +25,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {about, title, by, trouble, what, because, since, merged} | What began last comes first. |
+| `items` | list of {about, title, by, trouble, what, because, since, told, merged} | What began last comes first. |
 | `more` | number | How many more there are. |
 
 ```sh

@@ -6050,3 +6050,134 @@ fn tickets_that_need_a_look_are_named_before_they_are_given_out() {
     assert_eq!([&flour, &again].into_iter().filter(|t| left(t)).count(), 1);
     assert!([&next, &bare, &checked, &menu].into_iter().all(|t| !left(t)), "{}", team(12 + HOUR));
 }
+
+/// A person changes their mind while agents work. Each agent hears of it where it works, or stops, and the person is
+/// not asked about what they did themselves.
+#[test]
+fn agents_hear_of_a_change_of_mind_while_they_work() {
+    let o = Org::new().with_a_model();
+    let steps = |now: u64, n: usize| {
+        let e = &o.engine;
+        for _ in 0..n {
+            for kind in e.registry().timers.keys() {
+                e.ring("r", kind, now).unwrap();
+            }
+            for work in e.registry().workers.values() {
+                work(e, "r", now).unwrap();
+            }
+        }
+    };
+    let ana = o.person("Ana", Some("manage"));
+    let ben = o.person("Ben", Some("write"));
+    let named = |name: &str| {
+        let text = format!("name = '{name}'\ninstructions = 'Help.'\n{TOOLS}");
+        let a = o.at(10, &ana, "agents.save", json!({ "text": text })).unwrap();
+        a["agent"]["id"].as_str().unwrap().to_owned()
+    };
+    let (vera, otto, nils) = (named("Vera"), named("Otto"), named("Nils"));
+    // They go on for as long as anybody lets them, and what they hear is kept.
+    let heard = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let keeps = std::sync::Arc::clone(&heard);
+    o.script.answers(move |r| {
+        keeps.lock().unwrap().push(format!("{:?}", r.turns));
+        vec![("plan", json!({ "milestones": [{ "text": format!("Part {}", r.turns.len()), "done": false }] }))]
+    });
+    let ticket = |title: &str| {
+        let t = json!({ "team": "core", "title": title, "description": "In euros.", "unrelated": true });
+        o.at(10, &ana, "tickets.create", t).unwrap()["id"].as_str().unwrap().to_owned()
+    };
+    let (price, form, photo, pay) = (ticket("Prices"), ticket("Order form"), ticket("Photos"), ticket("Pay by card"));
+    o.at(10, &ana, "tickets.link", json!({ "ticket": pay, "kind": "blocked_by", "other": form })).unwrap();
+    for (t, a) in [(&price, &vera), (&form, &otto), (&photo, &nils)] {
+        o.at(10, &ana, "tickets.give", json!({ "ticket": t, "agent": a })).unwrap();
+    }
+    steps(10, 6);
+    let get = |t: &str| o.at(20, &ana, "tickets.get", json!({ "ticket": t })).unwrap();
+    let run = |t: &str| get(t)["given"]["run"].as_str().unwrap().to_owned();
+    let state = |run: &str| o.at(20, &ana, "runs.get", json!({ "run": run })).unwrap()["run"]["state"].clone();
+    let runs = [run(&price), run(&form), run(&photo)];
+    assert!(runs.iter().all(|r| state(r) == "running"), "{:?}", runs.each_ref().map(|r| state(r)));
+
+    // A label is no change of what is asked for. New words are, and the agent hears of them once.
+    o.at(20, &ana, "tickets.update", json!({ "ticket": price, "priority": 1 })).unwrap();
+    o.at(
+        20,
+        &ana,
+        "tickets.update",
+        json!({ "ticket": price, "title": "Prices in dollars", "description": "In dollars." }),
+    )
+    .unwrap();
+    heard.lock().unwrap().clear();
+    steps(20, 4);
+    let told = format!("ticket:{price} was changed while you work on it: its title and its description.");
+    let last = heard.lock().unwrap().iter().rfind(|h| h.contains(&format!("ticket:{price}"))).unwrap().clone();
+    assert_eq!(last.matches(&told).count(), 1, "{last}");
+
+    // Ana did that herself, so nothing waits for her. The list of such work still has it, and says that it was told.
+    let needs = |now: u64| o.at(now, &ana, "home.show", json!({})).unwrap()["needs"].clone();
+    assert_eq!(needs(20), json!([]));
+    let astray = o.at(20, &ana, "wish.astray", json!({})).unwrap()["items"].clone();
+    assert!(
+        !astray.as_array().unwrap().is_empty() && astray.as_array().unwrap().iter().all(|a| a["told"] == true),
+        "{astray}"
+    );
+
+    // A cancelled ticket stops its agent. Whoever comes after it reads that it will not be there, and why.
+    o.at(30, &ana, "tickets.cancel", json!({ "ticket": form, "reason": "The shop system has one." })).unwrap();
+    steps(30, 3);
+    assert_eq!(state(&runs[1]), "cancelled");
+    assert_eq!(needs(30), json!([]));
+    let read = |t: &str| o.at(30, &ana, "tickets.context", json!({ "ticket": t })).unwrap().to_string();
+    assert!(
+        read(&pay).contains("Do not wait for it, and do not do it instead. The shop system has one."),
+        "{}",
+        read(&pay)
+    );
+    // One step takes that back, and the same agent goes on.
+    o.at(40, &ana, "tickets.reopen", json!({ "ticket": form, "same_agent": true })).unwrap();
+    steps(40, 4);
+    assert_eq!(get(&form)["ticket"]["hold"]["holder"], json!(otto));
+
+    // Another agent gets a ticket in one step, from whoever manages the team, who says why.
+    let give = |who: &str, to: &str, why: Value| {
+        o.at(50, who, "tickets.give", json!({ "ticket": photo, "agent": to, "why": why }))
+    };
+    assert!(give(&ben, &vera, json!("She is faster.")).is_err(), "he does not manage the team");
+    assert!(give(&ana, &vera, Value::Null).is_err(), "nobody would know why");
+    assert!(give(&ana, &nils, json!("Again.")).is_err(), "it works on it");
+    give(&ana, &vera, json!("Vera has the camera.")).unwrap();
+    steps(50, 5);
+    assert_eq!(state(&runs[2]), "cancelled");
+    assert_eq!(get(&photo)["ticket"]["hold"]["holder"], json!(vera));
+    assert!(read(&photo).contains("until it was given to another: Vera has the camera."), "{}", read(&photo));
+    assert_eq!(needs(50), json!([]));
+
+    // An agent in a program of its own hears the same with its next answer.
+    let mara = o.ok(&o.owner, "access.add_member", json!({ "name": "Mara", "kind": "agent" }))["id"].clone();
+    let mara = mara.as_str().unwrap();
+    o.ok(&o.owner, "access.give", json!({ "place": "team:core", "to": { "member": mara }, "level": "write" }));
+    o.ok(&o.owner, "access.set_sponsor", json!({ "agent": mara, "sponsor": { "member": ana } }));
+    let mail = ticket("Mail");
+    o.at(60, mara, "tickets.claim", json!({ "ticket": mail })).unwrap();
+    let hears = |now: u64| {
+        steps(now, 2);
+        let new = o.at(now, mara, "inbox.untold", json!({})).unwrap();
+        o.at(now, mara, "inbox.heard", json!({ "seen": new["seen"] })).unwrap();
+        new["items"].as_array().unwrap().iter().map(|i| i["what"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+    };
+    o.at(61, &ana, "tickets.update", json!({ "ticket": mail, "description": "In English." })).unwrap();
+    assert_eq!(hears(61), ["What this ticket asks for was changed while you work on it."]);
+    assert_eq!(needs(61), json!([]));
+
+    // What another agent does to its ticket is something else: a person hears of that. It cannot cancel it.
+    let theirs = json!({ "ticket": price, "description": "In yen." });
+    o.at(62, mara, "tickets.update", theirs).unwrap();
+    o.at(62, mara, "tickets.cancel", json!({ "ticket": form, "reason": "I do it." })).unwrap_err();
+    steps(62, 3);
+    let asked = needs(62).as_array().unwrap().iter().map(|n| n["what"].clone()).collect::<Vec<_>>();
+    assert!(asked.contains(&json!("What was asked for changed after this work began.")), "{asked:?}");
+    assert_eq!(state(&run(&form)), "running");
+    let to = json!({ "ticket": mail, "agent": nils, "why": "He writes better." });
+    o.at(62, &ana, "tickets.give", to).unwrap();
+    assert_eq!(hears(62), ["This ticket was given to an agent instead. Do not go on with it."]);
+}

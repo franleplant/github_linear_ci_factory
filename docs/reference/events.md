@@ -3844,6 +3844,17 @@ A ticket was created.
 | `ticket` | text |  |
 
 
+## ticket.given_to_another
+
+Someone with manage access took a ticket from whoever held it and gave it to an agent.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+| `from` | text |  |
+| `to` | text |  |
+
+
 ## ticket.hold_expired
 
 A hold on a ticket ran out, so others can take it.
