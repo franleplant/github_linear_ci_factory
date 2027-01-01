@@ -122,6 +122,8 @@ function Everywhere(p: Parameters<typeof Right>[0] & { items: RestsOnIt[]; choic
   return (
     <Form
       op="corrections.set_right"
+      // It writes a new correction. What someone else put right meanwhile is refused.
+      editing={undefined}
       submit={work.length === 0 ? t("Write it down") : plural(work.length, { one: "Put {n} right", other: "Put {n} right" })}
       input={(form) => {
         const at = String(form.get("keep"));
@@ -178,7 +180,7 @@ export function WhatRestedOnIt(p: { of: CorrectionOut }) {
     <>
       {left.length > 0 && (
         <Section title={said.length > 0 ? t("Still rests on it") : t("What rests on it")}>
-          <Form op="corrections.set_right" submit={plural(work.length, { one: "Put {n} right", other: "Put {n} right" })} input={() => ({ correction: id, work })} onDone={() => setOff([])}>
+          <Form op="corrections.set_right" editing={undefined} submit={plural(work.length, { one: "Put {n} right", other: "Put {n} right" })} input={() => ({ correction: id, work })} onDone={() => setOff([])}>
             <Resting items={left} off={off} onOff={setOff} />
           </Form>
         </Section>
