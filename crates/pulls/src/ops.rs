@@ -428,11 +428,12 @@ pub struct Listed {
     /// With `waiting`: another change to know of before you let this one go. See `overlaps.list`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beside: Option<Beside>,
+    /// With `waiting`: another change that it may not go together with is in a place that you cannot see.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub beside_unseen: bool,
 }
 fn beside(v: &View, p: &Pull) -> Result<Option<Beside>, Fault> {
-    if let Some(b) = ready::below(v, p)?
-        && count::sent_back(v, &b)?
-    {
+    if let Some(b) = crate::stack::sent_back_below(v, p)? {
         return Ok(Some(Beside { how: BesideHow::SentBack, pull: b.id }));
     }
     (others(v)?.beside)(v, p)
@@ -560,6 +561,7 @@ impl Query for List {
                 merges: waits.and_then(|w| w.1),
                 doubtful: waits.map_or(Ok(None), |_| doubtful(v, &pull))?,
                 beside: waits.map_or(Ok(None), |_| beside(v, &pull))?,
+                beside_unseen: waits.map_or(Ok(false), |_| (others(v)?.beside_unseen)(v, &pull))?,
                 at_work: waits.map_or(Ok(false), |_| (others(v)?.at_work)(v, &pull))?,
                 pull: seen(v, pull)?.0,
             });

@@ -927,7 +927,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {pull, repo_name, changes_requested, approvals, stands, size, weight, asked_at, merges, doubtful, at_work, beside} |  |
+| `items` | list of {pull, repo_name, changes_requested, approvals, stands, size, weight, asked_at, merges, doubtful, at_work, beside, beside_unseen} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh

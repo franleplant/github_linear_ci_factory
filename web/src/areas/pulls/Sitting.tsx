@@ -19,7 +19,7 @@ export const piles: Record<Pile, string> = { careful: t("Look closely"), usual: 
 const troubled = (b: EvidenceBrief | undefined): boolean => b !== undefined && (b.failing > 0 || b.weakened > 0 || b.disputed > 0);
 
 function pileOf(x: Listed, brief: EvidenceBrief | undefined): Pile {
-  if (x.weight?.risk === "high" || x.pull.content.untrusted || x.doubtful || (x.beside && x.beside.how !== "somewhat_alike") || troubled(brief)) return "careful";
+  if (x.weight?.risk === "high" || x.pull.content.untrusted || x.doubtful || (x.beside && x.beside.how !== "somewhat_alike") || x.beside_unseen || troubled(brief)) return "careful";
   const little = x.size != null && x.size.files <= FILES && x.size.added + x.size.removed <= LINES;
   const shown = x.weight?.risk === "low" || (x.weight?.risk === "medium" && brief !== undefined && holdsUp(brief));
   // Until its agent is done, it may still say that something is left.
@@ -78,8 +78,16 @@ const besides: Record<Beside["how"], (other: string) => string> = {
 };
 
 /** What to know of another change. That two titles are a little alike is only a hint. */
-export function BesideOther(p: { of: Pick<Listed, "beside"> }) {
-  const { beside } = p.of;
+export function BesideOther(p: { of: Pick<Listed, "beside" | "beside_unseen"> }) {
+  const { beside, beside_unseen } = p.of;
+  // One reason is enough to stop, and the one that can be looked up helps more.
+  if (beside_unseen && (!beside || beside.how === "somewhat_alike")) {
+    return (
+      <StatusMark mark="warn" tone="wait">
+        {t("Overlaps with work that you cannot see")}
+      </StatusMark>
+    );
+  }
   if (!beside) return null;
   const said = besides[beside.how](`#${beside.pull}`);
   return beside.how === "somewhat_alike" ? (
@@ -92,7 +100,7 @@ export function BesideOther(p: { of: Pick<Listed, "beside"> }) {
 }
 
 /** Why it needs a careful look, if that is because of what it changes, where it comes from, what its agent said, or another change. */
-export function Careful(p: { of: Pick<Listed, "weight" | "pull" | "doubtful" | "at_work" | "beside"> }) {
+export function Careful(p: { of: Pick<Listed, "weight" | "pull" | "doubtful" | "at_work" | "beside" | "beside_unseen"> }) {
   const { weight, pull, doubtful, at_work } = p.of;
   const why = weight?.because[0];
   return (

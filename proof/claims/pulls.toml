@@ -669,6 +669,33 @@ check = "whoever lets many changes go sees which of them do not fit together"
 limits = "Four changes of four agents played by a script, in documents only, in Chromium. Two that say opposite things in different files are noticed only if the titles of their tickets are alike. Only the first such other change is named."
 
 [[claim]]
+supports = ["PR-12"]
+claim = "An agent at work on a pull request that closes no ticket hears in its run that changes were asked for in the one it builds on."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "an_agent_at_work_is_told_that_what_it_builds_on_was_sent_back"
+limits = "One agent that Plumbline runs, played by a script. Whether it then changes its work is not shown. An agent in a program of its own reads it in its inbox."
+
+[[claim]]
+supports = ["PR-12", "TKT-25"]
+claim = "Whoever asks for changes reaches the authors of all pull requests that build on it, however high they are, and each of them names it in the list of changes that wait, until its author pushes again."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "whoever_builds_on_what_was_sent_back_is_told"
+limits = "Three pull requests on top of each other in one repository."
+
+[[claim]]
+supports = ["TKT-25", "PR-5"]
+claim = "Someone who is asked to look at a change reads that it has the same lines as a change whose ticket they cannot see, and not which, until somebody says how both go on. Of a ticket in a private team they read nothing."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "a_reviewer_reads_that_a_change_overlaps_with_work_they_cannot_see"
+limits = "Two pull requests in one repository. Overlaps are worked out a moment after a push, so a change is without this until then."
+
+[[claim]]
 supports = ["PR-1", "EV-12"]
 claim = "Each review that waits says how careful a look it needs: little for documents and tests alone, most for critical code and for files that decide how changes are judged, with the reason. A change that takes the mark away is still held to it, and new commits are weighed again."
 level = "tested"

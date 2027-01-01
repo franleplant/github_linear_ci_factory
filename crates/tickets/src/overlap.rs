@@ -593,6 +593,29 @@ pub fn overlaps(v: &View, about: &str) -> Result<Overlaps, Fault> {
     out.items.sort_by_key(|o| (!o.open, u64::MAX - o.since));
     Ok(out)
 }
+/// Whether another change, in a place the reader cannot see and that is not private, has the same lines as this pull
+/// request or seems to do the same, and nobody has said how both go on.
+pub fn unseen(v: &View, pull: &str) -> Result<bool, Fault> {
+    for this in v.get::<Underway>(&pull.to_owned())?.map(|u| u.sides).unwrap_or_default() {
+        for o in v.as_system(WHY, |v| of_side(v, &this))? {
+            let other = o.other(&this).clone();
+            let counts = o.is_open()
+                && o.done.as_ref() != Some(&this)
+                && (!o.code.is_empty() || o.asks.is_some_and(|a| a >= TWICE));
+            let proposed = |v: &View| {
+                let all = v.by::<Underway>("side", &(&other,), None, 50)?.items;
+                Ok(all.iter().any(|c| c.id.starts_with("pull:")))
+            };
+            if counts
+                && matches!(shown(v, &o, &this)?, (Hears::ThatThereIsSome, None))
+                && v.as_system("only that there is one", proposed)?
+            {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "OverlapsIn")]

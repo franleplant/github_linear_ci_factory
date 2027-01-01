@@ -4825,6 +4825,8 @@ export type Listed = {
   at_work?: boolean;
   /** With `waiting`: another change to know of before you let this one go. See `overlaps.list`. */
   beside?: Beside | null;
+  /** With `waiting`: another change that it may not go together with is in a place that you cannot see. */
+  beside_unseen?: boolean;
 };
 /** A way of looking at tickets that someone keeps. */
 export type ListedView = {

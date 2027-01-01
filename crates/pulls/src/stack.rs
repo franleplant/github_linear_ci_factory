@@ -31,6 +31,18 @@ pub fn above(v: &View, p: &Pull) -> Result<Vec<Pull>, Fault> {
     let all = v.by::<Pull>("into", &(&p.repo, &p.from.branch), None, usize::MAX)?.items;
     Ok(all.into_iter().filter(|a| a.id != p.id).collect())
 }
+/// The nearest one that this builds on, however far down, whose author was asked for changes and has not answered.
+pub fn sent_back_below(v: &View, p: &Pull) -> Result<Option<Pull>, Fault> {
+    let mut seen = BTreeSet::from([p.id]);
+    let mut next = below(v, p)?;
+    while let Some(b) = next.filter(|b| seen.insert(b.id)) {
+        if crate::count::sent_back(v, &b)? {
+            return Ok(Some(b));
+        }
+        next = below(v, &b)?;
+    }
+    Ok(None)
+}
 /// The same, and those that go into theirs, however high it is.
 pub fn all_above(v: &View, p: &Pull) -> Result<Vec<Pull>, Fault> {
     let (mut all, mut seen) = (above(v, p)?, BTreeSet::from([p.id]));
