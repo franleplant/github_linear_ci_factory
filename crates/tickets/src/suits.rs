@@ -395,6 +395,13 @@ pub struct ForTicket {
     pub agent: String,
     #[serde(flatten)]
     pub lacks: Lacks,
+    /// So many other tickets it works on or is to begin, as far as you can see them. Said by `tickets.before_giving`.
+    #[serde(default, skip_serializing_if = "is_none")]
+    pub has: u32,
+}
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_none(n: &u32) -> bool {
+    *n == 0
 }
 operation!(WhoCan: Which => Vec<ForTicket>, "tickets.who_can", "Who can do it", "The agents that take tickets of this team, those that can do this one first, and what the others lack for it: something that it needs, or a repository that they cannot change.");
 impl Query for WhoCan {
@@ -402,7 +409,7 @@ impl Query for WhoCan {
         let t = v.get::<Ticket>(&i.ticket)?.ok_or_else(|| Fault::not_found("such ticket"))?;
         let mut all = Vec::new();
         for m in crate::free::agents_of(v, &t.team)? {
-            all.push(ForTicket { lacks: able(v, &m)?.lacks(v, &t)?, agent: m });
+            all.push(ForTicket { lacks: able(v, &m)?.lacks(v, &t)?, has: 0, agent: m });
         }
         all.sort_by_key(|f| f.lacks.needs.len() + f.lacks.repositories.len());
         Ok(all)

@@ -6086,6 +6086,71 @@ fn tickets_that_need_a_look_are_named_before_they_are_given_out() {
     assert!([&next, &bare, &checked, &menu].into_iter().all(|t| !left(t)), "{}", team(12 + HOUR));
 }
 
+/// The same for one ticket, before it is given: what stands against it, and what each agent lacks and has already.
+#[test]
+fn what_stands_against_giving_a_ticket_is_said_before() {
+    let o = Org::new().with_a_model();
+    let rosa = o.person("Rosa", Some("manage"));
+    let save = |name: &str| {
+        let text = format!("name = '{name}'\ninstructions = 'Help.'\n{TOOLS}");
+        o.ok(&o.owner, "agents.save", json!({ "text": text }))["agent"]["id"].as_str().unwrap().to_owned()
+    };
+    let (ann, bob) = (save("Ann"), save("Bob"));
+    let new = |title: &str, more: Value| {
+        let mut t = json!({ "team": "core", "title": title, "unrelated": true });
+        t.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        o.at(10, &rosa, "tickets.create", t).unwrap()["id"].as_str().unwrap().to_owned()
+    };
+    let before = |who: &str, t: &str| o.at(20, who, "tickets.before_giving", json!({ "ticket": t })).unwrap();
+    let says = |text: &str| json!({ "description": text });
+    let menu = new("Translate the menu", says("For the tourists."));
+    let bare = new("Fix the website", json!({}));
+    let again = new("Translate the menu", says("Into English."));
+    let sign = new("Draw the sign", json!({ "description": "In blue.", "needs": ["design"] }));
+    // Nobody has the first yet, so nothing stands against either.
+    assert!(before(&rosa, &again)["same_as"].is_null());
+    o.at(11, &rosa, "tickets.give", json!({ "ticket": menu, "agent": ann })).unwrap();
+
+    let x = before(&rosa, &bare);
+    assert_eq!((&x["only_title"], &x["same_as"], &x["nobody"]), (&json!(true), &Value::Null, &Value::Null), "{x}");
+    // Whoever has less to do comes first.
+    let agents: Vec<_> =
+        x["agents"].as_array().unwrap().iter().map(|a| (a["agent"].clone(), a["has"].clone())).collect();
+    let at = |id: &str| agents.iter().position(|a| a.0 == *id).unwrap();
+    assert!(at(&bob) < at(&ann), "{x}");
+    assert_eq!((&agents[at(&bob)].1, &agents[at(&ann)].1), (&Value::Null, &json!(1)));
+
+    let x = before(&rosa, &again);
+    assert_eq!(
+        (&x["only_title"], &x["same_as"]["ticket"], &x["same_as"]["with"]),
+        (&json!(false), &json!(menu), &json!(ann))
+    );
+    assert_eq!(before(&rosa, &sign)["nobody"]["needs"], json!(["design"]));
+    o.at(21, &o.owner, "tickets.can_do", json!({ "member": bob, "add": ["design"] })).unwrap();
+    let x = before(&rosa, &sign);
+    assert_eq!((&x["nobody"], &x["agents"][0]["agent"]), (&Value::Null, &json!(bob)), "{x}");
+    // The ticket itself is not counted among what its agent has.
+    assert!(before(&rosa, &menu)["agents"].as_array().unwrap().iter().all(|a| a.get("has").is_none()));
+
+    // Whoever cannot see the other one is told that there is one, unless that place is private.
+    for (handle, visibility, told) in [("yard", "organization", json!(true)), ("vault", "private", Value::Null)] {
+        o.ok(&o.owner, "access.create_team", json!({ "handle": handle, "name": handle, "visibility": visibility }));
+        let title = format!("Count the spoons of the {handle}");
+        let there = json!({ "team": handle, "title": title, "description": "All.", "unrelated": true });
+        let there = o.at(12, &o.owner, "tickets.create", there).unwrap()["id"].clone();
+        o.at(12, &o.owner, "tickets.claim", json!({ "ticket": there })).unwrap();
+        let here = new(&title, says("All of them."));
+        let x = before(&rosa, &here);
+        let known = x["same_as"]["ticket"] == there;
+        assert!(known || x["same_unseen"] == told, "{handle}: {x}");
+        assert!(!known || handle == "yard", "{x}");
+    }
+
+    // Both are needed: linked, it is not said again.
+    o.at(22, &rosa, "tickets.link", json!({ "ticket": again, "kind": "related_to", "other": menu })).unwrap();
+    assert!(before(&rosa, &again)["same_as"].is_null());
+}
+
 /// A person changes their mind while agents work. Each agent hears of it where it works, or stops, and the person is
 /// not asked about what they did themselves.
 #[test]

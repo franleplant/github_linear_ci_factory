@@ -138,6 +138,40 @@ It answers:
 plumbline tickets apply '[{"create": {"name": "form", "title": "Change the form"}}, {"create": {"title": "Announce it", "blocked_by": ["$form"]}}]' --team core
 ```
 
+## Before you give it
+
+What stands against giving a ticket to an agent now: that it is only a title, that someone already has one that asks for the same, or that no agent can do it and why. And the agents of the team, with what each lacks for it and how many tickets each has already.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `tickets_before_giving` |
+| Command line | `plumbline tickets before-giving` |
+| API | `POST /api/v1/ORGANIZATION/tickets.before_giving` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `only_title` | yes or no | It has nothing but a title: no description, no criteria, no ticket above it and no answered question. An agent would have to guess what is meant. Comments do not count. |
+| `same_as` | {ticket, title, with} | Optional. Another open ticket that someone has and that has nearly the same title. If this is given too, the same is done twice. Link the two if both are needed, or close one as a duplicate. |
+| `same_unseen` | yes or no | Optional. There is such a ticket in a place that you cannot see. |
+| `nobody` | {needs, repositories, gave_up} | Optional. What keeps every agent of the team from doing it, if none can. |
+| `agents` | list of {agent, needs, repositories, gave_up, has} | The agents that take tickets of the team: first those that lack nothing, and of those first whoever has the least to do. |
+
+```sh
+plumbline tickets before-giving $SIGN
+```
+
 ## What a change brought
 
 The tickets whose cause is this merged pull request, as someone said or because taking it back closes them. Also names the other changes that rest on the same guess.

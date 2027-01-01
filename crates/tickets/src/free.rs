@@ -127,6 +127,11 @@ pub struct SameAs {
     /// Who has it.
     pub with: Option<String>,
 }
+impl From<Ticket> for SameAs {
+    fn from(o: Ticket) -> Self {
+        SameAs { ticket: o.id, title: o.title, with: o.hold.map(|h| h.holder).or(o.assignee) }
+    }
+}
 /// A ticket that no agent of its team can do.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SuitsNone {
@@ -261,15 +266,14 @@ fn hand_out(v: &View, t: &mut FreeTeam, all: &[String], able: &mut BTreeMap<Stri
         let same = overlap::same_as(v, x, &known, |o| overlap::is_taken(o) || before.contains(&o.id.as_str()))?;
         let only_title = only_title(v, x)?;
         if only_title || same.is_some() {
-            let same_as =
-                same.map(|o| SameAs { ticket: o.id, title: o.title, with: o.hold.map(|h| h.holder).or(o.assignee) });
+            let same_as = same.map(SameAs::from);
             t.look_first.push(LookFirst { ticket: x.id.clone(), only_title, same_as });
         }
         before.push(&x.id);
     }
     Ok(())
 }
-fn only_title(v: &View, t: &Ticket) -> Result<bool, Fault> {
+pub(crate) fn only_title(v: &View, t: &Ticket) -> Result<bool, Fault> {
     if !t.description.trim().is_empty() || !t.criteria.is_empty() || t.parent.is_some() || t.reopened_why.is_some() {
         return Ok(false);
     }

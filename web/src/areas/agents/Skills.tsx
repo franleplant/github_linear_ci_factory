@@ -84,10 +84,32 @@ function sameGap(all: SuitsNone[]): SuitsNone[][] {
   return [...by.values()];
 }
 
-function Gap(p: { of: SuitsNone[] }) {
-  const [first] = p.of;
+/** The agent that someone names here gets such tickets from now on. */
+export function SayWhoCan(p: { needs: string[]; who: { agent: string; gave_up?: string[] }[] }) {
   const names = useNames();
   const say = useAct("tickets.can_do");
+  return (
+    <Menu
+      label={t("Which agent can do this")}
+      button={t("Say who can")}
+      choices={p.who.map((a) => ({
+        name: names(a.agent),
+        ...((a.gave_up ?? []).length > 0 ? { note: t("gave up the last ones") } : {}),
+        run: () =>
+          say.mutate(
+            { member: a.agent, add: p.needs },
+            {
+              onSuccess: () => toast({ text: t("{name} gets such tickets from now on", { name: names(a.agent) }) }),
+              onError: (e) => toast({ text: e.refusal.message, problem: true }),
+            },
+          ),
+      }))}
+    />
+  );
+}
+
+function Gap(p: { of: SuitsNone[] }) {
+  const [first] = p.of;
   const who = useRead("tickets.who_can", { ticket: first?.ticket.id ?? "" }).data;
   if (!first) return null;
   const needs = first.needs ?? [];
@@ -99,22 +121,7 @@ function Gap(p: { of: SuitsNone[] }) {
           <bdi>{needs.length > 0 ? list(needs) : t("A repository that they cannot change")}</bdi>
         </h3>
         {needs.length > 0 && who && who.length > 0 && (
-          <Menu
-            label={t("Which agent can do this")}
-            button={t("Say who can")}
-            choices={who.map((a) => ({
-              name: names(a.agent),
-              ...((a.gave_up ?? []).length > 0 ? { note: t("gave up the last ones") } : {}),
-              run: () =>
-                say.mutate(
-                  { member: a.agent, add: needs },
-                  {
-                    onSuccess: () => toast({ text: t("{name} gets such tickets from now on", { name: names(a.agent) }) }),
-                    onError: (e) => toast({ text: e.refusal.message, problem: true }),
-                  },
-                ),
-            }))}
-          />
+          <SayWhoCan needs={needs} who={who} />
         )}
       </div>
       {(first.gave_up ?? []).length > 0 && <p className="small muted">{t("Those who are said to have this gave up the last ones.")}</p>}
