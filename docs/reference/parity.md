@@ -869,7 +869,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | New pull request | pulls | `pulls_create` | `plumbline pulls create` |
 | Changed lines | agents, pulls | `pulls_diff` | `plumbline pulls diff` |
 | Drop a kept comment | pulls | `pulls_drop_comment` | `plumbline pulls drop-comment` |
-| Edit pull request | pulls | `pulls_edit` | `plumbline pulls edit` |
+| Edit pull request | home, pulls | `pulls_edit` | `plumbline pulls edit` |
 | Pull request | agents, everywhere, pulls, queue | `pulls_get` | `plumbline pulls get` |
 | Ask an agent | pulls | `pulls_hand_over` | `plumbline pulls hand-over` |
 | History | pulls | `pulls_history` | `plumbline pulls history` |
