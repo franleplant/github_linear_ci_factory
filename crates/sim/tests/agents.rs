@@ -2627,6 +2627,41 @@ fn an_agent_at_work_is_told_of_work_that_overlaps_with_its_own() {
     assert!(heard.contains("Other work in progress seems to ask for the same thing as this."), "{heard}");
 }
 
+/// PR-12: an agent at work on a change that closes no ticket hears in its run that what it builds on was sent back.
+#[test]
+fn an_agent_at_work_is_told_that_what_it_builds_on_was_sent_back() {
+    let o = Org::new().with_a_model();
+    let shop = o.ok(&o.owner, "code.create", json!({ "name": "shop" }))["id"].as_str().unwrap().to_owned();
+    let add = |path: &str| json!([{ "do": "add", "path": path, "text": "x" }]);
+    let edit = |from: &Value, branch: &str| {
+        let input =
+            json!({ "repo": shop, "from": from, "new_branch": branch, "message": branch, "changes": add(branch) });
+        o.ok(&o.owner, "code.edit", input)["commit"].clone()
+    };
+    let begin = json!({ "repo": shop, "message": "Begin", "changes": add("README.md") });
+    let low = edit(&o.ok(&o.owner, "code.edit", begin)["commit"], "low");
+    edit(&low, "high");
+    let pull = |branch: &str, into: &str| json!({ "repo": shop, "branch": branch, "into": into, "title": branch, "description": "As asked.", "unsure": {} });
+    o.ok(&o.owner, "pulls.create", pull("low", "main"));
+    let more = format!("tools = ['pulls.*', 'evidence.*']\nmay = {{ write = ['team:core', 'repo:{shop}'] }}");
+    o.agent(&o.owner, &more).unwrap();
+    let does = |operation: &str, input: Value| vec![("use", json!({ "operation": operation, "input": input }))];
+    let look = || does("pulls.get", json!({ "pull": 2 }));
+    let none = does("evidence.not_shown", json!({ "on": "pull:2", "why": "No browser." }));
+    o.says(vec![does("pulls.create", pull("high", "low")), look(), none, finish(), finish(), finish()]);
+    o.ok(&o.owner, "agents.assign", json!({ "agent": "helper", "task": "Go.", "place": "team:core" }));
+    while o.at(10, &o.owner, "pulls.get", json!({ "pull": 2 })).is_err() {
+        assert!(o.next(), "it never proposed anything");
+    }
+    let ana = o.person("Ana", Some("write"));
+    let place = format!("repo:{shop}");
+    o.ok(&o.owner, "access.give", json!({ "place": place, "to": { "member": ana }, "level": "write" }));
+    o.ok(&ana, "pulls.request_changes", json!({ "pull": 1, "head": low, "text": "Not like this." }));
+    o.settle();
+    let heard: String = o.script.heard.lock().unwrap().iter().map(|a| format!("{:?}", a.turns)).collect();
+    assert!(heard.contains("Changes were asked for in the pull request that this builds on."), "{heard}");
+}
+
 /// LIFE-4: a run that somebody had paused before work on the goal stopped stays theirs to continue.
 #[test]
 fn a_change_of_direction_continues_only_what_it_stopped() {

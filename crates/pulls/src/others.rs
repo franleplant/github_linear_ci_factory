@@ -132,6 +132,8 @@ pub struct Others {
     pub at_end: fn(&View, &Pull) -> Result<AtEnd, Fault>,
     /// Another change that it does not go together with, or that seems to do the same. Read as whoever looks.
     pub beside: fn(&View, &Pull) -> Result<Option<Beside>, Fault>,
+    /// Whether there is one that whoever looks cannot see.
+    pub beside_unseen: fn(&View, &Pull) -> Result<bool, Fault>,
     /// Whether the agent that made it is not done yet, so that it may still say more.
     pub at_work: fn(&View, &Pull) -> Result<bool, Fault>,
     /// Changes that wait for a person whom nobody asked, made by agents that whoever looks answers for.
@@ -158,6 +160,7 @@ impl Default for Others {
             unaddressed: |_, _| Ok(vec![]),
             at_end: |_, _| Ok(AtEnd::default()),
             beside: |_, _| Ok(None),
+            beside_unseen: |_, _| Ok(false),
             at_work: |_, _| Ok(false),
             unasked: |_| Ok(vec![]),
             answered: |_, _| Ok(()),

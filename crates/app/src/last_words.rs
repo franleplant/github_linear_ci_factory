@@ -96,9 +96,13 @@ pub fn on_pull(v: &View, p: &Pull) -> Result<AtEnd, Fault> {
 }
 /// Whether the run of the agent that made it is not over, so that it has not said yet what is left.
 pub fn at_work(v: &View, p: &Pull) -> Result<bool, Fault> {
+    Ok(making(v, p)?.is_some())
+}
+/// That run.
+pub(crate) fn making(v: &View, p: &Pull) -> Result<Option<String>, Fault> {
     v.as_system("only whether it is over", |v| {
-        let Some(run) = hands(v, p)?.0.run else { return Ok(false) };
-        Ok(v.get::<Run>(&run)?.is_some_and(|r| !r.state.is_final()))
+        let Some(run) = hands(v, p)?.0.run else { return Ok(None) };
+        Ok(v.get::<Run>(&run)?.filter(|r| !r.state.is_final()).map(|_| run))
     })
 }
 /// Ask first whether they may know the run.
