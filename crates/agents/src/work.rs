@@ -247,7 +247,7 @@ pub struct Told {
 }
 impl Session {
     /// Something was said to it that it has to know before it finishes.
-    fn has_unread(&self) -> bool {
+    pub fn has_unread(&self) -> bool {
         self.must_read || !self.told.is_empty()
     }
     /// What the agent is while it does this: the version in force, or the one that is rehearsed.
@@ -318,6 +318,10 @@ pub struct Outcome {
     /// What it took for granted where nobody had said, one sentence each.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub assumed: Vec<String>,
+    /// What it had left or taken for granted in an earlier task on the same change and that does not hold any more, in
+    /// the words it used then. Whatever it does not name here still holds.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub settled: Vec<String>,
     /// What a person should look at.
     #[serde(default)]
     pub attention: Vec<String>,
@@ -877,6 +881,7 @@ pub fn tools(hands: &[Hand], helped: bool, memory: bool) -> Vec<Tool> {
                     "produced": texts("What you made, such as ticket:k3f9."),
                     "not_done": texts("What was asked for and not done, and why."),
                     "assumed": texts("What you took for granted because nobody had said, one sentence each, such as which of two meanings you chose. People see it next to the result."),
+                    "settled": texts("Only if you were shown what you had left or taken for granted before: each of these that does not hold any more, word for word. The rest is still shown to people."),
                     "attention": texts("What a person should look at."),
                     "tests": { "type": "string", "enum": ["not_run", "passed", "failed"], "description": "Whether you ran tests yourself, and how they went. Say passed only if you saw them pass." },
                 },

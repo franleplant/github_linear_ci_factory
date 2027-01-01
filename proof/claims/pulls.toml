@@ -208,6 +208,15 @@ check = "an_agent_goes_on_by_itself_with_what_was_sent_back"
 limits = "One person, one agent here and one elsewhere, with a script in place of the model. A comment counts as answered once someone else replied, whatever the reply says, and as changed once its lines are different, whatever they say now. What was asked only in the text of a review is shown again, not checked."
 
 [[claim]]
+supports = ["PR-14", "FAC-11"]
+claim = "What an agent had left or guessed stays on the pull request when it goes on, until it says that it is settled. A version it pushed before it read what was asked is no answer. It stops when the reviewer approves after all. If it cannot push, whoever asked hears that at once, and if the reviewer can only read, whoever answers for the agent hears of it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "an_agent_that_goes_on_loses_nothing_it_said_and_stops_when_nobody_wants_it"
+limits = "One agent, with a script in place of the model, and one story. Whether what the agent calls settled really is, nobody checks. An agent that was working on its ticket anyway is told and not stopped, which this test does not try. Closing and merging while it works is not tried either."
+
+[[claim]]
 supports = ["PR-14", "PR-5", "NAV-14"]
 claim = "Someone sends the work of an agent back and sees that it goes on with it. If it stops without a new version, one press in the inbox asks again. A change that left one of their comments unanswered is not among the small ones, and its page leads to that comment."
 level = "demonstrated"

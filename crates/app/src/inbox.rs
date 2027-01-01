@@ -1204,6 +1204,7 @@ fn pull(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
                 "request_changes" => {
                     let n = asks(h, Kind::Request, "Changes were asked for in this pull request.", "changes");
                     tell(tx, h, &author, Why::Yours, &n)?;
+                    agent_waits(tx, h, &p)?;
                     for up in ::pulls::stack::all_above(tx, &p)?.into_iter().filter(|up| up.author.member != author) {
                         let n = notice(h, Kind::Outcome, crate::overlap::BELOW);
                         let n = Notice { about: up.subject(), place: up.scope(), ..n };
@@ -1289,6 +1290,22 @@ fn handed_over(tx: &mut Tx, h: &Happened, pull: u64) -> Result<(), Fault> {
     Ok(())
 }
 
+/// An agent that runs here goes on by itself only for those who may change things. Whoever answers for it decides about
+/// what someone else asked for.
+fn agent_waits(tx: &mut Tx, h: &Happened, p: &Pull) -> Result<(), Fault> {
+    let ours = tx.is_taken::<agents::ops::Agent>(&p.author.member)?;
+    if !ours || tx.level_for(&h.actor, &p.scope())? >= Level::Write {
+        return Ok(());
+    }
+    let Some(sponsor) = tx.get::<Member>(&p.author.member)?.and_then(|m| m.sponsor) else { return Ok(()) };
+    let (to, why) = match sponsor {
+        Subject::Member(m) => (vec![m], Why::Yours),
+        Subject::Team(t) => (team(tx, &t)?, Why::Team(t)),
+    };
+    let what = "Someone who cannot change things here asked for changes. Ask your agent if you want them too.";
+    let n = asks(h, Kind::Request, what, "changes");
+    to.iter().try_for_each(|m| tell(tx, h, m, why.clone(), &n))
+}
 /// Whether an agent was asked to do what the same member asked for in a review.
 fn own_review(v: &View, h: &Handoff) -> Result<bool, Fault> {
     let About::Review(id) = h.about else { return Ok(false) };

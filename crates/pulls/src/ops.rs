@@ -984,6 +984,11 @@ fn review(tx: &mut Tx, i: ReviewIn, verdict: Verdict) -> Result<Detail, Fault> {
         let paths = change::paths(tx, &p)?;
         code::map::looked(tx, &p.repo, paths.iter().map(String::as_str), how, Some(&p.subject()))?;
     }
+    if verdict == Verdict::Approve {
+        let mine = |r: &Review| r.by.member == tx.actor().member;
+        let before: Vec<u64> = count::reviews(tx, p.id)?.iter().filter(|r| mine(r)).map(|r| r.id).collect();
+        tx.as_system("what they had asked for", |tx| crate::hand::not_wanted(tx, p.id, &before))?;
+    }
     tx.emit(&p.scope(), &p.subject(), &Reviewed { pull: p.id, repo: p.repo.clone(), review: r.id, verdict })?;
     show(tx, get(tx, p.id)?)
 }
@@ -1027,7 +1032,10 @@ impl Command for SetAsideReview {
             return Err(Fault::conflict("This pull request is finished, and its reviews stay as they were."));
         }
         r.set_aside = Some(SetAside { by: tx.actor().author(), reason: i.reason, at: tx.now() });
-        tx.as_system("their own review", |tx| tx.put(&r))?;
+        tx.as_system("their own review", |tx| {
+            tx.put(&r)?;
+            crate::hand::not_wanted(tx, p.id, &[r.id])
+        })?;
         tx.emit(&p.scope(), &p.subject(), &ReviewSetAside { pull: p.id, repo: p.repo.clone(), review: r.id })?;
         show(tx, p)
     }

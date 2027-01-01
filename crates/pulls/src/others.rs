@@ -146,6 +146,8 @@ pub struct Others {
     pub enqueue: Option<Enqueue>,
     /// Whether someone else than this member wrote below a comment.
     pub replied: fn(&View, &str, &str) -> Result<bool, Fault>,
+    /// Whether an agent in this run was told something that it has not read.
+    pub has_unread: fn(&View, &str) -> Result<bool, Fault>,
     pub chat: Option<Chat>,
 }
 impl Default for Others {
@@ -169,6 +171,7 @@ impl Default for Others {
             started_by: |_, _| Ok(None),
             enqueue: None,
             replied: |_, _, _| Ok(false),
+            has_unread: |_, _| Ok(false),
             chat: None,
         }
     }

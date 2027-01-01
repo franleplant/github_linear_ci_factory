@@ -57,6 +57,7 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         "claim.evidence_wanted" => wanted::asked(tx, e),
         "pull.reviewed" if e.data["verdict"] == "request_changes" => returned::reviewed(tx, e),
         "pull.handed_over" => returned::asked(tx, e),
+        "pull.request_ended" if e.data["state"] != "answered" => returned::not_wanted(tx, e),
         "agent.worked" | "run.changed" => {
             if e.kind == "run.changed" {
                 given::by_workflow(tx, &text("run"))?;

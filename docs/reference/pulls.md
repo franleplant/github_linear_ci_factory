@@ -823,6 +823,8 @@ It answers:
 | `state` | asked\|taken_back\|answered\|over |  |
 | `version` | number | Optional. The version that answered it. |
 | `run` | text | Optional. The run in which an agent of Plumbline works on it. Absent for one that works elsewhere, and until it begins. |
+| `begins` | yes or no | Optional. An agent of Plumbline is about to begin on it, and has not read it yet. |
+| `before` | text | Optional. The run in which that agent had worked on the pull request last before. |
 | `not_started` | text | Optional. Why the agent could not begin. |
 | `stopped` | number | Optional. When that run ended without a new version, in milliseconds since 1970. |
 
@@ -1363,7 +1365,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `requests` | list of {pull, repo, id, about, to, by, note, origin, head, at, state, version, run, not_started, stopped} | Oldest first. |
+| `requests` | list of {pull, repo, id, about, to, by, note, origin, head, at, state, version, run, begins, before, not_started, stopped} | Oldest first. |
 
 ```sh
 plumbline pulls requests $PULL
@@ -1801,6 +1803,8 @@ It answers:
 | `state` | asked\|taken_back\|answered\|over |  |
 | `version` | number | Optional. The version that answered it. |
 | `run` | text | Optional. The run in which an agent of Plumbline works on it. Absent for one that works elsewhere, and until it begins. |
+| `begins` | yes or no | Optional. An agent of Plumbline is about to begin on it, and has not read it yet. |
+| `before` | text | Optional. The run in which that agent had worked on the pull request last before. |
 | `not_started` | text | Optional. Why the agent could not begin. |
 | `stopped` | number | Optional. When that run ended without a new version, in milliseconds since 1970. |
 

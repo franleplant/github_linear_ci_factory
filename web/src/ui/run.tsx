@@ -76,6 +76,7 @@ export function OutcomeOf(p: { outcome: AgentOutcome; unsure?: boolean; heading?
     [t("Look at this"), o.attention],
     [t("Not done"), o.not_done],
     [t("It took this for granted"), o.assumed],
+    [t("Settled since it last worked on this"), o.settled ?? []],
   ];
   return (
     <div className="outcome">

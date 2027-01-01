@@ -203,7 +203,7 @@ plumbline pulls requests $PULL
 plumbline pulls take-back $PULL $REQUEST
 ```
 
-An agent that runs in Plumbline begins on it by itself. You do not even have to ask when you request changes on what it made, as long as you have write access: it goes on with your words and your comments, on the same branch. If it stops without a new version or cannot begin, that is in the inbox of whoever asked. An agent that works elsewhere finds the request in its inbox, and if nothing came after a day, you hear that.
+An agent that runs in Plumbline begins on it by itself. You do not even have to ask when you request changes on what it made, as long as you have write access: it goes on with your words and your comments, on the same branch. If it stops without a new version or cannot begin, that is in the inbox of whoever asked. If you approve after all, take the request back, or finish the pull request, it stops. If you can only read there, whoever answers for the agent decides whether it begins. What it had left or taken for granted before stays on the pull request until it says that it does not hold any more. An agent that works elsewhere finds the request in its inbox, and if nothing came after a day, you hear that.
 
 When you are asked to look again, `asked_before` has what you had asked for, how often, whether anything changed since, and which of your comments on lines nobody answered. Such a pull request stands under "Look closely", not with the small ones.
 
