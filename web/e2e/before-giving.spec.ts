@@ -58,7 +58,8 @@ test("what stands against giving a ticket to an agent is settled on the ticket",
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.setViewportSize({ width: 1280, height: 900 });
     await against.getByRole("button", { name: "Let one change it" }).click();
-    await page.getByRole("menuitem", { name: "Bela Teasel" }).click();
+    await page.getByLabel("Which agent may change it").selectOption({ label: "Bela Teasel" });
+    await page.getByRole("button", { name: "Give access" }).click();
     await expect(against).toHaveCount(0);
     await expect(async () => expect((await names())[0]).toBe("Bela Teasel")).toPass();
     await boss.use("tickets_cancel", { ticket: first, reason: "The script is over." });

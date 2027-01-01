@@ -1,35 +1,27 @@
 // What stands against giving a ticket to an agent, before anyone does, each with the one step that settles it
 // (FAC-21, TKT-25). Where nothing does, nothing is shown.
-import { useAct, useRead } from "../../api/client";
+import { useRead } from "../../api/client";
 import type { Ops } from "../../api/ops.gen";
 import { list, rich, t } from "../../text";
-import { Act, FormButton, Menu, Reference, TextField, Who, toast, useMembers } from "../../ui";
+import { Act, FormButton, Reference, SelectField, TextField, Who, useMembers } from "../../ui";
 import { SayWhoCan } from "../agents/Skills";
 
 type Before = Ops["tickets.before_giving"]["output"];
 
-/** Whoever may manage the repository lets one of them change it. Anyone else reads who can. */
+/** Whoever may manage the repository lets one of them change it, not only for this ticket. Anyone else reads who can. */
 function LetChange(p: { repo: string; agents: Before["agents"] }) {
   const names = useMembers();
-  const give = useAct("access.give");
+  const all = p.agents.filter((a) => a.repositories?.includes(p.repo)).map((a) => ({ value: a.agent, name: names.get(a.agent)?.name ?? a.agent }));
   return (
-    <Menu
-      label={t("Which agent may change it")}
-      button={t("Let one change it")}
-      choices={p.agents
-        .filter((a) => a.repositories?.includes(p.repo))
-        .map((a) => {
-          const name = names.get(a.agent)?.name ?? a.agent;
-          return {
-            name,
-            run: () =>
-              give.mutate(
-                { place: `repo:${p.repo}`, to: { member: a.agent }, level: "write" },
-                { onSuccess: () => toast({ text: t("{name} can change it now", { name }) }), onError: (e) => toast({ text: e.refusal.message, problem: true }) },
-              ),
-          };
-        })}
-    />
+    <FormButton
+      op="access.give"
+      label={t("Let one change it")}
+      submit={t("Give access")}
+      input={(form) => ({ place: `repo:${p.repo}` as const, to: { member: String(form.get("agent")) }, level: "write" })}
+    >
+      <SelectField name="agent" label={t("Which agent may change it")} options={all} />
+      <p className="muted">{t("It can then change this repository for any work that it gets.")}</p>
+    </FormButton>
   );
 }
 
