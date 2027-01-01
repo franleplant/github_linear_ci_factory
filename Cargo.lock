@@ -999,6 +999,7 @@ version = "0.1.0"
 dependencies = [
  "access",
  "kernel",
+ "rules",
  "schemars",
  "serde",
  "serde_json",

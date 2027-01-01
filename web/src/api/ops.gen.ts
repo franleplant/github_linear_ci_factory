@@ -9070,6 +9070,8 @@ export type SuitsNone = {
   repositories?: (string)[];
   /** Of `needs`, what it is said to be able to do, although it gave up the last two tickets that need it. */
   gave_up?: (string)[];
+  /** Agents of the team that could do it, and are paused. Let one go on instead of looking for another. */
+  paused?: (string)[];
 };
 /** When the summary goes out, and what is in it. */
 export type SummaryTime = {
@@ -25702,8 +25704,10 @@ export interface Ops {
   same_as?: SameAs | null;
   /** There is such a ticket in a place that you cannot see. */
   same_unseen?: boolean;
-  /** What keeps every agent of the team from doing it, if none can. */
+  /** What keeps every agent of the team that is not paused from doing it, if none can. */
   nobody?: Lacks | null;
+  /** Agents of the team that could do it and are paused, if no other can. Let one go on instead of looking for another. */
+  paused?: (string)[];
   /** The agents that take tickets of the team: first those that lack nothing, and of those first whoever has the least to do. */
   agents: (AgentForTicket)[];
 } };

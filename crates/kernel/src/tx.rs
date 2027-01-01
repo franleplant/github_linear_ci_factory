@@ -462,6 +462,22 @@ impl<'a> View<'a> {
     pub fn level_for(&self, actor: &Actor, scope: &Scope) -> Result<Level, Fault> {
         Ok(access::decide(self.state, actor, scope)?.standing.level)
     }
+    /// What an agent could do in `scope` once what pauses it is over, and what it can do now if nothing does. Only to
+    /// say who could do some work: a paused agent can do nothing. One that is held back by another agent that is
+    /// paused or gone could still do nothing.
+    pub fn level_when_it_goes_on(&self, agent: &str, scope: &Scope) -> Result<Level, Fault> {
+        let now = access::decide(self.state, &Actor::member(agent, "api"), scope)?;
+        if !now.steps.iter().any(|s| s.reason == access::Reason::Paused) {
+            return Ok(now.standing.level);
+        }
+        let sponsor = match self.state.get::<Member>(&agent.to_owned())?.and_then(|m| m.sponsor) {
+            Some(Subject::Member(m)) => self.level_for(&Actor::member(&m, "api"), scope)?,
+            Some(Subject::Team(t)) => self.level_of_team(&t, scope)?,
+            None => Level::None,
+        };
+        let rest = now.steps.iter().filter(|s| s.reason != access::Reason::Paused).map(|s| s.level);
+        Ok(rest.min().unwrap_or(Level::None).min(sponsor))
+    }
     /// What a team was given in `scope`, by itself or through a team it is inside of.
     pub fn level_of_team(&self, team: &str, scope: &Scope) -> Result<Level, Fault> {
         Ok(access::of_team(self.state, team, scope)?.0.level)

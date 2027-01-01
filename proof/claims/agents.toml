@@ -3035,12 +3035,12 @@ limits = "One story in Chromium with four agents that run elsewhere and five tic
 
 [[claim]]
 supports = ["FAC-21", "TKT-25"]
-claim = "Before a ticket is given to an agent it is said that it is only a title, that someone already has one with nearly the same title, or that no agent of the team can do it and why. Each agent comes with what it lacks and how many other tickets it has, and whoever can do it and has the least to do comes first. That there is such a ticket in a place that the reader cannot see is said too, unless that place is private."
+claim = "Before a ticket is given to an agent it is said that it is only a title, that someone already has one with nearly the same title, or that no agent of the team can do it and why. If one could and is paused, it is named. Each agent comes with what it lacks and how many other tickets it has, and whoever can do it and has the least to do comes first. That there is such a ticket in a place that the reader cannot see is said too, unless that place is private. Of two titles of which only one says \"not\", neither counts as the same as the other."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "what_stands_against_giving_a_ticket_is_said_before"
-limits = "One story with two agents. Only titles are compared, so the same wish in other words is missed, and so is one that is done already. Tickets that an agent has in a place that the reader cannot see are not counted. What the work may cost, and whether the budget of an agent is used up, is not said."
+limits = "One story with two agents. An agent that is held back by another one that is paused is not named. Only titles are compared, so the same wish in other words is missed, and so is one that is done already. Tickets that an agent has in a place that the reader cannot see are not counted. What the work may cost, and whether the budget of an agent is used up, is not said."
 
 [[claim]]
 supports = ["FAC-21", "TKT-25"]

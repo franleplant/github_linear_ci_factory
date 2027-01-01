@@ -26,7 +26,7 @@ mod model;
 mod ops;
 mod told;
 
-pub use against::{differs, says_the_same};
+pub use against::says_the_same;
 pub use asked::*;
 pub use belief::*;
 pub use earlier::*;

@@ -28,7 +28,7 @@ impl Alike {
         let words = tickets::memory::words(text);
         let b: Vec<&str> = words.iter().map(String::as_str).collect();
         let alike = |g: &BTreeSet<String>| rules::fleet::alike(&g.iter().map(String::as_str).collect::<Vec<_>>(), &b);
-        self.0.iter().any(|(said, g)| alike(g) && !::corrections::differs(said, text))
+        self.0.iter().any(|(said, g)| alike(g) && !rules::fleet::differs(said, text))
     }
 }
 
