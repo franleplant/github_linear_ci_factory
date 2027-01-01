@@ -454,7 +454,7 @@ Tickets are designed first for agents that work in parallel, forget everything b
 - **TKT-25 Overlapping work.** Plumbline notices when work in progress overlaps, before it meets as a merge conflict: two tickets, runs, or open pull requests that change the same code, or that appear to ask for the same thing.
   - Both holders are told, with what overlaps and what each has done so far. Starting context (TKT-15) says so as well.
   - Overlap in code comes from the changes themselves. Likeness in meaning is marked as a suggestion.
-  - Two tickets with nearly the same title are also pointed out before one of them is given to an agent while someone has the other, before they are given out together, or one after the other by themselves (FAC-21, TKT-11). Only the words of the titles are compared, so the same wish in other words is missed. Tickets that are linked, or that someone said are different, are left out.
+  - Two tickets with nearly the same title are also pointed out before one of them is given to an agent while someone has the other, before they are given out together, or one after the other by themselves (FAC-21, TKT-11). Only the words of the titles are compared, so the same wish in other words is missed. Titles of which only one says "not", or that name different numbers, do not count as the same here. People who both work on two such tickets are still told of each other's. Tickets that are linked, or that someone said are different, are left out.
   - It stops nobody. Those involved can link the tickets, put one off, or say that both should go on, after which it is not raised again unless more overlaps.
   - Someone who cannot see the other work is told only that there is some, and only where that is not itself private.
 
@@ -655,6 +655,7 @@ Checks, deployments, and agent automations are all workflows. This section cover
     - In the list of agents, those that lack nothing for the ticket come first, and of those the one with the least to do. Beside each stands what it lacks and how many other tickets it has, as far as the reader can see them.
     - What the work may cost, a budget that is used up, and the same work that is done already are not said there. Setting the assignee among the details of a ticket says none of this.
   - It points out ready tickets that no agent of the team can do, with what is missing. Someone who may do so can record there who has the skill.
+    - If an agent that could do it is only paused, both this list and the ticket itself name that agent instead. If a person paused it, whoever may let it go on does so there. Otherwise there is a link to why it is paused. An agent that is held back because another agent is paused is not named.
   - For agents that go on by themselves, it says until when and in whose name, how many tickets they took, how many are done or in review, how many they gave up, and why one takes no more.
   - It covers outside agents (FAC-4) as well, as far as their work is recorded here: tickets they hold, pull requests, messages, and questions. What is not recorded is shown as not known, and never as nothing going on. The same holds for FAC-34, FAC-36, FAC-37, and NAV-15.
 - **FAC-22 Quality.** Each workflow and agent shows results over time: how often its work was merged, reverted, sent back, or abandoned, how much human time it took, and cost per merged change.
