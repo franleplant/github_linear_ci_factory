@@ -23,15 +23,15 @@ test("a wrong guess is corrected once, for all that rests on it", async ({ brows
   const [one, two] = [await join("Rowan one"), await join("Rowan two")];
   const guess = "Berries are sold by the whole basket.";
   const ticket = async (title: string) => (await boss.use("tickets_create", { team: "rowan-yard", title, unrelated: true })).id as string;
-  const offer = async (agent: Agent, branch: string, title: string, merge: boolean) => {
+  const offer = async (agent: Agent, branch: string, title: string, merge: boolean, assumed = guess) => {
     code.fetch();
     const head = code.push(branch, { [`${branch}.ts`]: "1\n" }, title, "origin/main", { token: agent.token, email: "rowan@example.com" });
-    const { pull } = await agent.use("pulls_create", { repo: code.id, branch, title, description: "As asked.", closes: [await ticket(`${title}, please`)], unsure: { assumed: [guess] } });
+    const { pull } = await agent.use("pulls_create", { repo: code.id, branch, title, description: "As asked.", closes: [await ticket(`${title}, please`)], unsure: { assumed: [assumed] } });
     if (merge) await boss.use("pulls_merge", { pull: pull.id, head });
     return pull.id as number;
   };
   const sum = await offer(one, "sum", "Add up the berries", true);
-  await offer(two, "label", "Print the label", true);
+  await offer(two, "label", "Print the label", true, "The berries are sold by the whole basket.");
   const stock = await offer(two, "stock", "Count what is left", false);
   const bill = await ticket("Write the receipt");
   const held = await one.use("tickets_claim", { ticket: bill });
@@ -44,6 +44,8 @@ test("a wrong guess is corrected once, for all that rests on it", async ({ brows
   await page.getByRole("button", { name: "Correct it" }).click();
   const form = page.getByRole("dialog");
   for (const title of ["Add up the berries", "Print the label", "Count what is left", "Write the receipt"]) await expect(form.getByRole("checkbox", { name: title })).toBeChecked();
+  // Where it was said in other words, those are there to read.
+  await expect(form.getByText("The berries are sold by the whole basket.")).toBeVisible();
   const right = "Berries are sold by weight.";
   await form.getByRole("textbox", { name: "What holds instead" }).fill(right);
   await expect(form.getByLabel("Who hears it before they begin from now on")).toHaveValue(/team/);

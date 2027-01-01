@@ -18,16 +18,17 @@ const NOTES: usize = 10;
 /// So many agents are looked at for what they remember.
 const REMEMBER: usize = 50;
 
-/// Whether a text takes for granted what one of these does.
-pub struct Alike(Vec<BTreeSet<String>>);
+/// Whether a text takes for granted what one of these does. The opposite has nearly the same words, and is not it.
+pub struct Alike(Vec<(String, BTreeSet<String>)>);
 impl Alike {
     pub fn to<'a>(guesses: impl IntoIterator<Item = &'a String>) -> Self {
-        Alike(guesses.into_iter().map(|g| tickets::memory::words(g)).collect())
+        Alike(guesses.into_iter().map(|g| (g.clone(), tickets::memory::words(g))).collect())
     }
     pub fn is(&self, text: &str) -> bool {
         let words = tickets::memory::words(text);
         let b: Vec<&str> = words.iter().map(String::as_str).collect();
-        self.0.iter().any(|g| rules::fleet::alike(&g.iter().map(String::as_str).collect::<Vec<_>>(), &b))
+        let alike = |g: &BTreeSet<String>| rules::fleet::alike(&g.iter().map(String::as_str).collect::<Vec<_>>(), &b);
+        self.0.iter().any(|(said, g)| alike(g) && !::corrections::differs(said, text))
     }
 }
 
@@ -127,16 +128,27 @@ fn asks(v: &View, p: &Pull) -> Result<Option<String>, Fault> {
     Ok(None)
 }
 
-fn of_pull(v: &View, p: Pull, said: String) -> Result<RestsOnIt, Fault> {
+fn of_pull(v: &View, p: Pull) -> Result<RestsOnIt, Fault> {
     let stage = if p.state == State::Merged { Stage::Merged } else { Stage::Open };
     let cannot = !may(v, &p)?;
     let (about, who) = (p.subject(), p.author.member);
-    Ok(RestsOnIt { about, title: p.title, who, stage, said: Some(said), cannot, came: None, ticket: None })
+    Ok(RestsOnIt { cannot, ..RestsOnIt::new(about, p.title, who, stage) })
 }
-fn of_ticket(v: &View, t: Ticket, who: String, said: Option<String>) -> Result<RestsOnIt, Fault> {
+fn of_ticket(v: &View, t: Ticket, who: String) -> Result<RestsOnIt, Fault> {
     let cannot = v.level(&t.scope())? < Level::Write;
     let about = t.subject();
-    Ok(RestsOnIt { about, title: t.title, who, stage: Stage::AtWork, said, cannot, came: None, ticket: None })
+    Ok(RestsOnIt { cannot, ..RestsOnIt::new(about, t.title, who, Stage::AtWork) })
+}
+/// All that is put right there, each in its own words.
+fn saying(x: RestsOnIt, said: impl IntoIterator<Item = String>) -> RestsOnIt {
+    let mut all: Vec<String> = Vec::new();
+    for text in said {
+        if !all.contains(&text) {
+            all.push(text);
+        }
+    }
+    let mut all = all.into_iter();
+    RestsOnIt { said: all.next(), also_said: all.collect(), ..x }
 }
 
 /// The agents there are, those of the same teams first.
@@ -153,7 +165,7 @@ fn agents(v: &View, near: &str) -> Result<Vec<Member>, Fault> {
     Ok(all)
 }
 /// The open tickets that this agent is on and that take it for granted.
-fn at_work(v: &View, agent: &str, same: &Alike) -> Result<Vec<(Ticket, String)>, Fault> {
+fn at_work(v: &View, agent: &str, same: &Alike) -> Result<Vec<(Ticket, Vec<String>)>, Fault> {
     let mut on: BTreeMap<String, Ticket> = BTreeMap::new();
     let held = v.by::<Ticket>("holder", &(agent,), None, TICKETS)?.items;
     let given = v.by::<Ticket>("assignee", &(agent, false), None, TICKETS)?.items;
@@ -164,7 +176,8 @@ fn at_work(v: &View, agent: &str, same: &Alike) -> Result<Vec<(Ticket, String)>,
     }
     let mut found = Vec::new();
     for t in on.into_values() {
-        if let Some(said) = noted(v, &t, agent)?.into_iter().find(|a| same.is(a)) {
+        let said: Vec<String> = noted(v, &t, agent)?.into_iter().filter(|a| same.is(a)).collect();
+        if !said.is_empty() {
             found.push((t, said));
         }
     }
@@ -186,8 +199,12 @@ pub fn resting(v: &View, about: &str, guess: &str) -> Result<Resting, Fault> {
         let (all, _) = v.as_system("only whether there are more", |v| changes(v, &p, &same, assumed_on_it))?;
         (out.cut, out.unseen) = (cut, any_unseen(v, &all)?);
         let first = its.into_iter().find(|a| same.is(a)).map(|said| (p, said));
-        for (p, said) in first.into_iter().chain(others) {
-            out.items.push(of_pull(v, p, said)?);
+        for (p, _) in first.into_iter().chain(others) {
+            let known = doubts::all(v, p.id)?;
+            let end = doubts::at_end(v, &p, &known)?.assumed;
+            let shows = end.iter().any(|a| same.is(a));
+            let said: Vec<String> = open(known).chain(end).filter(|a| same.is(a)).collect();
+            out.items.push(RestsOnIt { shows, ..saying(of_pull(v, p)?, said) });
         }
     }
     // What waits in a pull request is put right there, and its ticket says so too.
@@ -200,7 +217,7 @@ pub fn resting(v: &View, about: &str, guess: &str) -> Result<Resting, Fault> {
     let (mut held, mut kept) = (Vec::new(), Vec::new());
     for a in all.iter().take(AGENTS) {
         for (t, said) in at_work(v, &a.id, &same)?.into_iter().filter(|(t, _)| !closes.contains(&t.id)) {
-            held.push(of_ticket(v, t, a.id.clone(), Some(said))?);
+            held.push(saying(of_ticket(v, t, a.id.clone())?, said));
         }
         let more = v.as_system("only whether there are more", |v| at_work(v, &a.id, &same))?;
         for (t, _) in more {
@@ -212,17 +229,13 @@ pub fn resting(v: &View, about: &str, guess: &str) -> Result<Resting, Fault> {
     out.cut |= with_memory.len() > REMEMBER;
     for a in with_memory.into_iter().take(REMEMBER) {
         let found = remembers(v, &a.id, &same)?;
-        let Some(first) = found.first() else { continue };
-        kept.push(RestsOnIt {
-            about: format!("agent:{}", a.id),
-            title: a.name.clone(),
-            who: a.id.clone(),
-            stage: Stage::Remembered,
-            said: Some(first.entry.text.clone()),
-            cannot: !found.iter().any(|m| m.can_change),
-            came: None,
-            ticket: None,
-        });
+        if found.is_empty() {
+            continue;
+        }
+        // With one of them left as it is, the agent would still believe it.
+        let cannot = !found.iter().all(|m| m.can_change);
+        let x = RestsOnIt::new(format!("agent:{}", a.id), a.name.clone(), a.id.clone(), Stage::Remembered);
+        kept.push(saying(RestsOnIt { cannot, ..x }, found.into_iter().map(|m| m.entry.text)));
     }
     out.items.extend(held.into_iter().chain(kept));
     out.items.sort_by_key(|x| x.about != about);
@@ -348,7 +361,7 @@ pub fn came(v: &View, c: &Correction, was: &PutRight) -> Result<Option<RestsOnIt
         Stage::Merged | Stage::Open => match pull(v, &was.about)? {
             Some(p) => {
                 let came = if was.stage == Stage::Open { Some(since(v, &p, was)?) } else { None };
-                RestsOnIt { stage: was.stage, came, ..of_pull(v, p, String::new())? }
+                RestsOnIt { stage: was.stage, came, ..of_pull(v, p)? }
             }
             None => return Ok(None),
         },
@@ -356,7 +369,7 @@ pub fn came(v: &View, c: &Correction, was: &PutRight) -> Result<Option<RestsOnIt
             Some(t) => {
                 let came = Some(on_ticket(v, &t, was.at)?);
                 let who = whose(&t).cloned().unwrap_or_default();
-                RestsOnIt { came, ..of_ticket(v, t, who, None)? }
+                RestsOnIt { came, ..of_ticket(v, t, who)? }
             }
             None => return Ok(None),
         },
@@ -371,12 +384,9 @@ pub fn came(v: &View, c: &Correction, was: &PutRight) -> Result<Option<RestsOnIt
                 false if memory::may_teach(v, &id)? && !memory::knows(v, &id, &c.text)? => Came::Dropped,
                 false => return Ok(None),
             };
-            let (about, title, who) = (was.about.clone(), m.name, id);
-            let (stage, came) = (Stage::Remembered, Some(came));
-            RestsOnIt { about, title, who, stage, said: None, cannot: false, came, ticket: None }
+            RestsOnIt { came: Some(came), ..RestsOnIt::new(was.about.clone(), m.name, id, Stage::Remembered) }
         }
     };
-    x.said = None;
     if was.stage == Stage::Merged {
         // Whoever cannot see the ticket is told only that it was sent there.
         let t = was.ticket.as_ref().map(|t| v.get::<Ticket>(t)).transpose()?.flatten();

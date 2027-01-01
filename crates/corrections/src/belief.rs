@@ -48,6 +48,13 @@ pub struct RestsOnIt {
     /// What was taken for granted there, in the words that it has there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub said: Option<String>,
+    /// More that was taken for granted there in other words, and is put right with it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also_said: Vec<String>,
+    /// Only its agent said it, at the end, where not everyone can read it. Putting it right shows these words to
+    /// everyone who can read the pull request.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub shows: bool,
     /// You cannot put it right: you may not write there.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cannot: bool,
@@ -57,6 +64,12 @@ pub struct RestsOnIt {
     /// The ticket in which a merged change is repaired.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ticket: Option<String>,
+}
+impl RestsOnIt {
+    pub fn new(about: String, title: String, who: String, stage: BeliefStage) -> Self {
+        let (said, also_said, shows, cannot) = (None, vec![], false, false);
+        RestsOnIt { about, title, who, stage, said, also_said, shows, cannot, came: None, ticket: None }
+    }
 }
 #[derive(Default)]
 pub struct Resting {
@@ -180,10 +193,11 @@ pub struct PutRightIn {
     /// What was taken for granted there, word for word.
     #[serde(default)]
     pub guess: Option<String>,
-    /// What holds instead, as you would tell an agent.
+    /// What holds instead, as you would tell an agent. With a correction, the text that you read there: it is
+    /// refused if that says something else by now.
     #[serde(default)]
     pub text: Option<String>,
-    /// Instead of these three: a correction that says it already. Then more is put right because of it.
+    /// Instead of `about` and `guess`: a correction that says it already. Then more is put right because of it.
     #[serde(default)]
     pub correction: Option<String>,
     /// What to put right, as `corrections.same_belief` names it.
@@ -205,10 +219,13 @@ impl Command for SetRight {
             ));
         }
         let mut c = match (i.correction, i.about, i.guess, i.text) {
-            (Some(id), None, None, None) => {
+            (Some(id), None, None, Some(read)) => {
                 let c = find(tx, &id)?;
                 if c.ended.is_some() {
                     return Err(Fault::conflict("This was retired, so it does not hold any more."));
+                }
+                if c.text != read.trim() {
+                    return Err(Fault::conflict("Its text changed since you read it. Read it again."));
                 }
                 c
             }
@@ -217,7 +234,11 @@ impl Command for SetRight {
                 let id = tx.new_id();
                 propose(tx, id, about, text(&says)?, Some(guess))?
             }
-            _ => return Err(Fault::invalid("Give `about`, `guess` and `text`, or a correction.")),
+            _ => {
+                return Err(Fault::invalid(
+                    "Give `about`, `guess` and `text`, or a correction and its `text` as you read it.",
+                ));
+            }
         };
         let Some(guess) = c.guess.clone() else {
             return Err(Fault::conflict("This correction is not about something that was taken for granted."));
@@ -232,6 +253,16 @@ impl Command for SetRight {
         if rest.len() < work.len() {
             return Err(Fault::conflict(
                 "Some of these no longer rest on it, or someone put them right a moment ago. Read corrections.same_belief again and choose among those.",
+            ));
+        }
+        let cannot: Vec<&str> = rest.iter().filter(|x| x.cannot).map(|x| x.about.as_str()).collect();
+        if !cannot.is_empty() {
+            return Err(Fault::refuse(
+                RefusalCode::Forbidden,
+                format!(
+                    "You cannot change these: {}. Leave them out, and ask someone who can write there.",
+                    cannot.join(", ")
+                ),
             ));
         }
         if let Some(at) = i.keep {

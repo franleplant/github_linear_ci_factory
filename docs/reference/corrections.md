@@ -455,7 +455,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {about, title, who, stage, said, cannot, came, ticket} | What you asked about first. For a correction, what was put right already has `came`. |
+| `items` | list of {about, title, who, stage, said, also_said, shows, cannot, came, ticket} | What you asked about first. For a correction, what was put right already has `came`. |
 | `unseen` | yes or no | More rests on it, and you cannot see what. |
 | `cut` | yes or no | Not everything was looked through. |
 | `choices` | list of {at, team, reaches, may} | Where the correction can be kept for all that begins later. Empty if you asked with a correction. |
@@ -484,8 +484,8 @@ It takes:
 |---|---|---|
 | `about` | text | Optional. Where it was taken for granted, such as `pull:12`. Leave it out if you give a correction. |
 | `guess` | text | Optional. What was taken for granted there, word for word. |
-| `text` | text | Optional. What holds instead, as you would tell an agent. |
-| `correction` | text | Optional. Instead of these three: a correction that says it already. Then more is put right because of it. |
+| `text` | text | Optional. What holds instead, as you would tell an agent. With a correction, the text that you read there: it is refused if that says something else by now. |
+| `correction` | text | Optional. Instead of `about` and `guess`: a correction that says it already. Then more is put right because of it. |
 | `work` | list of text | What to put right, as `corrections.same_belief` names it. |
 | `keep` | memory\|instructions\|{guidance}\|team\|everyone\|{rule} | Optional. Where to keep it for all that begins later: one of the `choices`. If left out, it can be chosen afterwards. |
 | `team` | text | Optional. The team of that choice, if it is for one. |

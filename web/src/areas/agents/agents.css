@@ -533,6 +533,7 @@
 .belief { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; column-gap: var(--s2); overflow-wrap: anywhere; }
 .belief > input { inline-size: 18px; block-size: 18px; margin: 3px; }
 .belief > label { min-block-size: 24px; align-content: center; }
+.belief > label > q, .belief-shows { display: block; }
 .belief > a { min-block-size: 24px; min-inline-size: 24px; align-content: center; }
 .belief-came { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
 .belief-came li > :first-child { min-inline-size: 11rem; }
