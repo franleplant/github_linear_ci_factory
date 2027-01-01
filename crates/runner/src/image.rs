@@ -15,6 +15,8 @@ use std::time::{Duration, Instant, SystemTime};
 const UNUSED: Duration = Duration::from_secs(7 * 24 * 3600);
 /// How long a name such as `node:22` is taken to mean the same image.
 const FRESH: Duration = Duration::from_secs(600);
+/// A registry that does not answer once in a while is asked again, and one that says no is not.
+const AGAIN: &str = "--retry-times=2";
 
 #[derive(Clone, Debug)]
 pub struct Image {
@@ -56,7 +58,7 @@ impl Images {
             (None, _) => {
                 let out = self.from(name, |from| {
                     let mut c = Command::new("skopeo");
-                    c.args(["inspect", "--no-tags", "--format", "{{.Digest}}", from]);
+                    c.args(["inspect", AGAIN, "--no-tags", "--format", "{{.Digest}}", from]);
                     run(&mut c, &format!("Looking up the image {name}"), go_on)
                 })?;
                 String::from_utf8_lossy(&out.stdout).lines().last().unwrap_or_default().trim().to_owned()
@@ -107,7 +109,7 @@ impl Images {
         self.from(&format!("{plain}@{digest}"), |from| {
             let mut c = Command::new("skopeo");
             // Which images to trust is decided by the workflow, which names them.
-            c.args(["--insecure-policy", "copy", "--quiet", from, &place]);
+            c.args(["--insecure-policy", "copy", AGAIN, "--quiet", from, &place]);
             run(&mut c, &format!("Fetching the image {name}"), go_on)
         })?;
 
@@ -156,4 +158,31 @@ fn read(at: &Path, digest: String) -> Result<Image> {
         at: p["cwd"].as_str().unwrap_or("/").to_owned(),
         env,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::TcpListener;
+
+    #[test]
+    fn a_registry_that_breaks_off_is_asked_again() {
+        let registry = TcpListener::bind("127.0.0.1:0").unwrap();
+        let name = format!("{}/shop:1", registry.local_addr().unwrap());
+        // It hangs up each time, which looks like trouble on the way and not like a no.
+        let times = std::sync::Arc::new(Mutex::new(0));
+        let heard = times.clone();
+        std::thread::spawn(move || {
+            for one in registry.incoming() {
+                drop(one);
+                *heard.lock().unwrap() += 1;
+            }
+        });
+        let dir = std::env::temp_dir().join(format!("images-{}", std::process::id()));
+        let images = Images::open(&dir, Users::One, None).unwrap();
+        let said = images.get(&name, &|| true).unwrap_err();
+        fs::remove_dir_all(&dir).unwrap();
+        assert!(matches!(said, Trouble::Failed(_)), "{said:?}");
+        assert!(*times.lock().unwrap() >= 3, "asked {} times", times.lock().unwrap());
+    }
 }
