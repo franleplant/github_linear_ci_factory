@@ -969,6 +969,13 @@ export type BehindSponsor = {
   /** Questions and flags of these agents that have waited for more than a day. */
   waiting: (string)[];
 };
+/** Another change to know of before someone lets one go. */
+export type Beside = {
+  how: BesideHow;
+  /** The number of the other one. */
+  pull: number;
+};
+export type BesideHow = "sent_back" | "same_lines" | "same_wish" | "somewhat_alike";
 export type Better = "first" | "second" | "same";
 /** Who may not take part at a place, or in the whole organization. They still read what they could read. The same for their agents. */
 export type Block = {
@@ -4816,6 +4823,8 @@ export type Listed = {
   doubtful?: Doubtful | null;
   /** With `waiting`: the agent that made it is not done yet, so it may still say that something is left. */
   at_work?: boolean;
+  /** With `waiting`: another change to know of before you let this one go. See `overlaps.list`. */
+  beside?: Beside | null;
 };
 /** A way of looking at tickets that someone keeps. */
 export type ListedView = {

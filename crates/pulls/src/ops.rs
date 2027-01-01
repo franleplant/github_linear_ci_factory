@@ -8,7 +8,7 @@ use crate::kept;
 use crate::life::{self, act, save};
 use crate::model::*;
 use crate::named;
-use crate::others::{About, InShort, Merges, others};
+use crate::others::{About, Beside, BesideHow, InShort, Merges, others};
 use crate::ready::{self, Asking, Counted, Item};
 use crate::templates;
 use code::map::How;
@@ -425,6 +425,17 @@ pub struct Listed {
     /// With `waiting`: the agent that made it is not done yet, so it may still say that something is left.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub at_work: bool,
+    /// With `waiting`: another change to know of before you let this one go. See `overlaps.list`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beside: Option<Beside>,
+}
+fn beside(v: &View, p: &Pull) -> Result<Option<Beside>, Fault> {
+    if let Some(b) = ready::below(v, p)?
+        && count::sent_back(v, &b)?
+    {
+        return Ok(Some(Beside { how: BesideHow::SentBack, pull: b.id }));
+    }
+    (others(v)?.beside)(v, p)
 }
 /// Why a change is not to be let go without reading it. The most serious one is named.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -548,6 +559,7 @@ impl Query for List {
                 asked_at: waits.map(|w| w.0),
                 merges: waits.and_then(|w| w.1),
                 doubtful: waits.map_or(Ok(None), |_| doubtful(v, &pull))?,
+                beside: waits.map_or(Ok(None), |_| beside(v, &pull))?,
                 at_work: waits.map_or(Ok(false), |_| (others(v)?.at_work)(v, &pull))?,
                 pull: seen(v, pull)?.0,
             });

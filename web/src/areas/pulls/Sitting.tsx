@@ -1,10 +1,10 @@
 // Many reviews in one sitting: which of them need a careful look, and which are small enough to be
 // read one below the other (PR-1, PR-5).
-import type { Doubtful, EvidenceBrief, Listed } from "../../api/ops.gen";
+import type { Beside, Doubtful, EvidenceBrief, Listed } from "../../api/ops.gen";
 import { org, useRead } from "../../api/client";
 import { useRef } from "react";
 import { rich, t } from "../../text";
-import { StatusMark, holdsUp } from "../../ui";
+import { StatusMark, Tag, holdsUp } from "../../ui";
 
 /** The most lines and files that are read in one go. */
 const LINES = 60;
@@ -19,7 +19,7 @@ export const piles: Record<Pile, string> = { careful: t("Look closely"), usual: 
 const troubled = (b: EvidenceBrief | undefined): boolean => b !== undefined && (b.failing > 0 || b.weakened > 0 || b.disputed > 0);
 
 function pileOf(x: Listed, brief: EvidenceBrief | undefined): Pile {
-  if (x.weight?.risk === "high" || x.pull.content.untrusted || x.doubtful || troubled(brief)) return "careful";
+  if (x.weight?.risk === "high" || x.pull.content.untrusted || x.doubtful || (x.beside && x.beside.how !== "somewhat_alike") || troubled(brief)) return "careful";
   const little = x.size != null && x.size.files <= FILES && x.size.added + x.size.removed <= LINES;
   const shown = x.weight?.risk === "low" || (x.weight?.risk === "medium" && brief !== undefined && holdsUp(brief));
   // Until its agent is done, it may still say that something is left.
@@ -69,28 +69,50 @@ const doubts: Record<Doubtful, string> = {
   guessed: t("It rests on a guess"),
 };
 
-/** Why it needs a careful look, if that is because of what it changes, where it comes from, or what its agent said. */
-export function Careful(p: { of: Pick<Listed, "weight" | "pull" | "doubtful" | "at_work"> }) {
-  const { weight, pull, doubtful } = p.of;
-  const why = weight?.because[0];
-  const doubt = !doubtful ? (
-    p.of.at_work && (
-      <StatusMark mark="half" tone="active">
-        {t("Its agent is not done yet")}
-      </StatusMark>
-    )
+/** Another change to know of first, by its number. */
+const besides: Record<Beside["how"], (other: string) => string> = {
+  sent_back: (other) => t("Builds on {other}, which was sent back", { other }),
+  same_lines: (other) => t("Changes the same lines as {other}", { other }),
+  same_wish: (other) => t("Seems to do the same as {other}", { other }),
+  somewhat_alike: (other) => t("Much like {other}", { other }),
+};
+
+/** What to know of another change. That two titles are a little alike is only a hint. */
+export function BesideOther(p: { of: Pick<Listed, "beside"> }) {
+  const { beside } = p.of;
+  if (!beside) return null;
+  const said = besides[beside.how](`#${beside.pull}`);
+  return beside.how === "somewhat_alike" ? (
+    <Tag>{said}</Tag>
   ) : (
-    <StatusMark mark={doubtful === "failed" ? "failed" : "warn"} tone={doubtful === "failed" ? "bad" : "wait"}>
-      {doubts[doubtful]}
+    <StatusMark mark="warn" tone="wait">
+      {said}
     </StatusMark>
   );
-  if (!why && !pull.content.untrusted) return doubt || null;
+}
+
+/** Why it needs a careful look, if that is because of what it changes, where it comes from, what its agent said, or another change. */
+export function Careful(p: { of: Pick<Listed, "weight" | "pull" | "doubtful" | "at_work" | "beside"> }) {
+  const { weight, pull, doubtful, at_work } = p.of;
+  const why = weight?.because[0];
   return (
     <>
-    <StatusMark mark="warn" tone="wait">
-      {!why ? t("Comes from outside") : why.reason ? rich("Critical: {why}", { why: <bdi key="why">{why.reason}</bdi> }) : rich("Changes how things are judged: {path}", { path: <bdi key="path">{why.path}</bdi> })}
-    </StatusMark>
-    {doubt}
+      {(why || pull.content.untrusted) && (
+        <StatusMark mark="warn" tone="wait">
+          {!why ? t("Comes from outside") : why.reason ? rich("Critical: {why}", { why: <bdi key="why">{why.reason}</bdi> }) : rich("Changes how things are judged: {path}", { path: <bdi key="path">{why.path}</bdi> })}
+        </StatusMark>
+      )}
+      {doubtful && (
+        <StatusMark mark={doubtful === "failed" ? "failed" : "warn"} tone={doubtful === "failed" ? "bad" : "wait"}>
+          {doubts[doubtful]}
+        </StatusMark>
+      )}
+      {at_work && !doubtful && (
+        <StatusMark mark="half" tone="active">
+          {t("Its agent is not done yet")}
+        </StatusMark>
+      )}
+      <BesideOther of={p.of} />
     </>
   );
 }

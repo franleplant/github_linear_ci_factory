@@ -31,6 +31,21 @@ pub fn above(v: &View, p: &Pull) -> Result<Vec<Pull>, Fault> {
     let all = v.by::<Pull>("into", &(&p.repo, &p.from.branch), None, usize::MAX)?.items;
     Ok(all.into_iter().filter(|a| a.id != p.id).collect())
 }
+/// The same, and those that go into theirs, however high it is.
+pub fn all_above(v: &View, p: &Pull) -> Result<Vec<Pull>, Fault> {
+    let (mut all, mut seen) = (above(v, p)?, BTreeSet::from([p.id]));
+    let mut at = 0;
+    while let Some(next) = all.get(at).cloned() {
+        at += 1;
+        if seen.insert(next.id) {
+            let more = above(v, &next)?;
+            all.extend(more.into_iter().filter(|m| !seen.contains(&m.id)));
+        }
+    }
+    let mut once = BTreeSet::new();
+    all.retain(|a| a.id != p.id && once.insert(a.id));
+    Ok(all)
+}
 
 enum Taken {
     /// It was all there already.

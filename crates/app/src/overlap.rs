@@ -3,6 +3,7 @@
 
 use ::pulls::Pull;
 use ::pulls::change::{repo, tip};
+use ::pulls::others::{Beside, BesideHow};
 use code::Repo;
 use code::packs::{Reader, fault};
 use kernel::*;
@@ -252,8 +253,26 @@ fn tell(tx: &mut Tx, overlap: &str, side: &str) -> Result<(), Fault> {
         at_work(tx, side, &words(&t))
     })
 }
+/// What whoever builds on a change hears when it is sent back.
+pub const BELOW: &str = "Changes were asked for in the pull request that this builds on. Read them there, because this may have to change too.";
+/// Another open change that the reader may see, and that changes the same lines or seems to do the same, if nobody
+/// has said how both go on.
+pub fn beside(v: &View, p: &Pull) -> Result<Option<Beside>, Fault> {
+    let mut all = Vec::new();
+    for o in overlap::overlaps(v, &p.subject())?.items.into_iter().filter(|o| o.open) {
+        let how = match o.alike {
+            _ if !o.code.is_empty() => BesideHow::SameLines,
+            Some(a) if a >= overlap::TWICE => BesideHow::SameWish,
+            _ => BesideHow::SomewhatAlike,
+        };
+        let pulls = o.other.pulls.iter().filter_map(|s| s.strip_prefix("pull:")?.parse().ok());
+        all.extend(pulls.filter(|n| *n != p.id).map(|pull| Beside { how, pull }));
+    }
+    all.sort_by_key(|b| (b.how as u8, b.pull));
+    Ok(all.into_iter().next())
+}
 /// Tells the runs that are for one side.
-fn at_work(tx: &mut Tx, side: &str, words: &str) -> Result<(), Fault> {
+pub(crate) fn at_work(tx: &mut Tx, side: &str, words: &str) -> Result<(), Fault> {
     let do_it = tx.service::<Workers>().copied().unwrap_or_default();
     let runs = match side.split_once(':') {
         Some(("ticket", id)) => (do_it.runs)(tx, id)?.into_iter().filter(|r| !r.is_over).map(|r| r.id).collect(),

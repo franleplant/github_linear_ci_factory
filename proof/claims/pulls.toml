@@ -660,6 +660,15 @@ check = "whoever answers for agents lets their good changes go together, and a g
 limits = "Four changes of two agents played by a script, in documents only, in Chromium. Only a gap or a guess that the agent names is known: one it does not mention, or mentions only in prose, is not. Merging through the queue from that page is not shown."
 
 [[claim]]
+supports = ["PR-12", "PR-13", "TKT-25"]
+claim = "In the list of changes that wait for someone, each that changes the same lines as another open one, or builds on one that was sent back, names the other and is not among those to let go together. The agent that built on it is told. Once somebody says which of two goes first, neither stands out."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/does-not-fit.spec.ts"
+check = "whoever lets many changes go sees which of them do not fit together"
+limits = "Four changes of four agents played by a script, in documents only, in Chromium. Two that say opposite things in different files are noticed only if the titles of their tickets are alike. Only the first such other change is named."
+
+[[claim]]
 supports = ["PR-1", "EV-12"]
 claim = "Each review that waits says how careful a look it needs: little for documents and tests alone, most for critical code and for files that decide how changes are judged, with the reason. A change that takes the mark away is still held to it, and new commits are weighed again."
 level = "tested"
