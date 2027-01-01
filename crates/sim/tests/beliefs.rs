@@ -108,9 +108,10 @@ fn what_is_wrong_is_said_once_and_each_hears_it_where_it_stands() {
     let other = refused(s.l.ask(&boss, "corrections.set_right", right(json!([p(sum), p(hours)]))));
     assert!(other.contains("no longer rest on it"), "{other}");
     // Whoever can only read sees it and can put none of it right.
-    let rea = s.l.member("Rea", "person", "read");
+    let rea = Actor { in_person: true, ..s.l.member("Rea", "person", "read") };
     assert!(s.rests(&rea, ask.clone()).values().all(|x| x["cannot"] == true));
-    refused(s.l.ask(&rea, "corrections.set_right", right(json!([p(sum)]))));
+    let why = refused(s.l.ask(&rea, "corrections.set_right", right(json!([p(sum)]))));
+    assert!(why.contains("cannot change these"), "{why}");
 
     s.l.now += 60_000;
     let c = s.ok("corrections.set_right", right(json!([p(sum), p(tip), t(&bill)])));
@@ -155,7 +156,10 @@ fn what_is_wrong_is_said_once_and_each_hears_it_where_it_stands() {
     assert_eq!([says(&all, p(sum)), says(&all, t(&bill))], ["at_it", "at_it"]);
 
     // The one that was left out is put right with the same correction, and only once.
-    let more = json!({ "correction": c["id"], "work": [p(off)] });
+    let more = json!({ "correction": c["id"], "text": RIGHT, "work": [p(off)] });
+    let old = json!({ "correction": c["id"], "text": "What it said before.", "work": [p(off)] });
+    let changed = refused(s.l.ask(&boss, "corrections.set_right", old));
+    assert!(changed.contains("changed since you read it"), "{changed}");
     s.ok("corrections.set_right", more.clone());
     assert_ne!(s.ok("tickets.get", json!({ "ticket": off_t }))["ticket"]["category"], "done");
     refused(s.l.ask(&boss, "corrections.set_right", more));
@@ -177,7 +181,30 @@ fn what_is_wrong_is_said_once_and_each_hears_it_where_it_stands() {
     assert_eq!(came(&mut s).get(&p(late)), Some(&Value::Null));
     s.ok("corrections.retire", json!({ "correction": c["id"], "why": "No cents after all." }));
     assert!(!came(&mut s).contains_key(&p(late)));
-    refused(s.l.ask(&boss, "corrections.set_right", json!({ "correction": c["id"], "work": [p(late)] })));
+    refused(s.l.ask(
+        &boss,
+        "corrections.set_right",
+        json!({ "correction": c["id"], "text": "Keep two digits of cents.", "work": [p(late)] }),
+    ));
+}
+
+/// The opposite has nearly the same words. Whoever assumed that was right, and keeps what they did.
+#[test]
+fn whoever_assumed_the_opposite_is_left_alone() {
+    let mut s = Shop::new();
+    let ada = s.l.member("Ada one", "agent", "write");
+    s.ok("access.give", json!({ "place": "team:core", "to": { "member": ada.member }, "level": "write" }));
+    let guess = "Prices are whole pesos.";
+    let (sum, _) = s.pull(&ada, "Add up the order", guess, true);
+    let (not, _) = s.pull(&ada, "Work out the discount", "Prices are not whole pesos.", true);
+    let (words, _) = s.pull(&ada, "Suggest a tip", "The prices are in whole pesos.", false);
+    let boss = s.boss.clone();
+    let found = s.rests(&boss, json!({ "about": format!("pull:{sum}"), "guess": guess }));
+    let keys: Vec<&String> = found.keys().collect();
+    assert_eq!(keys, [&format!("pull:{sum}"), &format!("pull:{words}")], "{not}: {found:?}");
+    assert_eq!(found[&format!("pull:{words}")]["said"], "The prices are in whole pesos.");
+    // Everyone who can read the pull request has read these words already.
+    assert!(found.values().all(|x| x.get("shows").is_none()), "{found:?}");
 }
 
 /// What an agent remembers reaches every task it begins, so it is put right there too, only by those who may.
@@ -213,10 +240,15 @@ fn an_agent_remembers_what_is_right_instead() {
     s.ok("code.set_visibility", json!({ "repo": repo, "visibility": "private", "confirm": "shop" }));
     refused(s.l.ask(&zoe, "corrections.same_belief", ask.clone()));
 
-    let c = s.ok(
-        "corrections.set_right",
-        json!({ "about": format!("pull:{sum}"), "guess": GUESS, "text": RIGHT, "work": [about] }),
-    );
+    // What cannot be changed is refused, and not written down as if it had been.
+    let right = json!({ "about": format!("pull:{sum}"), "guess": GUESS, "text": RIGHT, "work": [about] });
+    s.ok("code.set_visibility", json!({ "repo": repo, "visibility": "organization", "confirm": "shop" }));
+    let rea = Actor { in_person: true, ..s.l.member("Rea", "person", "read") };
+    assert_eq!(s.rests(&rea, ask.clone())[&about]["cannot"], true);
+    let why = refused(s.l.ask(&rea, "corrections.set_right", right.clone()));
+    assert!(why.contains("cannot change these") && why.contains(&about), "{why}");
+
+    let c = s.ok("corrections.set_right", right);
     // Nobody said yet where to keep it for others.
     assert_eq!(c["state"], "proposed");
     let all = s.ok("agents.memory", json!({ "agent": helper }))["items"].clone();

@@ -6348,6 +6348,10 @@ fn what_an_agent_left_or_guessed_stands_on_its_pull_request_before_anyone_merges
     // What it said on the pull request itself is there already.
     let page = o.ok(&o.owner, "pulls.get", json!({ "pull": 1 }));
     assert_eq!(page["at_end"], json!({ "left": ["The emails."], "assumed": ["Dots for thousands."] }), "{page}");
+    // Calling it wrong puts these words on the pull request, which is said before.
+    let ask = json!({ "about": "pull:1", "guess": "Dots for thousands." });
+    let rests = o.ok(&o.owner, "corrections.same_belief", ask);
+    assert_eq!((&rests["items"][0]["about"], &rests["items"][0]["shows"]), (&json!("pull:1"), &json!(true)), "{rests}");
     // Only what it really said can be settled, and then the ticket says so and it is asked no more.
     let settle = |said: &str| json!({ "pull": 1, "said": said });
     assert!(o.here(10, &o.owner, "pulls.settle_assumption", settle("Commas.")).is_err());

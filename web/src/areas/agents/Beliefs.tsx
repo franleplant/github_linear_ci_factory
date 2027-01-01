@@ -22,8 +22,11 @@ function happens(stage: BeliefStage): string {
   }
 }
 
+/** Words can be alike and mean something else, so whoever decides reads them. */
+const inOtherWords = (x: RestsOnIt, guess: string) => [x.said ?? guess, ...(x.also_said ?? [])].filter((said) => said.trim() !== guess.trim());
+
 /** Ticked from the start, because all of it rests on what is wrong. */
-function Resting(p: { items: RestsOnIt[]; off: string[]; onOff: (off: string[]) => void; first?: string }) {
+function Resting(p: { guess: string; items: RestsOnIt[]; off: string[]; onOff: (off: string[]) => void; first?: string }) {
   const { items, off } = p;
   const names = useMembers();
   return (
@@ -44,10 +47,14 @@ function Resting(p: { items: RestsOnIt[]; off: string[]; onOff: (off: string[]) 
                   checked={!x.cannot && !off.includes(x.about)}
                   onChange={(e) => p.onOff(e.target.checked ? off.filter((a) => a !== x.about) : [...off, x.about])}
                 />
-                <label htmlFor={`rests-${x.about}`} title={x.said ?? undefined}>
+                <label htmlFor={`rests-${x.about}`}>
                   <bdi>{x.title}</bdi>
                   {x.stage !== "remembered" && <span className="muted"> · {names.get(x.who)?.name}</span>}
                   {x.cannot && <span className="muted"> · {t("you cannot change this")}</span>}
+                  {inOtherWords(x, p.guess).map((said) => (
+                    <q key={said} className="muted small" dir="auto">{said}</q>
+                  ))}
+                  {x.shows && !x.cannot && <span className="belief-shows muted small">{t("Shows its words to everyone who can read the pull request.")}</span>}
                 </label>
                 {x.about !== p.first && (
                   <Link to={`/at/${x.about}`} className="small" aria-label={t("Open {title}", { title: x.title })}>
@@ -140,7 +147,7 @@ function Everywhere(p: Parameters<typeof Right>[0] & { items: RestsOnIt[]; choic
         <s dir="auto">{p.guess}</s>
       </p>
       <TextField name="text" label={t("What holds instead")} hint={t("Agents read exactly this.")} rows={2} maxLength={1000} required autoFocus />
-      <Resting items={p.items} off={off} onOff={setOff} first={p.about} />
+      <Resting guess={p.guess} items={p.items} off={off} onOff={setOff} first={p.about} />
       <More unseen={p.unseen} cut={p.cut} />
       <SelectField name="keep" label={t("Who hears it before they begin from now on")} options={keep} />
     </Form>
@@ -167,11 +174,11 @@ function Came(p: { of: RestsOnIt }) {
 
 /** On the page of the correction: what came of each, and what rests on the guess and nobody put right. */
 export function WhatRestedOnIt(p: { of: CorrectionOut }) {
-  const { id, guess } = p.of;
+  const { id, guess, text } = p.of;
   const read = useRead("corrections.same_belief", { correction: id }, guess != null);
   const [off, setOff] = useState<string[]>([]);
   const x = read.data;
-  if (!x) return null;
+  if (!x || guess == null) return null;
   const said = x.items.filter((i) => i.came);
   const left = x.items.filter((i) => !i.came);
   const work = chosen(left, off);
@@ -180,8 +187,8 @@ export function WhatRestedOnIt(p: { of: CorrectionOut }) {
     <>
       {left.length > 0 && (
         <Section title={said.length > 0 ? t("Still rests on it") : t("What rests on it")}>
-          <Form op="corrections.set_right" editing={undefined} submit={plural(work.length, { one: "Put {n} right", other: "Put {n} right" })} input={() => ({ correction: id, work })} onDone={() => setOff([])}>
-            <Resting items={left} off={off} onOff={setOff} />
+          <Form op="corrections.set_right" editing={undefined} submit={plural(work.length, { one: "Put {n} right", other: "Put {n} right" })} input={() => ({ correction: id, text, work })} onDone={() => setOff([])}>
+            <Resting guess={guess} items={left} off={off} onOff={setOff} />
           </Form>
         </Section>
       )}

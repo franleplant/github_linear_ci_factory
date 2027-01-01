@@ -7491,6 +7491,10 @@ export type RestsOnIt = {
   stage: BeliefStage;
   /** What was taken for granted there, in the words that it has there. */
   said?: string | null;
+  /** More that was taken for granted there in other words, and is put right with it. */
+  also_said?: (string)[];
+  /** Only its agent said it, at the end, where not everyone can read it. Putting it right shows these words to everyone who can read the pull request. */
+  shows?: boolean;
   /** You cannot put it right: you may not write there. */
   cannot?: boolean;
   /** Once a person said what is right there. */
@@ -15417,9 +15421,9 @@ export interface Ops {
   about?: string | null;
   /** What was taken for granted there, word for word. */
   guess?: string | null;
-  /** What holds instead, as you would tell an agent. */
+  /** What holds instead, as you would tell an agent. With a correction, the text that you read there: it is refused if that says something else by now. */
   text?: string | null;
-  /** Instead of these three: a correction that says it already. Then more is put right because of it. */
+  /** Instead of `about` and `guess`: a correction that says it already. Then more is put right because of it. */
   correction?: string | null;
   /** What to put right, as `corrections.same_belief` names it. */
   work: (string)[];

@@ -11,9 +11,13 @@ pub fn same(a: &str, b: &str) -> bool {
 /// They are about the same thing and do not say the same: only one of them says "not", or they name
 /// different numbers.
 pub fn against(a: &str, b: &str) -> bool {
+    same(a, b) && differs(a, b)
+}
+/// For two texts about the same: only one of them says "not", or they name different numbers.
+pub fn differs(a: &str, b: &str) -> bool {
     // A number that only one of them names is mostly an example.
     let (m, n) = (numbers(a), numbers(b));
-    same(a, b) && (says_no(a) != says_no(b) || (!m.is_empty() && !n.is_empty() && m != n))
+    says_no(a) != says_no(b) || (!m.is_empty() && !n.is_empty() && m != n)
 }
 /// They say the same, in other words.
 pub fn says_the_same(a: &str, b: &str) -> bool {
