@@ -85,11 +85,31 @@ fn same_guess(v: &View, pull: u64) -> Result<Alike, Fault> {
     if guesses.is_empty() {
         return Ok(Alike::default());
     }
-    let seen = resting_on(v, &p, &guesses)?;
-    let all = v.as_system("only whether there are more", |v| Ok(resting_on(v, &p, &guesses)?.len()))?;
-    Ok(Alike { more: all > seen.len(), seen })
+    let seen = resting_on(v, &p, &guesses, assumed)?;
+    // What an agent said where the reader may know nothing of its run stays there, so only what stands on the other
+    // change itself counts.
+    let on_it = |v: &View, o: &Pull| {
+        let open = doubts::all(v, o.id)?.into_iter();
+        Ok(open.filter(|d| d.kind == DoubtKind::Assumed && d.settled.is_none()).map(|d| d.text).collect())
+    };
+    let all = v.as_system("only whether there are more", |v| resting_on(v, &p, &guesses, on_it))?;
+    let mut more = false;
+    for id in all.iter().filter_map(|g| number(&g.pull)) {
+        if v.get::<Pull>(&id)?.is_none() {
+            let place = v.as_system("whether it is private", |v| Ok(v.get::<Pull>(&id)?.map(|o| o.scope())))?;
+            if let Some(place) = place {
+                more |= !tickets::overlap::is_private(v, &place)?;
+            }
+        }
+    }
+    Ok(Alike { more, seen })
 }
-fn resting_on(v: &View, p: &Pull, guesses: &[String]) -> Result<Vec<SameGuess>, Fault> {
+fn resting_on(
+    v: &View,
+    p: &Pull,
+    guesses: &[String],
+    assumed: impl Fn(&View, &Pull) -> Result<Vec<String>, Fault>,
+) -> Result<Vec<SameGuess>, Fault> {
     let of = |text: &str| tickets::memory::words(text);
     let guesses: Vec<BTreeSet<String>> = guesses.iter().map(|g| of(g)).collect();
     let same = |text: &str| {

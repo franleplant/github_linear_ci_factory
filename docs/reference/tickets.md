@@ -164,7 +164,7 @@ It answers:
 |---|---|---|
 | `tickets` | list of text | Such as `ticket:k3f9`, as far as you may see them. |
 | `same_guess` | list of {pull, title, by, assumed, merged} | Optional. Once something speaks against it, because it brought one of these or is being taken back: the other changes whose author assumed the same. They may be wrong in the same way. |
-| `same_guess_unseen` | yes or no | Optional. There are more of those that you cannot see. |
+| `same_guess_unseen` | yes or no | Optional. There are more of those that you cannot see. Nothing says so of what is in a private place. |
 
 ```sh
 plumbline tickets brought-by $PULL
