@@ -7,6 +7,7 @@ use crate::ready::{self, Asking, Standing};
 use code::Repo;
 use code::gate::{self, Move, Through};
 use code::model::HEADS;
+use kernel::op::RefusalCode;
 use kernel::*;
 use objects::{Oid, walk};
 use rules::pulls::{self as rule, Cause, Moving, Refused};
@@ -384,6 +385,19 @@ pub(crate) fn look_now(tx: &mut Tx, payload: &serde_json::Value) -> Result<(), F
 /// Takes it out of the queue because it is no longer what was queued (MQ-14).
 pub(crate) fn unqueue(tx: &mut Tx, p: &mut Pull, reason: &str) -> Result<(), Fault> {
     if p.state == State::Queued { by_itself(tx, p, Cause::LeftQueue, Some(reason.into())) } else { Ok(()) }
+}
+
+/// An agent does not merge what was given up, nor has it merge by itself. A person can, or says that they want it.
+pub fn still_wanted(v: &View, p: &Pull) -> Result<(), Fault> {
+    let me = v.actor();
+    let person = me.run.is_none() && v.get::<Member>(&me.member)?.is_some_and(|m| !m.is_agent());
+    if person || !(others(v)?.given_up)(v, p)? {
+        return Ok(());
+    }
+    Err(Fault::refuse(
+        RefusalCode::NeedsPerson,
+        "This may not be wanted any more, so only a person can have it merge. `pulls.get` says why in `left_over`. Ask whoever answers for you whether they want to keep it, or close it.",
+    ))
 }
 
 /// Its work was stopped. It leaves the queue and no longer merges by itself, whatever a policy says,

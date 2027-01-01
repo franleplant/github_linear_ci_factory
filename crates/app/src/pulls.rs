@@ -71,6 +71,7 @@ pub fn others() -> Others {
         at_work: crate::last_words::at_work,
         unasked: crate::home::unasked,
         left_over: crate::left_over::of,
+        given_up: crate::left_over::given_up,
         answered,
         started_by,
         evidence: crate::evidence::lacks,

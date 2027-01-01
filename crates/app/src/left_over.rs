@@ -67,15 +67,46 @@ fn because(what: impl Into<String>, certain: bool, since: u64) -> Option<Found> 
     Some(Found { why: LeftOver { what: what.into(), certain, into: None }, since })
 }
 
+/// Whether all that an agent's change is for was cancelled, and no person said since that they want it. Whoever
+/// cancelled it: an agent can have been wrong about that, and a person has to say so first. The same for everyone,
+/// whatever they can see, so that nobody gets around it by seeing less.
+pub fn given_up(v: &View, p: &Pull) -> Result<bool, Fault> {
+    v.as_system("whether the work is still wanted does not depend on who merges it", |v| {
+        if p.closes.is_empty() || !v.get::<Member>(&p.author.member)?.is_some_and(|m| m.is_agent()) {
+            return Ok(false);
+        }
+        let wanted = v.get::<Wanted>(&p.subject())?.map_or(0, |w| w.at);
+        all_cancelled(v, p, wanted)
+    })
+}
+fn all_cancelled(v: &View, p: &Pull, wanted: u64) -> Result<bool, Fault> {
+    for id in &p.closes {
+        let over = |t: &Ticket| t.category == Category::Cancelled && t.closed_at.is_some_and(|at| at > wanted);
+        if !v.get::<Ticket>(id)?.is_some_and(|t| over(&t)) {
+            return Ok(false);
+        }
+    }
+    Ok(!p.closes.is_empty())
+}
+
 /// What it is for was closed. A ticket that whoever looks cannot see may still be open.
 fn tickets_over(v: &View, p: &Pull, wanted: u64) -> Result<Option<Found>, Fault> {
     let mut all: Vec<Ticket> = Vec::new();
+    let mut unseen = false;
+    let mut not_a_person = None;
     for id in &p.closes {
         let over = |t: &Ticket| t.category.is_closed() && t.closed_at.is_some_and(|at| at > wanted);
-        let Some(t) = v.get::<Ticket>(id)?.filter(over) else { continue };
+        let t = v.get::<Ticket>(id)?;
+        unseen |= t.is_none();
+        let Some(t) = t.filter(over) else { continue };
+        let by = closed_by(v, &t)?;
         // Whoever finished it knows of their own change, and is about to merge it.
-        if t.category == Category::Done && closed_by(v, &t)?.as_ref() == Some(&p.author.member) {
+        if t.category == Category::Done && by.as_ref().is_some_and(|by| by.member == p.author.member) {
             return Ok(None);
+        }
+        // Only a person gives work up for good. What an agent or a program cancelled is asked about (FAC-7).
+        if t.category == Category::Cancelled && not_a_person.is_none() {
+            not_a_person = other_than_a_person(v, by.as_ref())?;
         }
         all.push(t);
     }
@@ -86,19 +117,43 @@ fn tickets_over(v: &View, p: &Pull, wanted: u64) -> Result<Option<Found>, Fault>
         // What is done of several needs no word. What was given up is still in it.
         () if all.len() < p.closes.len() => {
             let given_up = all.iter().any(|t| t.category == Category::Cancelled);
-            because("One of its tickets was cancelled, and another is still open.", false, since).filter(|_| given_up)
+            let other = if unseen { "may still be" } else { "is still" };
+            because(format!("One of its tickets was cancelled, and another {other} open."), false, since)
+                .filter(|_| given_up)
         }
         () if every(Category::Cancelled) => {
-            because(if one { "Its ticket was cancelled." } else { "All of its tickets were cancelled." }, true, since)
+            let what = match (&not_a_person, one) {
+                (None, true) => "Its ticket was cancelled.".into(),
+                (None, false) => "All of its tickets were cancelled.".into(),
+                (Some(who), true) => format!("Its ticket was cancelled by {who}, not by a person."),
+                (Some(who), false) => {
+                    format!("All of its tickets were cancelled, and not all by a person, but by {who}.")
+                }
+            };
+            because(what, not_a_person.is_none(), since)
         }
         () if one && every(Category::Duplicate) => because("Its ticket was closed as a duplicate.", false, since),
         () if one => because("Its ticket was finished without it.", false, since),
         () => because("All of its tickets were closed without it.", false, since),
     })
 }
-fn closed_by(v: &View, t: &Ticket) -> Result<Option<String>, Fault> {
+fn closed_by(v: &View, t: &Ticket) -> Result<Option<Actor>, Fault> {
     let all = v.history(&t.subject(), None, MOST)?;
-    Ok(all.into_iter().find(|h| h.event.kind == "ticket.closed").map(|h| h.actor.member))
+    Ok(all.into_iter().find(|h| h.event.kind == "ticket.closed").map(|h| h.actor))
+}
+/// Who it was, if it was not a person themselves. Without a trace of it, nobody can say that it was one.
+fn other_than_a_person(v: &View, by: Option<&Actor>) -> Result<Option<String>, Fault> {
+    let Some(by) = by else { return Ok(Some("something that runs by itself".into())) };
+    // Whoever cannot see them still hears what they are.
+    let name = v.get::<Member>(&by.member)?.map(|m| m.name);
+    let who = v.as_system("only whether it was a person", |v| v.get::<Member>(&by.member))?;
+    Ok(match who {
+        Some(m) if m.is_agent() => Some(name.map_or("an agent".into(), |n| format!("the agent {n}"))),
+        Some(_) if by.run.is_some() => Some("a workflow".into()),
+        Some(_) if by.client.is_some() => Some(name.map_or("a program".into(), |n| format!("a program of {n}"))),
+        Some(_) => None,
+        None => Some("something that runs by itself".into()),
+    })
 }
 
 /// What it was built on was closed without merging, so it would merge into a branch that leads nowhere.
@@ -226,8 +281,10 @@ pub fn on_closed(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             return Ok(());
         }
         for p in changes {
-            let is_open = matches!(p.state, State::Draft | State::Open | State::Queued) && p.author.member != by;
-            if is_open && tickets_over(tx, &p, 0)?.is_some_and(|f| f.why.certain) {
+            // A person who cancels it goes on with their own change as they like.
+            let own = p.author.member == by && !tx.get::<Member>(&by)?.is_some_and(|m| m.is_agent());
+            let is_open = matches!(p.state, State::Draft | State::Open | State::Queued);
+            if is_open && !own && all_cancelled(tx, &p, 0)? {
                 life::hold_back(tx, p.id, "Its ticket was cancelled.")?;
             }
         }

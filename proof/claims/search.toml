@@ -254,6 +254,15 @@ check = "what_agents_left_over_says_why_and_is_not_offered_for_merging"
 limits = "Eight changes of two agents elsewhere in one repository. It looks at the last 200 closed changes of a repository and 200 open ones of an agent. Tickets that the reader cannot see are not named. Of tickets closed as a duplicate only the sentence differs, which this test does not try."
 
 [[claim]]
+supports = ["NAV-15", "FAC-7", "PR-14"]
+claim = "A change whose ticket an agent or a program cancelled is not recommended for closing, and the reason names who cancelled it. Agents can neither merge a change whose ticket was cancelled nor have it merge by itself, until a person says that they want it. A ticket that the reader cannot see is not called open."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "only_a_person_gives_work_up_and_an_agent_cannot_merge_it_after_that"
+limits = "Two agents elsewhere in one repository. The merge queue and rules that merge by themselves ask the same, without a test of their own here. An agent that merged before the ticket was cancelled is not undone."
+
+[[claim]]
 supports = ["NAV-15", "NAV-14"]
 claim = "Someone who comes back finds the changes that agents left over as one line, closes those that were given up in one press, and decides about the others with the reason beside each."
 level = "demonstrated"

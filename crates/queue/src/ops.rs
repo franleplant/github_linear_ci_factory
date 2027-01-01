@@ -620,6 +620,7 @@ impl Command for Add {
             chain.insert(0, p);
         }
         for p in &chain {
+            pulls::life::still_wanted(tx, p)?;
             match p.state {
                 PullState::Queued => {
                     return Err(Fault::conflict(format!("Pull request {} is in the queue already.", p.id)));

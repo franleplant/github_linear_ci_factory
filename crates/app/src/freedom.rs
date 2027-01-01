@@ -56,6 +56,9 @@ fn policies(v: &View, place: &Scope, agent: &str) -> Result<Vec<Terms>, Fault> {
 }
 /// For every agent that worked on it, so that nobody gets around a policy by having another open it.
 pub fn outside(v: &View, l: &Policy, p: &Pull) -> Result<Option<String>, Fault> {
+    if crate::left_over::given_up(v, p)? {
+        return Ok(Some("It may not be wanted any more, so a person has to say that it should merge.".into()));
+    }
     let everyone = [p.author.member.clone()].into_iter().chain(p.contributors.iter().map(|c| c.member.clone()));
     let everyone: std::collections::BTreeSet<String> = everyone.collect();
     let t = terms(v, l.clone())?;

@@ -1155,6 +1155,10 @@ impl Command for Merge {
         if p.head != i.head {
             return Err(Fault::conflict("There are newer commits. Look at them before you merge."));
         }
+        // Who may not write is told that, and nothing else.
+        if tx.level(&p.scope())? >= Level::Write {
+            life::still_wanted(tx, &p)?;
+        }
         let mut asking = Asking::default();
         let mut bypass = None;
         if let Some(reason) = i.bypass {
@@ -1184,6 +1188,7 @@ impl Command for AutoMerge {
         let mut p = if i.on { get(tx, i.pull)? } else { mine(tx, i.pull)? };
         if i.on {
             code::fix::require_write(tx, &p.repo)?;
+            life::still_wanted(tx, &p)?;
             if !matches!(p.state, State::Open) {
                 return Err(Fault::conflict(
                     "Only an open pull request can merge once it is ready. Mark a draft ready first.",

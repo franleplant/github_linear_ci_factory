@@ -28,12 +28,12 @@ With `--mine` you get only the work of agents and workflows that you, or a team 
 
 Changes of agents that nobody may want any more are one line on Now for you once there are three of them, each with the reason:
 
-- its ticket was cancelled, or finished without it
+- its ticket was cancelled, or finished without it. If an agent or a program cancelled the ticket, it says who
 - it builds on a pull request that was closed without merging
 - someone else's change merged for the same ticket
 - nobody asked for it, and nothing has happened in it for two weeks.
 
-They are not among the changes to review or merge, and `pulls get` says the same in `left_over`. Close what was given up in one press, and say of the others whether they stay. What something open builds on is never closed with the rest. A change whose ticket is cancelled does not merge by itself any more, and a question that an agent in a program of its own asked about a ticket is withdrawn when someone else closes that ticket. It stays if it has a deadline, or if the ticket closed because a change merged.
+They are not among the changes to review or merge, and `pulls get` says the same in `left_over`. Close what was given up in one press, and say of the others whether they stay. Only a person gives work up for good, so what an agent cancelled is never closed with the rest, and neither is what something open builds on. A change whose ticket is cancelled does not merge by itself any more, and agents cannot merge it until a person says that they want it. A question that an agent in a program of its own asked about a ticket is withdrawn when someone else closes that ticket. It stays if it has a deadline, or if the ticket closed because a change merged.
 
 Stop it, change what it is for, or say that you want it:
 
