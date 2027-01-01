@@ -43,7 +43,27 @@ async function busyWith(page: Page): Promise<string> {
   );
   void session.send("Debugger.pause").catch(() => undefined);
   const where = await Promise.race([stopped, new Promise<string>((r) => setTimeout(r, 3000, ""))]);
-  return where ? ` Its script is at ${where}.` : " No script runs in it.";
+  return where ? ` Its script is at ${where}.` : ` No script runs in it. ${await atWork()}`;
+}
+/** Whether the browser itself is busy with a page or waits for something: how long each of its processes for pages worked in two seconds. */
+async function atWork(): Promise<string> {
+  const worked = () =>
+    new Map(
+      globSync("/proc/[0-9]*/cmdline").flatMap((file) => {
+        try {
+          if (!readFileSync(file, "utf8").includes("--type=renderer")) return [];
+          // After the name, which can have spaces: the state first, the ticks of 10 ms in and for the program twelfth and thirteenth.
+          const said = readFileSync(file.replace("cmdline", "stat"), "utf8").split(") ").at(-1)?.split(" ") ?? [];
+          return [[file.split("/")[2], { state: said[0], ticks: Number(said[11]) + Number(said[12]) }] as const];
+        } catch {
+          return []; // It ended meanwhile.
+        }
+      }),
+    );
+  const before = worked();
+  await new Promise((r) => setTimeout(r, 2000));
+  const all = [...worked()].map(([id, { state, ticks }]) => `${id} ${state} ${(ticks - (before.get(id)?.ticks ?? ticks)) * 10} ms`);
+  return `The browser's processes for pages, and how long each worked in 2 s: ${all.join(", ")}.`;
 }
 /**
  * Closes a page that stands still, after saying which one it is. What waited for it then fails, and names the
