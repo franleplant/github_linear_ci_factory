@@ -78,7 +78,7 @@ test("whoever reviews says everything at once, and a team's review waits for eac
   expect(threads.map((x: { on: { path: string; from: number } }) => `${x.on.path} ${x.on.from}`).sort()).toEqual(["hours.txt 5", "winter.txt 3"]);
   // Someone of the team has answered, so it waits for nobody else in it.
   await open(page, "pulls/review?repo=sundials");
-  await expect(page.getByText("Nobody waits for your review.")).toBeVisible();
+  await expect(page.getByText("Nothing waits for you.")).toBeVisible();
 });
 
 const taste = `name = "Ring it"

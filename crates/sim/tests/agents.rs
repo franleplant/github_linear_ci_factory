@@ -6283,7 +6283,13 @@ fn what_an_agent_left_or_guessed_stands_on_its_pull_request_before_anyone_merges
         all.into_iter().find(|n| n["about"] == json!(about))
     };
 
+    let waits = || {
+        let all = o.ok(&o.owner, "pulls.list", json!({ "waiting": true }))["items"].as_array().unwrap().clone();
+        all.iter().map(|x| (x["pull"]["id"].as_u64().unwrap(), x["doubtful"].clone())).collect::<Vec<_>>()
+    };
+
     let one = work("Prices", 1, None, json!(["The emails."]));
+    assert_eq!(waits(), [(1, json!("left"))]);
     let n = need("pull:1".into()).unwrap();
     assert!(n["what"].as_str().unwrap().contains("its agent says that something is left"), "{n}");
     assert_eq!(n["handed_in"]["left"], json!(["The emails."]), "{n}");

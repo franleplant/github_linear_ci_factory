@@ -44,7 +44,7 @@ test("whoever has many reviews sees which need care, reads the small ones on one
     await page.goto("/acme/home");
     await expect(page.locator(".home-needs .row")).toHaveCount(5);
     await expect(page.getByText("1 needs a careful look")).toBeVisible();
-    await page.getByRole("link", { name: "Go through all 7 reviews" }).click();
+    await page.getByRole("link", { name: "Go through all 7 changes" }).click();
     const groups = page.locator("section.grouped");
     await expect(groups.locator("h2")).toHaveText(["Look closely", "As usual", "Small and routine"]);
     await expect(groups.nth(0)).toContainText("Critical: Money moves here.");
@@ -67,7 +67,7 @@ test("whoever has many reviews sees which need care, reads the small ones on one
     await bar.getByRole("button", { name: "Approve these 2" }).click();
     const asked = page.getByRole("alertdialog");
     await expect(asked.getByRole("listitem")).toHaveCount(2);
-    await asked.getByRole("button", { name: "Approve", exact: true }).click();
+    await asked.getByRole("button", { name: "Approve these 2" }).click();
     await expect(bar).toContainText("of 2 seen");
     expect(await state("Explain cups on the page")).toEqual(["approve"]);
     expect(await state("Explain plates on the page")).toEqual(["approve"]);

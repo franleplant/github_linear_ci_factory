@@ -919,7 +919,7 @@ It takes:
 | `repo` | text | Optional. Only this repository. |
 | `author` | text | Optional. Only by this member. |
 | `reviewer` | {member}\|{team} | Optional. Only those this member or team was asked to review. |
-| `waiting` | yes or no | Optional. Only those that wait for your own review: asked of you, or of a team you are in while nobody in it has answered. They come all at once, the one that waited longest first. |
+| `waiting` | yes or no | Optional. Only those that wait for your own review: asked of you, or of a team you are in while nobody in it has answered. Those of agents that you answer for are there too if they wait for a person and nobody was asked. They come all at once, the one that waited longest first. |
 | `finished` | yes or no | Optional. Merged and closed ones instead of open ones. |
 | `after` | text | Optional. |
 
@@ -927,7 +927,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {pull, repo_name, changes_requested, approvals, stands, size, weight, asked_at} |  |
+| `items` | list of {pull, repo_name, changes_requested, approvals, stands, size, weight, asked_at, merges, doubtful} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh

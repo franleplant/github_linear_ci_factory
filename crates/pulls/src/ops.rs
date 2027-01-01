@@ -3,12 +3,12 @@
 use crate::change;
 use crate::comments::{LineComment, SayIn};
 use crate::count;
-use crate::doubts::{self, AtEnd, Doubt, Unaddressed, Unsure};
+use crate::doubts::{self, AtEnd, Doubt, DoubtKind, Unaddressed, Unsure};
 use crate::kept;
 use crate::life::{self, act, save};
 use crate::model::*;
 use crate::named;
-use crate::others::{About, InShort, others};
+use crate::others::{About, InShort, Merges, others};
 use crate::ready::{self, Asking, Counted, Item};
 use crate::templates;
 use code::map::How;
@@ -415,6 +415,38 @@ pub struct Listed {
     pub weight: Option<Weight>,
     /// With `waiting`: since when it waits for your review, in milliseconds since 1970.
     pub asked_at: Option<u64>,
+    /// With `waiting`: nobody was asked to look at it, nothing is missing, and it merges once you merge it. This says
+    /// how.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merges: Option<Merges>,
+    /// With `waiting`: what its agent or its checks say against letting it go unread. What exactly is in `pulls.get`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub doubtful: Option<Doubtful>,
+}
+/// Why a change is not to be let go without reading it. The most serious one is named.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Doubtful {
+    /// A check failed that no rule asks for.
+    Failed,
+    /// Its agent says that something is left.
+    Left,
+    /// Its agent left or guessed something that you cannot see.
+    Hidden,
+    /// It rests on a guess that nobody has settled.
+    Guessed,
+}
+fn doubtful(v: &View, p: &Pull, failed: bool) -> Result<Option<Doubtful>, Fault> {
+    let known = doubts::all(v, p.id)?;
+    let end = doubts::at_end(v, p, &known)?;
+    let open = known.iter().any(|d| d.kind == DoubtKind::Assumed && d.settled.is_none());
+    Ok(match () {
+        () if failed => Some(Doubtful::Failed),
+        () if !end.left.is_empty() => Some(Doubtful::Left),
+        () if end.hidden => Some(Doubtful::Hidden),
+        () if open || !end.assumed.is_empty() => Some(Doubtful::Guessed),
+        () => None,
+    })
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct ListIn {
@@ -428,7 +460,8 @@ pub struct ListIn {
     #[serde(default)]
     pub reviewer: Option<Subject>,
     /// Only those that wait for your own review: asked of you, or of a team you are in while nobody
-    /// in it has answered. They come all at once, the one that waited longest first.
+    /// in it has answered. Those of agents that you answer for are there too if they wait for a person and nobody
+    /// was asked. They come all at once, the one that waited longest first.
     #[serde(default)]
     pub waiting: bool,
     /// Merged and closed ones instead of open ones.
@@ -448,10 +481,17 @@ impl Query for List {
         if i.waiting {
             for w in waiting_for(v, &v.actor().member)? {
                 if repo.as_ref().is_none_or(|r| *r == w.pull.repo) {
-                    asked.insert(w.pull.id, w.since);
+                    asked.insert(w.pull.id, (w.since, None, false));
                     out.push(w.pull);
                 }
             }
+            for u in (others(v)?.unasked)(v)? {
+                if repo.as_ref().is_none_or(|r| *r == u.pull.repo) && !asked.contains_key(&u.pull.id) {
+                    asked.insert(u.pull.id, (u.pull.updated_at, u.merges, u.failed));
+                    out.push(u.pull);
+                }
+            }
+            out.sort_by_key(|p| (asked.get(&p.id).map(|a| a.0), p.id));
             at = None;
         }
         let mut more = !i.waiting;
@@ -486,6 +526,7 @@ impl Query for List {
                 }
                 last => last.as_ref().and_then(|x| x.weight.clone()),
             };
+            let waits = asked.get(&pull.id);
             items.push(Listed {
                 weight,
                 stands: (others(v)?.stands)(v, &pull)?,
@@ -499,7 +540,9 @@ impl Query for List {
                     }
                     last => last.and_then(|x| x.size),
                 },
-                asked_at: asked.get(&pull.id).copied(),
+                asked_at: waits.map(|w| w.0),
+                merges: waits.and_then(|w| w.1),
+                doubtful: waits.map_or(Ok(None), |w| doubtful(v, &pull, w.2))?,
                 pull: seen(v, pull)?.0,
             });
         }

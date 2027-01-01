@@ -651,6 +651,15 @@ check = "whoever has many reviews sees which need care, reads the small ones on 
 limits = "Seven pull requests in one repository, in Chromium. That the last line of a change was on screen for a moment does not show that anyone read it. The server does not know what was on screen, so another client can approve anything it names. What is critical is only what the repository marks."
 
 [[claim]]
+supports = ["PR-1", "PR-5", "NAV-2"]
+claim = "Changes of someone's agents that wait for a person are in the same list as the reviews asked of them, also if nobody was asked. Those that leave something or rest on a guess are put aside with the reason. The others are read on one page, and approved or merged in one go."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/lets-the-good-ones-go.spec.ts"
+check = "whoever answers for agents lets their good changes go together, and a guess is not among them"
+limits = "Four changes of two agents played by a script, in documents only, in Chromium. Only a gap or a guess that the agent names is known: one it does not mention, or mentions only in prose, is not. Merging through the queue from that page is not shown."
+
+[[claim]]
 supports = ["PR-1", "EV-12"]
 claim = "Each review that waits says how careful a look it needs: little for documents and tests alone, most for critical code and for files that decide how changes are judged, with the reason. A change that takes the mark away is still held to it, and new commits are weighed again."
 level = "tested"

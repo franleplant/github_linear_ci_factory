@@ -1333,7 +1333,13 @@ fn a_change_that_waits_for_a_person_whom_nobody_asked_is_not_lost() {
         let one = all.into_iter().find(|n| n["about"] == json!(format!("pull:{p}")));
         one.map(|n| n["what"].as_str().unwrap().to_owned()).unwrap_or_default()
     };
+    // The list of what waits has the same, and how it is let go.
+    let waits = |who: &Actor| {
+        let all = o.ok(who, "pulls.list", json!({ "waiting": true }))["items"].as_array().unwrap().clone();
+        all.iter().map(|x| (x["pull"]["id"].as_u64().unwrap(), x["merges"].clone())).collect::<Vec<_>>()
+    };
     let free = pull("free");
+    assert_eq!(waits(&o.boss), []);
     assert!(!what(&o.boss, free).contains("Nothing is missing"), "its agent goes on with it");
     // An hour later nobody has merged it, and nothing says that anybody will.
     o.now.set(o.now.get() + 3_600_000);
@@ -1343,14 +1349,18 @@ fn a_change_that_waits_for_a_person_whom_nobody_asked_is_not_lost() {
         "{free_now}"
     );
     assert_eq!(what(&ada, free), "", "she does not answer for the agent");
+    assert_eq!((waits(&o.boss), waits(&ada)), (vec![(free, json!("at_once"))], vec![]));
     let two = json!({ "repo": repo, "rule": { "pattern": "main", "approvals": 1 }, "reason": "Two look." });
     let two = o.ok(&o.boss, "code.set_rule", two)["id"].clone();
     let held = pull("held");
     assert!(what(&o.boss, held).contains("nobody was asked"));
     assert_eq!(what(&ada, held), "", "it is not hers to find someone");
+    // Now the rule asks for somebody's approval, so neither can just be merged.
+    assert_eq!(waits(&o.boss), [(free, Value::Null), (held, Value::Null)]);
     o.ok(&bot, "pulls.ask_review", json!({ "pull": held, "who": [{ "member": ada.member }] }));
     assert_eq!(what(&ada, held), "You were asked to review this pull request.");
     assert!(!what(&o.boss, held).contains("nobody was asked"));
+    assert_eq!((waits(&o.boss), waits(&ada)), (vec![(free, Value::Null)], vec![(held, Value::Null)]));
 
     // The approval of an agent does not count here, so asking one asks nobody.
     let look = o.add("Look", "agent");
@@ -1364,6 +1374,7 @@ fn a_change_that_waits_for_a_person_whom_nobody_asked_is_not_lost() {
     assert!(!what(&o.boss, alike).contains("asked to") && !what(&o.boss, alike).contains("nobody was asked"));
     o.now.set(o.now.get() + rules::plan::SILENT);
     assert!(what(&o.boss, alike).starts_with("An agent was asked hours ago"));
+    assert!(waits(&o.boss).contains(&(alike, Value::Null)));
     // However many they leave, that is one line.
     o.ok(&bot, "pulls.ask_review", json!({ "pull": held, "take_back": true, "who": [{ "member": ada.member }] }));
     o.ok(&bot, "pulls.ask_review", json!({ "pull": held, "who": [{ "member": look.member }] }));

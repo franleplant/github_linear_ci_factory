@@ -16,6 +16,7 @@ use ::inbox::home::{
     NeedKind, SameQuestion,
 };
 use ::pulls::model::Verdict;
+use ::pulls::others::{Merges, Unasked};
 use ::pulls::ready::{Asking, Waits, standing};
 use ::pulls::{Pull, State};
 use ::tickets::free::AgentsNow;
@@ -2248,9 +2249,18 @@ fn at_end(v: &View, p: &Pull) -> Result<(Option<HandedIn>, bool), Fault> {
     let all = HandedIn { made, evidence, left, assumed, changed, asked: None, first: false };
     Ok((Some(all).filter(|a| !a.left.is_empty() || !a.assumed.is_empty()), end.hidden))
 }
-/// What their agents made that waits for a person whom nobody asked, such as a change that makes a
-/// check weaker. Whoever answers for the agent is the one to look, or to find someone.
-fn nobody_asked(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault> {
+/// Why a change waits for a person whom nobody asked.
+enum Alone {
+    /// A person has to look at it first.
+    Look,
+    /// A check failed that no rule asks for.
+    Failed(Merges),
+    /// Nothing is missing. How its evidence stands.
+    Merge(Merges, String),
+}
+/// What agents made that these people answer for and that waits for a person whom nobody asked, such as a change that
+/// makes a check weaker. Whoever answers for the agent is the one to look, or to find someone.
+fn alone(v: &View, me: &str, teams: &[String]) -> Result<Vec<(Pull, Alone)>, Fault> {
     let mut all = Vec::new();
     for (kind, id) in [("member", me)].into_iter().chain(teams.iter().map(|t| ("team", t.as_str()))) {
         for agent in v.by::<Member>("sponsor", &(kind, id), None, usize::MAX)?.items {
@@ -2259,69 +2269,89 @@ fn nobody_asked(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault
                     continue;
                 }
                 let now = standing(v, &p, &Asking::default())?;
-                let merges;
-                let mut said = None;
-                let missing = &now.items;
-                let for_a_person = missing.iter().any(|i| matches!(i.waits, Waits::Writer | Waits::Reviewers));
-                let what = if for_a_person && !is_asked(v, &p)? {
-                    "A person has to look at this before it can merge, and nobody was asked."
-                } else if missing.is_empty() && !now.failing.is_empty() && left_alone(v, &p)? {
-                    "A check failed, and no rule asks for it. A person decides whether it merges all the same."
-                } else if missing.is_empty() && p.auto.is_none() && left_alone(v, &p)? {
+                let how = if now.needs_queue { Merges::ThroughQueue } else { Merges::AtOnce };
+                let for_a_person = now.items.iter().any(|i| matches!(i.waits, Waits::Writer | Waits::Reviewers));
+                let why = if for_a_person && !is_asked(v, &p)? {
+                    Alone::Look
+                } else if now.items.is_empty() && !now.failing.is_empty() && left_alone(v, &p)? {
+                    Alone::Failed(how)
+                } else if now.items.is_empty() && p.auto.is_none() && left_alone(v, &p)? {
                     let stands = crate::pulls::stands(v, &p)?;
-                    let (end, hidden) = at_end(v, &p)?;
-                    let short = match &end {
-                        Some(h) if !h.left.is_empty() => {
-                            "No rule holds it back, but its agent says that something is left."
-                        }
-                        Some(_) => "No rule holds it back, but it rests on a guess.",
-                        None if hidden => {
-                            "No rule holds it back, but its agent left or guessed something that you cannot see."
-                        }
-                        None => &now.verdict(&p, stands.as_ref()),
-                    };
-                    merges = format!("{short} It merges once a person merges it.");
-                    said = Some(end);
-                    &merges
+                    Alone::Merge(how, now.verdict(&p, stands.as_ref()))
                 } else {
                     continue;
                 };
-                let said = match said {
-                    Some(said) => said,
-                    None => at_end(v, &p)?.0,
-                };
-                all.push(Need {
-                    about: p.subject(),
-                    place: p.scope(),
-                    kind: NeedKind::Review,
-                    what: what.into(),
-                    part_of: part_of(v, &p.closes)?,
-                    said: None,
-                    said_by: None,
-                    work: open(v, p.closes)?.len() as u64,
-                    holds_up: vec![p.author.member],
-                    serves: None,
-                    urgent: false,
-                    due: None,
-                    since: p.updated_at,
-                    // Nobody should accept what they have not looked at.
-                    actions: vec![],
-                    own_words: false,
-                    same: vec![],
-                    others: vec![],
-                    alike: None,
-                    handed_in: said,
-                    title: Some(p.title),
-                });
+                all.push((p, why));
             }
         }
     }
     Ok(all)
 }
+/// The same for the list of what waits for someone.
+pub fn unasked(v: &View) -> Result<Vec<Unasked>, Fault> {
+    let me = &v.actor().member;
+    let teams = v.teams_of(me)?;
+    let late = agents_late(v, me, &teams)?.into_iter().map(|(_, pull)| Unasked { pull, merges: None, failed: false });
+    let all = alone(v, me, &teams)?.into_iter().map(|(pull, why)| match why {
+        Alone::Look => Unasked { pull, merges: None, failed: false },
+        Alone::Failed(how) => Unasked { pull, merges: Some(how), failed: true },
+        Alone::Merge(how, _) => Unasked { pull, merges: Some(how), failed: false },
+    });
+    Ok(all.chain(late).collect())
+}
+fn nobody_asked(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault> {
+    let mut all = Vec::new();
+    for (p, why) in alone(v, me, teams)? {
+        let (said, hidden) = at_end(v, &p)?;
+        let what = match why {
+            Alone::Look => "A person has to look at this before it can merge, and nobody was asked.".into(),
+            Alone::Failed(_) => {
+                "A check failed, and no rule asks for it. A person decides whether it merges all the same.".into()
+            }
+            Alone::Merge(_, stands) => {
+                let short = match &said {
+                    Some(h) if !h.left.is_empty() => {
+                        "No rule holds it back, but its agent says that something is left."
+                    }
+                    Some(_) => "No rule holds it back, but it rests on a guess.",
+                    None if hidden => {
+                        "No rule holds it back, but its agent left or guessed something that you cannot see."
+                    }
+                    None => &stands,
+                };
+                format!("{short} It merges once a person merges it.")
+            }
+        };
+        all.push(Need {
+            about: p.subject(),
+            place: p.scope(),
+            kind: NeedKind::Review,
+            what,
+            part_of: part_of(v, &p.closes)?,
+            said: None,
+            said_by: None,
+            work: open(v, p.closes)?.len() as u64,
+            holds_up: vec![p.author.member],
+            serves: None,
+            urgent: false,
+            due: None,
+            since: p.updated_at,
+            // Nobody should accept what they have not looked at.
+            actions: vec![],
+            own_words: false,
+            same: vec![],
+            others: vec![],
+            alike: None,
+            handed_in: said,
+            title: Some(p.title),
+        });
+    }
+    Ok(all)
+}
 
-/// Changes of their agents that only other agents were asked to review, who have not come. The same
-/// agents often leave many of them, so all of them are one line, the oldest first.
-fn late_reviews(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault> {
+/// Changes of their agents that only other agents were asked to review, who have not come, and since when. The oldest
+/// first.
+fn agents_late(v: &View, me: &str, teams: &[String]) -> Result<Vec<(u64, Pull)>, Fault> {
     let mut late = Vec::new();
     for (kind, id) in [("member", me)].into_iter().chain(teams.iter().map(|t| ("team", t.as_str()))) {
         for agent in v.by::<Member>("sponsor", &(kind, id), None, usize::MAX)?.items {
@@ -2337,6 +2367,11 @@ fn late_reviews(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault
         }
     }
     late.sort_by_key(|(since, p)| (*since, p.id));
+    Ok(late)
+}
+/// The same agents often leave many of them, so all of them are one line.
+fn late_reviews(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault> {
+    let late = agents_late(v, me, teams)?;
     let Some((since, first)) = late.first() else { return Ok(vec![]) };
     let (title, kind, what) = match late.len() {
         1 => (

@@ -122,7 +122,7 @@ async function offers(page: Page): Promise<Set<string>> {
           .replaceAll(/\b(\d+ \w+ ago|\d+ ?(sec|min|[smhdw])|now|yesterday)\b/gi, "")
           .replace(/( \d+)? \d+ new messages?$/, "")
           // It says how many were in sight for a while, and this looks at each screen only in passing.
-          .replace(/^Approve (this|these) \d+$/, "Approve those you have seen");
+          .replace(/^((Approve|Merge) (this|these) \d+|Approve \d+ and merge \d+)$/, "Approve those you have seen");
         return still.trim() ? [still.trim().replaceAll(/ +/g, " ").replace(/ \d+$/, "")] : [];
       }),
     );

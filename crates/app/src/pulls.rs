@@ -66,6 +66,7 @@ pub fn others() -> Others {
         stands,
         unaddressed: crate::evidence::unaddressed,
         at_end: crate::last_words::on_pull,
+        unasked: crate::home::unasked,
         answered,
         started_by,
         evidence: crate::evidence::lacks,
