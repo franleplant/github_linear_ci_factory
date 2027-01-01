@@ -6654,7 +6654,8 @@ fn an_agent_that_goes_on_loses_nothing_it_said_and_stops_when_nobody_wants_it() 
     back("In euros, please.");
     says(vec![vec![does("code.edit", edit(1))], vec![ends(json!({ "settled": ["The emails."] }))]]);
     o.settle();
-    assert_eq!(page()["at_end"], json!({ "assumed": ["Dots for thousands."] }));
+    let now = json!({ "assumed": ["Dots for thousands."], "settled": ["The emails."] });
+    assert_eq!(page()["at_end"], now, "what it calls settled is still shown");
     assert_eq!(last().unwrap()["state"], "answered");
 
     // What is pushed before it read what was asked is no answer.
@@ -6668,6 +6669,18 @@ fn an_agent_that_goes_on_loses_nothing_it_said_and_stops_when_nobody_wants_it() 
     o.settle();
     assert!(heard().contains("With cents."));
     assert_eq!(last().unwrap()["state"], "answered");
+
+    // It pushed what was asked and goes on. Approved meanwhile, it hears that before it is done.
+    back("With a dot.");
+    let plan = || vec![("plan", json!({ "milestones": [{ "text": "Look", "done": false }] }))];
+    says(vec![vec![does("code.edit", edit(4))], plan(), plan(), vec![ends(json!({}))]]);
+    while last().unwrap()["state"] != "answered" {
+        assert!(o.next());
+    }
+    o.ok(&o.owner, "pulls.approve", json!({ "pull": 1, "head": head() }));
+    o.settle();
+    let all = format!("{:?}", o.script.heard.lock().unwrap().last().unwrap().turns);
+    assert!(all.contains("pull:1 was approved as it is. Do not push more to it"), "{all}");
 
     // Approved after all, nobody waits for it, and its work for that stops before it pushes something else.
     back("With a comma.");
@@ -6698,4 +6711,122 @@ fn an_agent_that_goes_on_loses_nothing_it_said_and_stops_when_nobody_wants_it() 
     let needs = o.ok(&o.owner, "home.show", json!({}))["needs"].as_array().unwrap().clone();
     let n = needs.iter().find(|n| n["about"] == "pull:1").unwrap();
     assert!(n["what"].as_str().unwrap().contains("cannot push to this branch"), "{n}");
+}
+
+/// NAV-15, PR-1, TKT-12: what lies around is never offered like work that is wanted. Each says why, only what was given
+/// up and nothing builds on is recommended for closing, and a person's word keeps it.
+#[test]
+fn what_agents_left_over_says_why_and_is_not_offered_for_merging() {
+    const WEEK: u64 = 7 * 24 * 3_600_000;
+    let o = Org::new();
+    let shop = o.ok(&o.owner, "code.create", json!({ "name": "shop" }))["id"].as_str().unwrap().to_owned();
+    let add = |path: &str| json!([{ "do": "add", "path": path, "text": "One\n" }]);
+    let first = json!({ "repo": shop, "message": "Begin", "changes": add("README.md") });
+    let base = o.ok(&o.owner, "code.edit", first)["commit"].clone();
+    let (iva, otto) = (o.elsewhere("Iva", &o.owner), o.elsewhere("Otto", &o.owner));
+    for a in [&iva, &otto] {
+        let give = json!({ "place": format!("repo:{shop}"), "to": { "member": a }, "level": "write" });
+        o.ok(&o.owner, "access.give", give);
+        o.ok(&o.owner, "access.give", json!({ "place": "team:core", "to": { "member": a }, "level": "write" }));
+    }
+    let ticket = |title: &str| {
+        let new = json!({ "team": "core", "title": title, "unrelated": true });
+        o.ok(&o.owner, "tickets.create", new)["id"].as_str().unwrap().to_owned()
+    };
+    let make = |who: &str, branch: &str, from: &Value, closes: Vec<&String>, more: Value| {
+        let new =
+            json!({ "repo": shop, "from": from, "new_branch": branch, "message": branch, "changes": add(branch) });
+        let head = o.ok(who, "code.edit", new)["commit"].clone();
+        let mut pull = json!({ "repo": shop, "branch": branch, "title": branch, "description": "D", "unsure": {}, "closes": closes });
+        pull.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        (o.ok(who, "pulls.create", pull)["pull"]["id"].as_u64().unwrap(), head)
+    };
+    let none = json!({});
+    let tickets = ["Post", "Hours", "Prices", "Delivery", "Regulars", "Greet", "Boxes", "Poem"].map(ticket);
+    let [post, hours, prices, delivery, regulars, greet, boxes, poem] = &tickets;
+    let (by_post, _) = make(&iva, "post", &base, vec![post], none.clone());
+    let (good, head) = make(&otto, "hours", &base, vec![hours], none.clone());
+    let (again, _) = make(&iva, "hours-again", &base, vec![hours], none.clone());
+    let (both, _) = make(&iva, "prices", &base, vec![prices, delivery], none.clone());
+    let (low, low_head) = make(&iva, "regulars", &base, vec![regulars], none.clone());
+    let (top, _) = make(&otto, "greet", &low_head, vec![greet], json!({ "into": "regulars" }));
+    let (alone, _) = make(&iva, "words", &base, vec![], none.clone());
+    let (verse, verse_head) = make(&iva, "poem", &base, vec![poem], none);
+    let (rhyme, _) = make(&otto, "rhyme", &verse_head, vec![greet], json!({ "into": "poem" }));
+    let ask = |t: &String| {
+        let options = json!([{ "label": "Blue" }, { "label": "Green" }]);
+        json!({ "conversation": format!("ticket:{t}"), "question": "Which?", "options": options })
+    };
+    let (gone, stays) = (o.ok(&iva, "decisions.ask", ask(boxes)), o.ok(&iva, "decisions.ask", ask(delivery)));
+
+    let state =
+        |d: &Value| o.ok(&o.owner, "decisions.get", json!({ "decision": d["id"] }))["decision"]["state"].clone();
+    let needs = |now: u64| -> Vec<Value> {
+        let all = o.at(now, &o.owner, "home.show", json!({})).unwrap()["needs"].as_array().unwrap().clone();
+        all.into_iter().filter(|n| n["about"].as_str().unwrap().starts_with("pull:")).collect()
+    };
+    let of = |now: u64, pull: u64| -> Value {
+        let mut all: Vec<Value> = needs(now).into_iter().filter(|n| n["about"] == format!("pull:{pull}")).collect();
+        assert!(all.len() < 2, "{all:?}");
+        all.pop().unwrap_or_default()
+    };
+    let is_left = |now: u64, pull: u64| of(now, pull)["alike"]["key"] == "left_over";
+    let all = [by_post, again, both, low, top, alone, verse, rhyme];
+    assert!(all.iter().all(|p| !is_left(10, *p)));
+
+    // Merged once for the ticket, and one is given up after the other.
+    o.at(20, &o.owner, "pulls.merge", json!({ "pull": good, "head": head })).unwrap();
+    // It would merge by itself once a person approves it.
+    let rule = json!({ "repo": shop, "rule": { "pattern": "main", "approvals": 1 }, "reason": "Two look at it." });
+    o.here(20, &o.owner, "code.set_rule", rule).unwrap();
+    o.at(20, &o.owner, "pulls.auto_merge", json!({ "pull": by_post, "on": true })).unwrap();
+    for t in [post, prices, poem] {
+        o.at(20, &o.owner, "tickets.cancel", json!({ "ticket": t, "reason": "No." })).unwrap();
+    }
+    o.at(20, &o.owner, "tickets.finish", json!({ "ticket": boxes, "anyway": "Blue ones came." })).unwrap();
+    o.at(20, &o.owner, "pulls.close", json!({ "pull": low })).unwrap();
+    o.settle();
+    assert_eq!((state(&gone), state(&stays)), (json!("withdrawn"), json!("open")));
+    assert!(o.ok(&o.owner, "pulls.get", json!({ "pull": by_post }))["pull"]["auto"].is_null());
+
+    let says = |now: u64, pull: u64, why: &str, certain: bool| {
+        let n = of(now, pull);
+        assert_eq!((&n["alike"]["key"], &n["kind"]), (&json!("left_over"), &json!("request")), "{pull}: {n}");
+        assert!(n["what"].as_str().unwrap().starts_with(why), "{n}");
+        assert_eq!(n["actions"][0]["op"], "pulls.close");
+        assert_eq!(n["actions"][0]["recommended"] == json!(true), certain, "{n}");
+        let page = o.at(now, &o.owner, "pulls.get", json!({ "pull": pull })).unwrap()["left_over"].clone();
+        assert_eq!((&page["what"], &page["certain"]), (&n["what"], &json!(certain)));
+    };
+    says(30, by_post, "Its ticket was cancelled.", true);
+    says(30, verse, &format!("Its ticket was cancelled. Pull request {rhyme} builds on it."), false);
+    says(30, again, &format!("Pull request {good}, by someone else, merged for the same ticket."), false);
+    says(30, top, &format!("It builds on pull request {low}, which was closed without merging."), false);
+    says(30, both, "One of its tickets was cancelled, and another is still open.", false);
+    // Nobody asked for the last one. So soon it is only offered to be looked at.
+    assert!(!is_left(30, alone));
+    let listed = |now: u64| -> Vec<u64> {
+        let all = o.at(now, &o.owner, "pulls.list", json!({ "waiting": true })).unwrap()["items"].clone();
+        all.as_array().unwrap().iter().map(|x| x["pull"]["id"].as_u64().unwrap()).collect()
+    };
+    assert_eq!(listed(WEEK), [alone]);
+    says(3 * WEEK, alone, "Nobody asked for this, and nothing has happened in it for two weeks.", false);
+
+    // Who was asked to review it still sees it, and is told.
+    let bo = o.person("Bo", Some("write"));
+    o.at(30, &iva, "pulls.ask_review", json!({ "pull": by_post, "who": [{ "member": bo }] })).unwrap();
+    let asked = o.at(30, &bo, "pulls.list", json!({ "waiting": true })).unwrap()["items"].clone();
+    assert_eq!(asked[0]["left_over"]["what"], "Its ticket was cancelled.");
+    assert!(is_left(30, by_post));
+
+    // A person's word keeps one, another goes on without what it was built on, and the last is closed.
+    o.here(40, &o.owner, "wish.want", json!({ "of": format!("pull:{by_post}") })).unwrap();
+    assert!(!is_left(50, by_post) && of(50, by_post)["kind"] != "request");
+    let go_on = of(50, top)["actions"][1].clone();
+    assert_eq!((&go_on["op"], &go_on["input"]["into"]), (&json!("pulls.edit"), &json!("main")));
+    o.at(50, &o.owner, "pulls.edit", go_on["input"].clone()).unwrap();
+    assert!(!is_left(60, top));
+    o.at(60, &o.owner, "pulls.close", json!({ "pull": again })).unwrap();
+    o.settle();
+    assert_eq!(o.ok(&o.owner, "tickets.get", json!({ "ticket": hours }))["ticket"]["category"], "done");
 }

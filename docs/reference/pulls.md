@@ -40,12 +40,13 @@ It answers:
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
+| `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, settled, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -93,12 +94,13 @@ It answers:
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
+| `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, settled, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -173,12 +175,13 @@ It answers:
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
+| `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, settled, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -224,12 +227,13 @@ It answers:
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
+| `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, settled, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -273,12 +277,13 @@ It answers:
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
+| `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, settled, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -440,12 +445,13 @@ It answers:
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
+| `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, settled, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -601,12 +607,13 @@ It answers:
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
+| `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, settled, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -719,12 +726,13 @@ It answers:
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
+| `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, settled, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -769,12 +777,13 @@ It answers:
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
+| `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, settled, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -941,7 +950,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {pull, repo_name, changes_requested, approvals, stands, size, weight, asked_at, merges, doubtful, at_work, beside, beside_unseen, asked_before} |  |
+| `items` | list of {pull, repo_name, changes_requested, approvals, stands, size, weight, asked_at, merges, doubtful, at_work, beside, left_over, beside_unseen, asked_before} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -1014,12 +1023,13 @@ It answers:
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
+| `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, settled, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -1106,12 +1116,13 @@ It answers:
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
+| `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, settled, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -1158,12 +1169,13 @@ It answers:
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
+| `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, settled, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -1233,12 +1245,13 @@ It answers:
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
+| `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, settled, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -1326,12 +1339,13 @@ It answers:
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
+| `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, settled, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -1446,12 +1460,13 @@ It answers:
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
+| `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, settled, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -1498,12 +1513,13 @@ It answers:
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
+| `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, settled, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -1548,12 +1564,13 @@ It answers:
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
+| `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, settled, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -1667,12 +1684,13 @@ It answers:
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
+| `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, settled, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -1925,12 +1943,13 @@ It answers:
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
+| `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, settled, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
@@ -2034,12 +2053,13 @@ It answers:
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
+| `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
 | `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
 | `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
-| `at_end` | {left, assumed, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `at_end` | {left, assumed, settled, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |

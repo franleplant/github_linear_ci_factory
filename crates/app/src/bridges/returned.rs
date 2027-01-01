@@ -57,6 +57,28 @@ pub fn asked(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     }
     Ok(())
 }
+/// It was approved, or finished, while an agent that had pushed what was asked goes on. It still has to say what is left,
+/// so it is told and not stopped, and has to read that before it finishes.
+pub fn good_as_it_is(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    let id = e.data["pull"].as_u64().unwrap_or_default();
+    let by = tx.actor().run.clone();
+    tx.as_system("another push would undo what was decided", |tx| {
+        let mut told = std::collections::BTreeSet::new();
+        for h in hand::of(tx, id)?.into_iter().filter(|h| h.state == Progress::Answered) {
+            let Some(run) = h.run.filter(|run| by.as_ref() != Some(run)) else { continue };
+            if tx.get::<Run>(&run)?.is_none_or(|r| r.state.is_final()) || !told.insert(run.clone()) {
+                continue;
+            }
+            let how = if e.kind == "pull.reviewed" { "was approved as it is" } else { "is finished" };
+            let text = format!(
+                "pull:{id} {how}. Do not push more to it, unless something is wrong with it. If you were not done, say \
+                 in `not_done` what is missing."
+            );
+            own::news(tx, &run, &h.to, &text)?;
+        }
+        Ok(())
+    })
+}
 /// Nobody wants what was asked of an agent any more, or the pull request is finished. What it does for that alone stops,
 /// because a late push would undo an approval.
 pub fn not_wanted(tx: &mut Tx, e: &Event) -> Result<(), Fault> {

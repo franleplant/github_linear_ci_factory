@@ -26,6 +26,15 @@ This lists open work of agents that someone should look at, because:
 
 With `--mine` you get only the work of agents and workflows that you, or a team of yours, answer for. The same work is on Now for you, and marked in lists.
 
+Changes of agents that nobody may want any more are one line on Now for you once there are three of them, each with the reason:
+
+- its ticket was cancelled, or finished without it
+- it builds on a pull request that was closed without merging
+- someone else's change merged for the same ticket
+- nobody asked for it, and nothing has happened in it for two weeks.
+
+They are not among the changes to review or merge, and `pulls get` says the same in `left_over`. Close what was given up in one press, and say of the others whether they stay. What something open builds on is never closed with the rest. A change whose ticket is cancelled does not merge by itself any more, and a question that an agent in a program of its own asked about a ticket is withdrawn when someone else closes that ticket. It stays if it has a deadline, or if the ticket closed because a change merged.
+
 Stop it, change what it is for, or say that you want it:
 
 ```sh

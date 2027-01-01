@@ -70,6 +70,7 @@ pub fn others() -> Others {
         beside_unseen: |v, p| tickets::overlap::unseen(v, &p.subject()),
         at_work: crate::last_words::at_work,
         unasked: crate::home::unasked,
+        left_over: crate::left_over::of,
         answered,
         started_by,
         evidence: crate::evidence::lacks,

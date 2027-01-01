@@ -466,6 +466,10 @@ pub(crate) fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         "pull.moved" if e.data["to"] == "closed" || e.data["to"] == "merged" => {
             if let Some(p) = tx.get::<Pull>(&e.data["pull"].as_u64().unwrap_or_default())? {
                 crate::hand::follow(tx, &p, "")?;
+                // What builds on it does not wait for it any more.
+                for a in crate::stack::above(tx, &p)? {
+                    touch_soon(tx, &a)?;
+                }
             }
         }
         "pull.created"

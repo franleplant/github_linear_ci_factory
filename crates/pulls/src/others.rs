@@ -89,6 +89,17 @@ pub enum BesideHow {
     SomewhatAlike,
 }
 
+/// Why nobody may want a change any more.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct LeftOver {
+    /// In a sentence or two.
+    pub what: String,
+    /// It was given up, and nothing that is open needs it. Otherwise someone should look first.
+    pub certain: bool,
+    /// The branch that it can go into instead, if what it was built on was closed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub into: Option<String>,
+}
 /// A change that waits for a person whom nobody asked.
 pub struct Unasked {
     pub pull: Pull,
@@ -134,6 +145,8 @@ pub struct Others {
     pub beside: fn(&View, &Pull) -> Result<Option<Beside>, Fault>,
     /// Whether there is one that whoever looks cannot see.
     pub beside_unseen: fn(&View, &Pull) -> Result<bool, Fault>,
+    /// Why nobody may want it any more. Read as whoever looks.
+    pub left_over: fn(&View, &Pull) -> Result<Option<LeftOver>, Fault>,
     /// Whether the agent that made it is not done yet, so that it may still say more.
     pub at_work: fn(&View, &Pull) -> Result<bool, Fault>,
     /// Changes that wait for a person whom nobody asked, made by agents that whoever looks answers for.
@@ -165,6 +178,7 @@ impl Default for Others {
             at_end: |_, _| Ok(AtEnd::default()),
             beside: |_, _| Ok(None),
             beside_unseen: |_, _| Ok(false),
+            left_over: |_, _| Ok(None),
             at_work: |_, _| Ok(false),
             unasked: |_| Ok(vec![]),
             answered: |_, _| Ok(()),

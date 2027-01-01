@@ -127,8 +127,10 @@ fn told(v: &View, runs: &[String], by: &str) -> Result<AtEnd, Fault> {
         // While it works, its plan is open and nothing is left.
         let Some(o) = report(v, run, Some(&by.to_owned()))? else { continue };
         let settled: BTreeSet<String> = o.settled.iter().map(short).collect();
-        all.left.retain(|x| !settled.contains(x));
-        all.assumed.retain(|x| !settled.contains(x));
+        let over = |x: &mut String| settled.contains(x);
+        let mut now: Vec<String> = all.left.extract_if(.., over).collect();
+        now.extend(all.assumed.extract_if(.., over));
+        all.settled.extend(now);
         all.left.extend(o.not_done.iter().map(short));
         all.left.extend(open(v, run, by)?);
         all.assumed.extend(o.assumed.iter().map(short));
