@@ -36,7 +36,7 @@ It answers:
 | `goals` | list of {id, name, cost, done} | Optional. The goals that runs worked for when they spent it. |
 | `days` | list of {at, cost} | The oldest first. Days that cost nothing are left out. |
 | `storage` | {at, places} |  |
-| `budgets` | list of {id, place, limit, spent, aside, period, since, told} | Those that are most used up first. |
+| `budgets` | list of {id, place, limit, spent, aside, period, since, told, extra, first} | Those that are most used up first. |
 
 ```sh
 plumbline usage costs --goal project:roadmap

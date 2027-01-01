@@ -509,6 +509,15 @@ Someone changed how much may be spent.
 | `budget` | text |  |
 
 
+## budget.shared
+
+Someone let work go on that waited for money, and may have said which goes first.
+
+| Field | Value | |
+|---|---|---|
+| `budget` | text |  |
+
+
 ## channel.archived
 
 A channel was archived, or opened again.

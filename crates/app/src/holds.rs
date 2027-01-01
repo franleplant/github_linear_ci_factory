@@ -106,8 +106,14 @@ fn money(v: &View, agent: &str, r: &AtWork) -> Result<Hold, Fault> {
                 Some(("workflow", _)) => r.place.clone(),
                 _ => Scope::org(),
             };
+            let at = format!("budget:{b}");
+            let whose = crate::inbox::title(v, &at)?.unwrap_or_else(|| "Its budget".into());
+            // Someone chose already, so nobody is waited for.
+            if v.get::<workflows::model::Money>(&b.to_owned())?.is_some_and(|m| m.has_first(v.now())) {
+                return Ok(Hold { needs: format!("{whose} goes to other work first"), who: vec![], at: Some(at) });
+            }
             let who = if who.is_empty() { managers(v, &place)? } else { who };
-            Hold { needs, who, at: Some(format!("budget:{b}")) }
+            Hold { needs: format!("{whose} is used up"), who, at: Some(at) }
         }
         _ => {
             let who = at_limit::who_answers(v, &r.run, agent)?;

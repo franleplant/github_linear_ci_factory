@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-866 views and actions. 806 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+868 views and actions. 808 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -175,8 +175,10 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
 | Budget | agents, workflows | `budgets_get` | `plumbline budgets get` |
+| Let work go on | home, workflows | `budgets_let_go_on` | `plumbline budgets let-go-on` |
 | Budgets | workflows | `budgets_list` | `plumbline budgets list` |
 | Set budget | agents, workflows | `budgets_set` | `plumbline budgets set` |
+| What waits for money | workflows | `budgets_waiting` | `plumbline budgets waiting` |
 
 ## chat
 
@@ -605,7 +607,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
-| Who works on what | agents | `home_agents` | `plumbline home agents` |
+| Who works on what | agents, tickets | `home_agents` | `plumbline home agents` |
 | Since you were away | home | `home_away` | `plumbline home away` |
 | Say that you caught up | home | `home_caught_up` | `plumbline home caught-up` |
 | How much needs you | home | `home_count` | `plumbline home count` |

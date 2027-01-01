@@ -5,10 +5,11 @@ import { rich, t } from "../../text";
 import { FormButton, Loaded, Notice, Reference, TextField, Time } from "../../ui";
 import { PlaceField, PlaceName, dollars, useWhere } from "./common";
 import { Money } from "./Run";
+import { Short } from "./Short";
 
 const Fields = (p: { budget?: Budget }) => (
   <>
-    <TextField name="dollars" label={t("Dollars")} type="number" required autoFocus {...(p.budget ? { defaultValue: String(p.budget.limit / 1e6) } : {})} />
+    <TextField name="dollars" label={t("Dollars")} type="number" required autoFocus {...(p.budget ? { defaultValue: String((p.budget.limit - (p.budget.extra ?? 0)) / 1e6) } : {})} />
     <TextField name="days" label={t("Days until it starts again from nothing")} type="number" required defaultValue={String((p.budget?.period ?? 30 * 86_400_000) / 86_400_000)} />
   </>
 );
@@ -50,9 +51,11 @@ export function Budgets() {
                   {b.period && <span className="muted small">{rich("Starts again {when}", { when: <Time at={b.since + b.period} /> })}</span>}
                 </div>
                 <Money money={b} />
+                {(b.extra ?? 0) > 0 && <span className="muted small">{t("{amount} of it is only for now", { amount: dollars(b.extra ?? 0) })}</span>}
                 <FormButton op="budgets.set" editing={`budget:${b.id}`} label={t("Change")} input={(form) => ({ budget: b.id, ...amounts(form) })}>
                   <Fields budget={b} />
                 </FormButton>
+                {(b.told === "up" || (b.first ?? []).length > 0) && <Short budget={b.id} />}
               </li>
             ))}
           </ul>

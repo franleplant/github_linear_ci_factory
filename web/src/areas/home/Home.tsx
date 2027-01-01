@@ -20,6 +20,7 @@ import { LateNeed } from "../plans/LateSteps";
 import { AskedNeed } from "../agents/Asked";
 import { CirclesNeed } from "../agents/Circles";
 import { LimitNeed } from "../agents/Limits";
+import { Short } from "../workflows/Short";
 import { KeyNeed } from "../agents/Keys";
 import { ServiceNeed } from "../agents/Stopped";
 import { JumpNeed } from "../agents/Jump";
@@ -453,6 +454,8 @@ function NeedBody(p: { need: Need }) {
         <LimitNeed actions={need.actions}>
           <Open about={need.about} label={need.actions.some((a) => ((a.input as { runs?: string[] }).runs ?? []).length > 1) ? t("Decide about each") : t("Give another amount")} />
         </LimitNeed>
+      ) : need.actions.some((a) => a.op === "budgets.let_go_on") ? (
+        <Short budget={need.about.slice("budget:".length)} />
       ) : need.about.startsWith("circles:") ? (
         <CirclesNeed actions={need.actions} />
       ) : need.actions.some((a) => a.op === "connections.go_without") ? (

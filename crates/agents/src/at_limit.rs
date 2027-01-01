@@ -182,7 +182,7 @@ pub(crate) fn cents(millionths: u64) -> String {
     if cents == 0 { "less than $0.01".into() } else { format!("${}.{:02}", cents / 100, cents % 100) }
 }
 /// The agent whose work it is: the one with the least left, if several work in the run.
-fn session(v: &View, run: &str) -> Result<Option<Session>, Fault> {
+pub(crate) fn session(v: &View, run: &str) -> Result<Option<Session>, Fault> {
     let all = v.list::<Session>(&(run,), None, usize::MAX)?.items;
     Ok(all.into_iter().filter(|s| s.phase != Phase::Ended && !s.rehearses).min_by_key(Session::rest))
 }

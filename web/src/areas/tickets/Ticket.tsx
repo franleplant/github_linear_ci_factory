@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { type Refused, nowIn, useAct, useActNow, useAll, useRead, useStart } from "../../api/client";
 import { type LinkKind, type Ops, type Project, type RelationKind } from "../../api/ops.gen";
 import { fromServer, number, plural, rich, t } from "../../text";
-import { Act, By, CheckField, EvidenceOf, Facts, FormButton, InBrief, Loaded, Menu, Notice, ObjectPage, Picker, Rarely, Reaches, Reference, Row, Rows, RefusalText, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Through, Time, Who, toast, useCommand, useMembers, usePrefs, useTeams } from "../../ui";
+import { Act, By, CheckField, EvidenceOf, Facts, FormButton, InBrief, Loaded, Menu, Notice, ObjectPage, Picker, Rarely, Reaches, Reference, Row, Rows, RefusalText, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Through, Time, Who, toast, useCommand, useMembers, useNames, usePrefs, useTeams } from "../../ui";
 import { AskedBefore, CorrectForGood } from "../agents/Corrections";
 import { SpotCheck } from "../agents/SpotChecks";
 import { Moderate, Order } from "../moderation/parts";
@@ -585,6 +585,19 @@ function Behind(p: { detail: Detail }) {
   );
 }
 
+/** It is in progress, and its agent can do nothing now. Without this, it looks as if somebody worked on it. */
+function StandsStill(p: { ticket: string; agent: string }) {
+  const agent = useNames()(p.agent);
+  const work = useRead("home.agents", { agent: p.agent }).data?.agents[0]?.work.find((w) => w.about === `ticket:${p.ticket}`);
+  if (!work?.needs) return null;
+  const why = fromServer(work.needs);
+  return (
+    <p className="stands-still">
+      <StatusMark mark="paused" tone="wait">{t("{name} waits", { name: agent })}</StatusMark> {work.asked ? <Link to={`/at/${work.asked}`}>{why}</Link> : why}
+    </p>
+  );
+}
+
 /** Whoever goes on with it reads first what was wrong, and so does everyone who waits on it. */
 function Reopen(p: { detail: Detail; agent: { name: string } | undefined }) {
   const { ticket: x, blocks } = p.detail;
@@ -853,6 +866,7 @@ export function One() {
                 {d.built_on.hidden > 0 && <p>{plural(d.built_on.hidden, { one: "1 ticket is somewhere you cannot see.", other: "{n} tickets are somewhere you cannot see." })}</p>}
               </Notice>
             )}
+            {x.hold && x.category === "in_progress" && <StandsStill ticket={x.id} agent={x.hold.holder} />}
             <Behind detail={d} />
             {x.description ? <Said text={x.description} /> : !d.compact && x.summary && <p className="muted">{t("No description.")}</p>}
             {x.type === "bug" && <WhatBroughtIt ticket={x} />}

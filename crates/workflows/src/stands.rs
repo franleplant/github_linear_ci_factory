@@ -181,7 +181,7 @@ impl Doing {
             let most = budget::cost(more, self.size(i)?.per_minute());
             if let Err(short) = engine::set_aside(tx, &self.payers(i), most)? {
                 self.pause(tx, PauseCause::Budget, None)?;
-                self.is_short_of(&short);
+                self.is_short_of(tx, &short)?;
                 return Ok(());
             }
             let until = tx.now().saturating_add(left).saturating_add(more);
@@ -210,7 +210,7 @@ impl Doing {
         if !self.pause(tx, PauseCause::Budget, None)? {
             return Ok(false);
         }
-        self.is_short_of(&s.short);
+        self.is_short_of(tx, &s.short)?;
         Ok(true)
     }
 }

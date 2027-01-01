@@ -62,6 +62,7 @@ pub(crate) fn register(r: Registry) -> Registry {
         .query::<Language>()
         .query::<AllBudgets>()
         .command::<SetBudget>()
+        .command::<LetGoOn>()
         .command::<StopAll>()
         .command::<Lift>()
 }
@@ -1446,6 +1447,8 @@ impl Command for SetBudget {
             period,
             since: tx.now(),
             told: Told::Little,
+            extra: 0,
+            first: vec![],
         };
         let old = tx.get::<Money>(&i.budget)?;
         let before = old.as_ref().map(|m| budget::Allowance { limit: m.limit, period: m.period });
@@ -1458,10 +1461,11 @@ impl Command for SetBudget {
                 "An agent cannot raise a budget that its own work may count against, or let it start again sooner. Ask a person who manages this place. You can lower it.",
             ));
         }
-        let more = before.is_none_or(|b| b.limit < limit);
+        // What goes first was chosen for the money that there was.
+        let more = before.is_none_or(|b| b.limit < limit) || old.as_ref().is_some_and(|m| !m.first.is_empty());
         let was_up = old.as_ref().is_some_and(|m| m.told == Told::Up);
         let mut m = old.map_or(fresh, |m| m.at(tx.now()));
-        m.period = period;
+        (m.period, m.extra, m.first) = (period, 0, vec![]);
         m.set(m.budget().with_limit(limit));
         m.told = rules::budget::used(m.budget(), false).into();
         tx.as_system("they may set it, as checked above", |tx| tx.put(&m))?;
@@ -1472,6 +1476,68 @@ impl Command for SetBudget {
         if more {
             engine::has_more(tx, &m.id)?;
         }
+        Ok(m)
+    }
+}
+
+/// Whether the actor decides what becomes of the money of a budget: a person who manages its place, or who
+/// answers for the agent that it is for.
+pub fn may_share(v: &View, m: &Money) -> Result<bool, Fault> {
+    let me = v.actor().member.clone();
+    let person = v.actor().run.is_none() && v.get::<Member>(&me)?.is_some_and(|m| m.is_active_person());
+    Ok(person && (v.level(&m.place)? >= Level::Manage || crate::jumps::answers(v, &m.id)?))
+}
+operation!(LetGoOn: LetGoOnIn => Money, "budgets.let_go_on", "Let work go on", "Lets work go on that waits because a budget is used up. You can add money for this period only, and say which runs go first. Everything else then waits until those are over or the budget starts again. Call it again to choose others, or with no runs to let everything go on. Only a person does this. See budgets.waiting for what waits.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct LetGoOnIn {
+    /// `org`, `team:…`, `repo:…`, `workflow:…` or `agent:…`.
+    pub budget: String,
+    /// The runs that go first. All work goes on if left out.
+    #[serde(default)]
+    pub runs: Vec<String>,
+    /// So much more may be spent until the budget starts again. Nothing more if left out.
+    #[serde(default)]
+    pub dollars: f64,
+}
+impl Command for LetGoOn {
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    fn run(tx: &mut Tx, i: LetGoOnIn) -> Result<Money, Fault> {
+        tx.require(&budget_place(tx, &i.budget)?, Level::Read)?;
+        let m = tx.get::<Money>(&i.budget)?.ok_or_else(|| Fault::not_found("such budget"))?;
+        if !may_share(tx, &m)? {
+            return Err(Fault::refuse(
+                RefusalCode::Forbidden,
+                "Only a person who manages this place decides what its money goes to. Ask one of them.",
+            ));
+        }
+        if !(0.0..=1e6).contains(&i.dollars) || i.runs.len() > 100 {
+            return Err(Fault::invalid("Give a positive amount, and at most 100 runs."));
+        }
+        if !i.runs.is_empty() && (i.budget.starts_with("agent:") || i.budget.starts_with("run:")) {
+            return Err(Fault::invalid(
+                "This budget is for one agent or one run, so nothing goes first. Leave out the runs.",
+            ));
+        }
+        for id in &i.runs {
+            let r = tx.get::<Run>(id)?.ok_or_else(|| Fault::not_found("such run"))?;
+            if r.state.is_final() || !r.draws.contains(&m.id) {
+                return Err(Fault::conflict(format!(
+                    "{} is over, or does not spend from this budget. Look at budgets.waiting again.",
+                    r.name
+                )));
+            }
+        }
+        let extra = (i.dollars * 1e6).round() as u64;
+        let mut m = m.at(tx.now());
+        m.set(m.budget().with_limit(m.limit.saturating_add(extra)));
+        m.extra = m.extra.saturating_add(extra);
+        m.first = i.runs.into_iter().collect::<BTreeSet<_>>().into_iter().collect();
+        m.told = budget::used(m.budget(), false).into();
+        tx.as_system("they may share it out, as checked above", |tx| tx.put(&m))?;
+        tx.emit(&m.place, &format!("budget:{}", m.id), &BudgetShared { budget: m.id.clone() })?;
+        // What waits behind the first goes on then, however much is left.
+        engine::until_renewed(tx, &m)?;
+        engine::has_more(tx, &m.id)?;
         Ok(m)
     }
 }

@@ -6,7 +6,7 @@
 
 mod common;
 
-use common::{How, NEW, OLD, Side, WAYS, Way, whoever_carried_it};
+use common::{How, NEW, OLD, Side, WAYS, Way, is_for_a_program, whoever_carried_it};
 use serde_json::{Value, json};
 use server::mcp;
 use sim::inputs::{self, Seen};
@@ -146,7 +146,15 @@ async fn one_history(seed: u64) -> BTreeMap<String, (u32, u32)> {
             if who == "agent" && whole.as_ref().is_ok_and(Value::is_object) && !how.preview {
                 side.hears(*way, who, &name).await;
             }
-            let answer = whole.as_ref().map(whoever_carried_it).map_err(whoever_carried_it);
+            let mut answer = whole.as_ref().map(whoever_carried_it).map_err(whoever_carried_it);
+            // How many things wait, without those that are asked only because a program did something.
+            if name == "home.count"
+                && let Ok(n) = &mut answer
+            {
+                let all = side.ask(*way, who, "home.show", &json!({}), &How::default()).await.unwrap();
+                let asked = all["needs"].as_array().unwrap().iter().filter(|x| is_for_a_program(x)).count();
+                n["needs"] = json!(n["needs"].as_u64().unwrap() - asked as u64);
+            }
             told.get_or_insert(whole);
             match &first {
                 None => first = Some(answer),

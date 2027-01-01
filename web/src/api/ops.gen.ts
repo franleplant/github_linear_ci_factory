@@ -1104,6 +1104,10 @@ export type Budget = {
   since: number;
   /** What those who look after it were told in this period. */
   told?: BudgetUsed;
+  /** As much of `limit` is only for this period, as in `budgets.let_go_on`. */
+  extra?: number;
+  /** Only the work of these runs spends from it, until they are over or it starts again. Everything does, if empty. */
+  first?: (string)[];
 };
 /** How far a budget is used up. */
 export type BudgetUsed = "little" | "most" | "up";
@@ -7722,6 +7726,8 @@ export type RosterWork = {
   goes_on: boolean;
   /** Nothing was heard from the agent for hours, although it holds this. */
   silent?: boolean;
+  /** It cannot go on until something outside it is settled, such as money that is used up. */
+  held?: boolean;
   /** Milliseconds since 1970. */
   since: number;
 };
@@ -10168,6 +10174,35 @@ export type WaitsFor = {
   waits: NeededFrom;
   /** How many more things it needs. */
   more: number;
+};
+/** One piece of work that waits, or that goes first. */
+export type WaitsForMoney = {
+  run: string;
+  name: string;
+  /** What it is about, such as `ticket:k3f9`. */
+  about?: string | null;
+  agent?: string | null;
+  title?: string | null;
+  /** It is urgent, or belongs to a goal that someone put first. */
+  comes_first: boolean;
+  /** How many open tickets wait for it, as far as you can see them. */
+  holds_up: number;
+  /** What it cost so far, in millionths of a dollar. */
+  cost: number;
+  /** How many parts of its plan are done, and how many it has. 0 if it made no plan, or you may not see it. */
+  done: number;
+  parts: number;
+  /** What the rest may cost, if each part of its plan costs as much as those that are done. Absent if nobody can tell. */
+  rest?: number | null;
+  /** So much has to be there for its next step, which mostly costs less. */
+  next: number;
+  /** Someone chose that it goes first. */
+  goes_first: boolean;
+  /** It waits now. */
+  waits: boolean;
+  since?: number | null;
+  /** When it is given up if it still waits. */
+  until?: number | null;
 };
 /** Another project whose tickets wait longer while this one goes first. */
 export type WaitsLonger = {
@@ -12629,6 +12664,31 @@ export interface Ops {
   /** Absent when nobody set one, so there is no limit here. */
   budget?: Budget | null;
 } };
+  /** Lets work go on that waits because a budget is used up. You can add money for this period only, and say which runs go first. Everything else then waits until those are over or the budget starts again. Call it again to choose others, or with no runs to let everything go on. Only a person does this. See budgets.waiting for what waits. */
+  "budgets.let_go_on": { input: {
+  /** `org`, `team:…`, `repo:…`, `workflow:…` or `agent:…`. */
+  budget: string;
+  /** The runs that go first. All work goes on if left out. */
+  runs?: (string)[];
+  /** So much more may be spent until the budget starts again. Nothing more if left out. */
+  dollars?: number;
+}; output: {
+  /** `run:…`, `workflow:…`, `team:…`, `repo:…`, or `org`. */
+  id: string;
+  place: Scope;
+  limit: number;
+  spent: number;
+  aside: number;
+  /** `spent` starts again from nothing after this many milliseconds. Never, if absent. */
+  period?: number | null;
+  since: number;
+  /** What those who look after it were told in this period. */
+  told?: BudgetUsed;
+  /** As much of `limit` is only for this period, as in `budgets.let_go_on`. */
+  extra?: number;
+  /** Only the work of these runs spends from it, until they are over or it starts again. Everything does, if empty. */
+  first?: (string)[];
+} };
   /** The budgets of teams, repositories, workflows and the organization that you can see. Those of single runs are on the run. */
   "budgets.list": { input: {
   place?: Scope | null;
@@ -12657,6 +12717,23 @@ export interface Ops {
   since: number;
   /** What those who look after it were told in this period. */
   told?: BudgetUsed;
+  /** As much of `limit` is only for this period, as in `budgets.let_go_on`. */
+  extra?: number;
+  /** Only the work of these runs spends from it, until they are over or it starts again. Everything does, if empty. */
+  first?: (string)[];
+} };
+  /** The work that waits because a budget is used up, or because other work goes first: what each cost, how far it is, what the rest may cost, and what waits for it. Let some or all of it go on with budgets.let_go_on. */
+  "budgets.waiting": { input: {
+  /** `org`, `team:…`, `repo:…`, `workflow:…` or `agent:…`. */
+  budget: string;
+}; output: {
+  budget: Budget;
+  /** What still fits in it. */
+  left: number;
+  /** You can decide what goes on, with `budgets.let_go_on`. */
+  can_decide: boolean;
+  /** What goes first, and then what is urgent, what others wait for, and what needs the least. */
+  work: (WaitsForMoney)[];
 } };
   /** Adds a picture that everyone in the organization can use as an emoji. */
   "chat.add_emoji": { input: {
@@ -28761,8 +28838,10 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "assistant.set_standing": { title: "Set a standing request", about: "Has your own agent look out for something from now on, every hour, day or week, and write to you when there is something to say. Changes one if you name it.", query: false, destructive: false, needs: ["text","every"], fields: {"standing":"text","text":"text","every":"text"} },
   "assistant.show": { title: "Your own agent", about: "The agent that works for you across Plumbline: where you talk with it, whom it asked for what in which words, what waits for you to agree, and what you told it to look out for.", query: true, destructive: false, needs: [], fields: {} },
   "budgets.get": { title: "Budget", about: "What a team, repository, workflow, agent, run or the organization may spend, and has spent. Amounts are in millionths of a dollar.", query: true, destructive: false, needs: ["budget"], fields: {"budget":"text"} },
+  "budgets.let_go_on": { title: "Let work go on", about: "Lets work go on that waits because a budget is used up. You can add money for this period only, and say which runs go first. Everything else then waits until those are over or the budget starts again. Call it again to choose others, or with no runs to let everything go on. Only a person does this. See budgets.waiting for what waits.", query: false, destructive: false, needs: ["budget"], fields: {"budget":"text","runs":"texts","dollars":"json"} },
   "budgets.list": { title: "Budgets", about: "The budgets of teams, repositories, workflows and the organization that you can see. Those of single runs are on the run.", query: true, destructive: false, needs: [], fields: {"place":"text","after":"text"} },
   "budgets.set": { title: "Set budget", about: "Limits what a team, repository, workflow, agent, run or the organization may spend. Work that does not fit is paused, not lost, and goes on when you raise the budget. An agent can lower a budget, and cannot raise one that its own work may count against.", query: false, destructive: false, needs: ["budget","dollars"], fields: {"budget":"text","dollars":"json","days":"json"} },
+  "budgets.waiting": { title: "What waits for money", about: "The work that waits because a budget is used up, or because other work goes first: what each cost, how far it is, what the rest may cost, and what waits for it. Let some or all of it go on with budgets.let_go_on.", query: true, destructive: false, needs: ["budget"], fields: {"budget":"text"} },
   "chat.add_emoji": { title: "Add emoji", about: "Adds a picture that everyone in the organization can use as an emoji.", query: false, destructive: false, needs: ["name","base64"], fields: {"name":"text","base64":"text"} },
   "chat.add_members": { title: "Add to channel", about: "Adds members or whole teams to a channel. In a private channel, or for a guest or a team, this needs manage access.", query: false, destructive: false, needs: ["channel"], fields: {"channel":"text","members":"texts","teams":"texts"} },
   "chat.archive_channel": { title: "Archive channel", about: "Closes a channel to new messages, or opens it again. Everything in it stays and can be searched.", query: false, destructive: false, needs: ["channel","archived"], fields: {"channel":"text","archived":"flag"} },
@@ -29552,6 +29631,7 @@ export const events: Record<string, string> = {
   "branch_rule.would_refuse": "A rule that only reports would have refused a change to a branch.",
   "budget.low": "Most of a budget is spent, or something did not fit in it any more.",
   "budget.set": "Someone changed how much may be spent.",
+  "budget.shared": "Someone let work go on that waited for money, and may have said which goes first.",
   "channel.archived": "A channel was archived, or opened again.",
   "channel.changed": "A channel's name, topic, purpose or settings changed.",
   "channel.connected": "A channel of another organization was connected, or something about it changed.",
