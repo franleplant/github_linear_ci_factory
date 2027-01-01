@@ -74,8 +74,6 @@ pub struct Unasked {
     pub pull: Pull,
     /// Nothing is missing, so it merges once somebody merges it.
     pub merges: Option<Merges>,
-    /// A check failed that no rule asks for.
-    pub failed: bool,
 }
 /// How a change gets into its branch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -112,6 +110,8 @@ pub struct Others {
     pub unaddressed: fn(&View, &Pull) -> Result<Vec<Unaddressed>, Fault>,
     /// What the agent that made it said when its work was over. Read as whoever looks.
     pub at_end: fn(&View, &Pull) -> Result<AtEnd, Fault>,
+    /// Whether the agent that made it is not done yet, so that it may still say more.
+    pub at_work: fn(&View, &Pull) -> Result<bool, Fault>,
     /// Changes that wait for a person whom nobody asked, made by agents that whoever looks answers for.
     pub unasked: fn(&View) -> Result<Vec<Unasked>, Fault>,
     /// Has the ticket say what a person said about an assumption. Acts as that person.
@@ -135,6 +135,7 @@ impl Default for Others {
             outside: |_, _, _| Ok(None),
             unaddressed: |_, _| Ok(vec![]),
             at_end: |_, _| Ok(AtEnd::default()),
+            at_work: |_, _| Ok(false),
             unasked: |_| Ok(vec![]),
             answered: |_, _| Ok(()),
             started_by: |_, _| Ok(None),

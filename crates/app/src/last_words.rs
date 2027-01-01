@@ -94,6 +94,13 @@ pub fn on_pull(v: &View, p: &Pull) -> Result<AtEnd, Fault> {
     })?;
     Ok(AtEnd { hidden, ..mine })
 }
+/// Whether the run of the agent that made it is not over, so that it has not said yet what is left.
+pub fn at_work(v: &View, p: &Pull) -> Result<bool, Fault> {
+    v.as_system("only whether it is over", |v| {
+        let Some(run) = hands(v, p)?.0.run else { return Ok(false) };
+        Ok(v.get::<Run>(&run)?.is_some_and(|r| !r.state.is_final()))
+    })
+}
 /// Ask first whether they may know the run.
 fn words(v: &View, p: &Pull, by: &Author, tickets: &[Ticket]) -> Result<AtEnd, Fault> {
     let mut all = AtEnd::default();

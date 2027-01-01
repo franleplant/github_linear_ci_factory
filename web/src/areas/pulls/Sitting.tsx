@@ -22,7 +22,8 @@ function pileOf(x: Listed, brief: EvidenceBrief | undefined): Pile {
   if (x.weight?.risk === "high" || x.pull.content.untrusted || x.doubtful || troubled(brief)) return "careful";
   const little = x.size != null && x.size.files <= FILES && x.size.added + x.size.removed <= LINES;
   const shown = x.weight?.risk === "low" || (x.weight?.risk === "medium" && brief !== undefined && holdsUp(brief));
-  return little && shown ? "small" : "usual";
+  // Until its agent is done, it may still say that something is left.
+  return little && shown && !x.at_work ? "small" : "usual";
 }
 
 /** Such as "Bring axios up to date" and "Bring zod up to date". */
@@ -69,10 +70,16 @@ const doubts: Record<Doubtful, string> = {
 };
 
 /** Why it needs a careful look, if that is because of what it changes, where it comes from, or what its agent said. */
-export function Careful(p: { of: Pick<Listed, "weight" | "pull" | "doubtful"> }) {
+export function Careful(p: { of: Pick<Listed, "weight" | "pull" | "doubtful" | "at_work"> }) {
   const { weight, pull, doubtful } = p.of;
   const why = weight?.because[0];
-  const doubt = doubtful && (
+  const doubt = !doubtful ? (
+    p.of.at_work && (
+      <StatusMark mark="half" tone="active">
+        {t("Its agent is not done yet")}
+      </StatusMark>
+    )
+  ) : (
     <StatusMark mark={doubtful === "failed" ? "failed" : "warn"} tone={doubtful === "failed" ? "bad" : "wait"}>
       {doubts[doubtful]}
     </StatusMark>
