@@ -166,6 +166,8 @@ It answers:
 | `left` | number | What still fits in it. |
 | `can_decide` | yes or no | You can decide what goes on, with `budgets.let_go_on`. |
 | `work` | list of {run, name, about, agent, title, comes_first, holds_up, cost, done, parts, rest, next, goes_first, waits, since, until} | What goes first, and then what is urgent, what others wait for, and what needs the least. |
+| `unseen` | number | Optional. So many more wait that you cannot see, such as people's own assistants. Said only if you can decide. |
+| `unseen_next` | number | Optional. What has to be there for the next steps of those. |
 
 ```sh
 plumbline budgets waiting team:core
