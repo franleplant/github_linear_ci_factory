@@ -7,6 +7,7 @@ import type { FreeTeam, SuitsNone } from "../../api/ops.gen";
 import { list, number, plural, t } from "../../text";
 import { Act, Dialog, FormButton, Menu, Reference, Section, Tag, TextField, toast, useNames } from "../../ui";
 import { NobodyAble, lacksInShort } from "../tickets/Give";
+import { CanButPaused } from "./Pause";
 
 const words = (text: FormDataEntryValue | null) =>
   String(text ?? "")
@@ -78,7 +79,7 @@ export function Skills(p: { agent: string }) {
 function sameGap(all: SuitsNone[]): SuitsNone[][] {
   const by = new Map<string, SuitsNone[]>();
   for (const x of all) {
-    const key = JSON.stringify([x.needs ?? [], x.repositories ?? []]);
+    const key = JSON.stringify([x.needs ?? [], x.repositories ?? [], x.paused ?? []]);
     by.set(key, [...(by.get(key) ?? []), x]);
   }
   return [...by.values()];
@@ -114,18 +115,24 @@ function Gap(p: { of: SuitsNone[] }) {
   if (!first) return null;
   const needs = first.needs ?? [];
   const repositories = first.repositories ?? [];
+  const paused = first.paused ?? [];
   return (
     <li>
       <div className="gap-head">
         <h3>
           <bdi>{needs.length > 0 ? list(needs) : t("A repository that they cannot change")}</bdi>
         </h3>
-        {needs.length > 0 && who && who.length > 0 && (
+        {needs.length > 0 && paused.length === 0 && who && who.length > 0 && (
           <SayWhoCan needs={needs} who={who} />
         )}
       </div>
+      {paused.slice(0, 3).map((a) => (
+        <div className="gap-head" key={a}>
+          <CanButPaused agent={a} />
+        </div>
+      ))}
       {(first.gave_up ?? []).length > 0 && <p className="small muted">{t("Those who are said to have this gave up the last ones.")}</p>}
-      {repositories.map((r) => (
+      {(paused.length > 0 ? [] : repositories).map((r) => (
         <p key={r}>
           <Link to={`/code/${r}/settings`}>{t("Give access")}</Link> <Reference subject={`repo:${r}`} plain />
         </p>

@@ -23,9 +23,13 @@ pub struct BeforeGiving {
     /// There is such a ticket in a place that you cannot see.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub same_unseen: bool,
-    /// What keeps every agent of the team from doing it, if none can.
+    /// What keeps every agent of the team that is not paused from doing it, if none can.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nobody: Option<Lacks>,
+    /// Agents of the team that could do it and are paused, if no other can. Let one go on instead of looking for
+    /// another.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub paused: Vec<String>,
     /// The agents that take tickets of the team: first those that lack nothing, and of those first whoever has the
     /// least to do.
     pub agents: Vec<ForTicket>,
@@ -34,26 +38,37 @@ operation!(Before: Which => BeforeGiving, "tickets.before_giving", "Before you g
 impl Query for Before {
     fn run(v: &View, i: Which) -> Result<BeforeGiving, Fault> {
         let t = v.get::<Ticket>(&i.ticket)?.ok_or_else(|| Fault::not_found("such ticket"))?.at(v.now());
-        let twin = |v: &View| same_as(v, &t, &triage::Known::default(), is_taken);
-        let same = twin(v)?;
-        let same_unseen = same.is_none()
-            && match v.as_system("only that there is one", twin)? {
-                Some(o) => v.get::<Ticket>(&o.id)?.is_none() && !overlap::is_private(v, &o.scope())?,
-                None => false,
-            };
+        let same = same_as(v, &t, &triage::Known::default(), is_taken)?;
+        let mut same_unseen = false;
+        if same.is_none() {
+            let all = |v: &View| overlap::all_same_as(v, &t, &triage::Known::default(), is_taken, usize::MAX);
+            for o in v.as_system("only that there is one", all)? {
+                // A private one is not mentioned, and does not keep another from being mentioned.
+                same_unseen |= v.get::<Ticket>(&o.id)?.is_none() && !overlap::is_private(v, &o.scope())?;
+            }
+        }
         let (mut agents, mut all) = (Vec::new(), Vec::new());
-        for agent in agents_of(v, &t.team)? {
+        let (here, resting) = agents_of(v, &t.team)?;
+        for agent in here {
             let can = able(v, &agent)?;
             agents.push(ForTicket { lacks: can.lacks(v, &t)?, has: has(v, &agent, &t.id)?, agent });
             all.push(can);
         }
         // Those that come in a tie stay in the order of their names.
         agents.sort_by_key(|f| (f.lacks.needs.len() + f.lacks.repositories.len(), f.has));
+        let nobody = nobody(v, &all.iter().collect::<Vec<_>>(), &t)?;
+        let mut paused = Vec::new();
+        for agent in resting.into_iter().filter(|_| nobody.is_some() || all.is_empty()) {
+            if able(v, &agent)?.suits(v, &t)? {
+                paused.push(agent);
+            }
+        }
         Ok(BeforeGiving {
             only_title: only_title(v, &t)?,
             same_as: same.map(SameAs::from),
             same_unseen,
-            nobody: nobody(v, &all.iter().collect::<Vec<_>>(), &t)?,
+            nobody,
+            paused,
             agents,
         })
     }

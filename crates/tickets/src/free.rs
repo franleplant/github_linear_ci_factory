@@ -17,12 +17,14 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The agents that whoever asks can see, by name, except those that can do nothing now. `crates/app` fills it in.
+/// The agents that whoever asks can see, by name. `crates/app` fills it in.
 pub struct Idle(pub fn(&View) -> Result<AgentsNow, Fault>);
 pub struct AgentsNow {
     /// Nothing is left for them to do. Work that only waits for someone to look at it does not count.
     pub idle: Vec<Member>,
     pub busy: Vec<Member>,
+    /// They can do nothing now, whatever there is.
+    pub paused: Vec<Member>,
 }
 
 /// How many tickets of each kind are counted in a team.
@@ -138,6 +140,9 @@ pub struct SuitsNone {
     pub ticket: Brief,
     #[serde(flatten)]
     pub lacks: Lacks,
+    /// Agents of the team that could do it, and are paused. Let one go on instead of looking for another.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub paused: Vec<String>,
 }
 /// Agents of a team that are at work, while more of its tickets are ready.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -179,7 +184,7 @@ pub struct FreeAgents {
 operation!(Free: FreeAgentsIn => FreeAgents, "tickets.free_agents", "Agents without work", "Agents that have nothing left to do, or whose work only waits for someone to look at it, by team, and why: tickets are ready and nobody took them, the rest waits on something, nothing is planned, or nothing is left. It lists what they could start now, and what has to be done first. Give them tickets with `tickets.give_out`, after a look at those in `look_first`, or let them go on by themselves until a time with `tickets.keep_on`.");
 impl Query for Free {
     fn run(v: &View, i: FreeAgentsIn) -> Result<FreeAgents, Fault> {
-        let AgentsNow { mut idle, mut busy } = (v.service::<Idle>()?.0)(v)?;
+        let AgentsNow { mut idle, mut busy, paused } = (v.service::<Idle>()?.0)(v)?;
         idle.retain(|m| i.agent.as_ref().is_none_or(|a| *a == m.id));
         busy.retain(|_| i.agent.is_none());
         let mut out = FreeAgents {
@@ -229,7 +234,8 @@ impl Query for Free {
         let mut able = BTreeMap::new();
         for t in &mut out.teams {
             t.ready.sort_by_key(|x| !holds_up.contains(&subject(&x.id)));
-            hand_out(v, t, of_team.get(&t.team).map_or(&[], Vec::as_slice), &mut able)?;
+            let rest = of_one(v, &paused, &t.team)?;
+            hand_out(v, t, of_team.get(&t.team).map_or(&[], Vec::as_slice), &rest, &mut able)?;
         }
         // Whoever reads this can do something about their own teams only.
         out.teams.sort_by_key(|t| (!t.can_give, t.why, std::cmp::Reverse(t.agents.len())));
@@ -237,12 +243,18 @@ impl Query for Free {
     }
 }
 /// Says who gets which ticket, and which tickets nobody can do.
-fn hand_out(v: &View, t: &mut FreeTeam, all: &[String], able: &mut BTreeMap<String, Able>) -> Result<(), Fault> {
+fn hand_out(
+    v: &View,
+    t: &mut FreeTeam,
+    all: &[String],
+    paused: &[String],
+    able: &mut BTreeMap<String, Able>,
+) -> Result<(), Fault> {
     let mut tickets = Vec::new();
     for b in &t.ready {
         tickets.extend(v.get::<Ticket>(&b.id)?);
     }
-    for a in all.iter().chain(&t.agents) {
+    for a in all.iter().chain(&t.agents).chain(paused) {
         if !able.contains_key(a) {
             able.insert(a.clone(), suits::able(v, a)?);
         }
@@ -253,7 +265,8 @@ fn hand_out(v: &View, t: &mut FreeTeam, all: &[String], able: &mut BTreeMap<Stri
         if let Some(lacks) = suits::nobody(v, &everyone, x)? {
             t.suits_none_count += 1;
             if t.suits_none.len() < SHOWN {
-                t.suits_none.push(SuitsNone { ticket: b.clone(), lacks });
+                let paused = suits::who_suits(v, &of(paused), x)?;
+                t.suits_none.push(SuitsNone { ticket: b.clone(), lacks, paused });
             }
         }
     }
@@ -280,16 +293,20 @@ pub(crate) fn only_title(v: &View, t: &Ticket) -> Result<bool, Fault> {
     let asked = v.by::<Outside>("about", &(t.subject(), OutsideKind::Decision.name()), None, MOST)?.items;
     Ok(!asked.iter().any(|d| d.finished))
 }
-/// The agents that take tickets of a team, by name, as far as whoever asks can see them.
-pub(crate) fn agents_of(v: &View, team: &str) -> Result<Vec<String>, Fault> {
-    let AgentsNow { idle, busy } = (v.service::<Idle>()?.0)(v)?;
+/// The agents that take tickets of a team, by name, as far as whoever asks can see them, and then those that are
+/// paused.
+pub(crate) fn agents_of(v: &View, team: &str) -> Result<(Vec<String>, Vec<String>), Fault> {
+    let AgentsNow { idle, busy, paused } = (v.service::<Idle>()?.0)(v)?;
     let mut all: Vec<Member> = idle.into_iter().chain(busy).collect();
     all.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
+    Ok((of_one(v, &all, team)?, of_one(v, &paused, team)?))
+}
+fn of_one(v: &View, all: &[Member], team: &str) -> Result<Vec<String>, Fault> {
     let only = BTreeSet::from([team.to_owned()]);
     let mut out = Vec::new();
     for m in all {
         if !theirs(v, &m.id, &only)?.is_empty() {
-            out.push(m.id);
+            out.push(m.id.clone());
         }
     }
     Ok(out)
@@ -328,11 +345,10 @@ fn more(
 }
 /// The teams whose tickets an agent takes: those it is in, or else those where it can change tickets.
 fn theirs(v: &View, agent: &str, teams: &BTreeSet<String>) -> Result<BTreeSet<String>, Fault> {
-    let who = Actor::member(agent, "api");
     let writes = |all: BTreeSet<String>| {
         let mut out = BTreeSet::new();
         for t in all {
-            if teams.contains(&t) && v.level_for(&who, &Scope::team(&t))? >= Level::Write {
+            if teams.contains(&t) && v.level_when_it_goes_on(agent, &Scope::team(&t))? >= Level::Write {
                 out.insert(t);
             }
         }
@@ -345,7 +361,7 @@ fn theirs(v: &View, agent: &str, teams: &BTreeSet<String>) -> Result<BTreeSet<St
     }
     // Only whoever manages the organization writes in teams that neither it nor a team of its was given.
     // To ask about every team for hundreds of agents takes long.
-    if v.level_for(&who, &Scope::org())? >= Level::Manage {
+    if v.level_when_it_goes_on(agent, &Scope::org())? >= Level::Manage {
         return writes(teams.clone());
     }
     let given = v.as_system("each is asked about above, and only teams that whoever asks can see count", |v| {

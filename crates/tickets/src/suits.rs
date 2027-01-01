@@ -146,7 +146,7 @@ impl Lacks {
 }
 /// What one agent can do, looked up once for many tickets.
 pub(crate) struct Able {
-    who: Actor,
+    who: String,
     /// Nobody ever said anything about it. If its last skill was taken away, somebody did.
     pub unsaid: bool,
     pub can: BTreeSet<String>,
@@ -164,7 +164,7 @@ pub(crate) fn able(v: &View, member: &str) -> Result<Able, Fault> {
     let unsaid = said.is_none() && uses.is_empty();
     let can: BTreeSet<String> = said.into_iter().flat_map(|c| c.abilities).chain(tidy(&uses)).collect();
     let (doubted, can) = can.into_iter().partition(|c| gave_up.contains(c));
-    Ok(Able { doubted, who: Actor::member(member, "api"), unsaid, can, changes: RefCell::default() })
+    Ok(Able { doubted, who: member.to_owned(), unsaid, can, changes: RefCell::default() })
 }
 impl Able {
     pub fn lacks(&self, v: &View, t: &Ticket) -> Result<Lacks, Fault> {
@@ -185,7 +185,7 @@ impl Able {
         let scope = Scope(format!("repo:{repo}"));
         // One that is gone keeps nobody from the rest of the work.
         let there = v.as_system("only whether there is one", |v| v.get::<Place>(&scope.0))?.is_some();
-        let may = !there || v.level_for(&self.who, &scope)? >= Level::Write;
+        let may = !there || v.level_when_it_goes_on(&self.who, &scope)? >= Level::Write;
         self.changes.borrow_mut().insert(repo.to_owned(), may);
         Ok(may)
     }
@@ -239,6 +239,16 @@ fn make_room(t: usize, suits: &[Vec<usize>], seen: &mut [bool], has: &mut [Optio
         }
     }
     false
+}
+/// Those of these agents that lack nothing for a ticket.
+pub(crate) fn who_suits(v: &View, agents: &[(String, &Able)], t: &Ticket) -> Result<Vec<String>, Fault> {
+    let mut out = Vec::new();
+    for (id, a) in agents {
+        if a.suits(v, t)? {
+            out.push(id.clone());
+        }
+    }
+    Ok(out)
 }
 /// What keeps all of these agents from a ticket, if none can do it.
 pub(crate) fn nobody(v: &View, agents: &[&Able], t: &Ticket) -> Result<Option<Lacks>, Fault> {
@@ -408,7 +418,7 @@ impl Query for WhoCan {
     fn run(v: &View, i: Which) -> Result<Vec<ForTicket>, Fault> {
         let t = v.get::<Ticket>(&i.ticket)?.ok_or_else(|| Fault::not_found("such ticket"))?;
         let mut all = Vec::new();
-        for m in crate::free::agents_of(v, &t.team)? {
+        for m in crate::free::agents_of(v, &t.team)?.0 {
             all.push(ForTicket { lacks: able(v, &m)?.lacks(v, &t)?, has: 0, agent: m });
         }
         all.sort_by_key(|f| f.lacks.needs.len() + f.lacks.repositories.len());

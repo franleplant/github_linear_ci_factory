@@ -165,7 +165,8 @@ It answers:
 | `only_title` | yes or no | It has nothing but a title: no description, no criteria, no ticket above it and no answered question. An agent would have to guess what is meant. Comments do not count. |
 | `same_as` | {ticket, title, with} | Optional. Another open ticket that someone has and that has nearly the same title. If this is given too, the same is done twice. Link the two if both are needed, or close one as a duplicate. |
 | `same_unseen` | yes or no | Optional. There is such a ticket in a place that you cannot see. |
-| `nobody` | {needs, repositories, gave_up} | Optional. What keeps every agent of the team from doing it, if none can. |
+| `nobody` | {needs, repositories, gave_up} | Optional. What keeps every agent of the team that is not paused from doing it, if none can. |
+| `paused` | list of text | Optional. Agents of the team that could do it and are paused, if no other can. Let one go on instead of looking for another. |
 | `agents` | list of {agent, needs, repositories, gave_up, has} | The agents that take tickets of the team: first those that lack nothing, and of those first whoever has the least to do. |
 
 ```sh

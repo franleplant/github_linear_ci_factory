@@ -4,6 +4,7 @@ import { useRead } from "../../api/client";
 import type { Ops } from "../../api/ops.gen";
 import { list, rich, t } from "../../text";
 import { Act, FormButton, Reference, SelectField, TextField, Who, useMembers } from "../../ui";
+import { CanButPaused } from "../agents/Pause";
 import { SayWhoCan } from "../agents/Skills";
 
 type Before = Ops["tickets.before_giving"]["output"];
@@ -28,13 +29,16 @@ function LetChange(p: { repo: string; agents: Before["agents"] }) {
 export function BeforeGiving(p: { ticket: string }) {
   const x = useRead("tickets.before_giving", { ticket: p.ticket }).data;
   // Where no agent takes tickets, nobody is about to give it to one.
-  if (!x || x.agents.length === 0) return null;
-  const { same_as: same, nobody } = x;
+  const paused = x?.paused ?? [];
+  if (!x || x.agents.length + paused.length === 0) return null;
+  const same = x.same_as;
+  // One that can do it and only has to go on is nearer than teaching or letting in another.
+  const nobody = paused.length > 0 ? undefined : x.nobody;
   const needs = nobody?.needs ?? [];
   const repositories = nobody?.repositories ?? [];
   // Each lacks something else.
   const mixed = nobody && needs.length + repositories.length === 0;
-  if (!x.only_title && !same && !x.same_unseen && !nobody) return null;
+  if (!x.only_title && !same && !x.same_unseen && !nobody && paused.length === 0) return null;
   return (
     <ul className="before-giving" aria-label={t("Before you give it")}>
       {same && (
@@ -59,6 +63,11 @@ export function BeforeGiving(p: { ticket: string }) {
           </FormButton>
         </li>
       )}
+      {paused.slice(0, 3).map((a) => (
+        <li key={a}>
+          <CanButPaused agent={a} />
+        </li>
+      ))}
       {needs.length > 0 && (
         <li>
           <p>{rich("No agent here is said to be able to do this: {skills}", { skills: <bdi key="skills">{list(needs)}</bdi> })}</p>

@@ -2604,18 +2604,19 @@ fn doing(v: &View, agents: Vec<String>) -> Result<Vec<AgentNow>, Fault> {
     let now = |agent: String| Ok(AgentNow { work: one(v, &agent, asked.remove(&agent).unwrap_or_default())?, agent });
     agents.into_iter().map(now).collect()
 }
-/// The agents that have nothing left to do, and those at work, by name, except those that can do nothing now.
+/// The agents that have nothing left to do, those at work, and those that are paused, by name.
 pub(crate) fn idle(v: &View) -> Result<AgentsNow, Fault> {
-    let mut all = AgentsNow { idle: vec![], busy: vec![] };
+    let mut all = AgentsNow { idle: vec![], busy: vec![], paused: vec![] };
     for a in doing(v, ::access::members::agents(v)?)? {
         let m = v.as_system("these are the agents that whoever asks may know of", |v| v.get::<Member>(&a.agent))?;
-        if let Some(m) = m
-            && !v.is_paused(&m)?
-        {
+        let Some(m) = m else { continue };
+        if v.is_paused(&m)? {
+            all.paused.push(m);
+        } else {
             if a.work.iter().all(|w| w.rests) { &mut all.idle } else { &mut all.busy }.push(m);
         }
     }
-    for part in [&mut all.idle, &mut all.busy] {
+    for part in [&mut all.idle, &mut all.busy, &mut all.paused] {
         part.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
     }
     Ok(all)
