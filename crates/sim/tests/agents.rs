@@ -6078,8 +6078,15 @@ fn agents_hear_of_a_change_of_mind_while_they_work() {
     // They go on for as long as anybody lets them, and what they hear is kept.
     let heard = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
     let keeps = std::sync::Arc::clone(&heard);
+    let ends = std::sync::Arc::new(std::sync::Mutex::new(String::from("nobody")));
+    let done = std::sync::Arc::clone(&ends);
     o.script.answers(move |r| {
-        keeps.lock().unwrap().push(format!("{:?}", r.turns));
+        let all = format!("{:?}", r.turns);
+        let is_over = all.contains(&*done.lock().unwrap());
+        keeps.lock().unwrap().push(all);
+        if is_over {
+            return vec![("finish", json!({ "outcome": "done", "summary": "All is there." }))];
+        }
         vec![("plan", json!({ "milestones": [{ "text": format!("Part {}", r.turns.len()), "done": false }] }))]
     });
     let ticket = |title: &str| {
@@ -6180,4 +6187,51 @@ fn agents_hear_of_a_change_of_mind_while_they_work() {
     let to = json!({ "ticket": mail, "agent": nils, "why": "He writes better." });
     o.at(62, &ana, "tickets.give", to).unwrap();
     assert_eq!(hears(62), ["This ticket was given to an agent instead. Do not go on with it."]);
+
+    // A change that comes while an agent is about to end is read first.
+    let sign = ticket("Sign");
+    o.at(70, &ben, "tickets.give", json!({ "ticket": sign, "agent": otto })).unwrap();
+    steps(70, 5);
+    let painting = run(&sign);
+    assert_eq!(state(&painting), "running");
+    *ends.lock().unwrap() = format!("ticket:{sign}");
+    o.at(71, &ana, "tickets.update", json!({ "ticket": sign, "description": "In green." })).unwrap();
+    heard.lock().unwrap().clear();
+    steps(71, 6);
+    let all = heard.lock().unwrap().clone();
+    let of_sign: Vec<&String> = all.iter().filter(|h| h.contains(&format!("ticket:{sign}"))).collect();
+    assert!(!of_sign[0].contains("was changed while you work on it"), "it was asked before: {}", of_sign[0]);
+    assert!(of_sign.last().unwrap().contains("Something about your task changed since. Read that first."));
+    assert!(of_sign.last().unwrap().contains(&format!("ticket:{sign} was changed while you work on it")));
+    assert_eq!(state(&painting), "succeeded");
+
+    // One elsewhere cannot finish on the old words either. It says in a note what it made of the new ones.
+    let bill = ticket("Bill");
+    let epoch = o.at(80, mara, "tickets.claim", json!({ "ticket": bill })).unwrap()["hold"]["epoch"].clone();
+    let finish = |now: u64| o.at(now, mara, "tickets.finish", json!({ "ticket": bill, "epoch": epoch }));
+    o.at(81, &ana, "tickets.update", json!({ "ticket": bill, "description": "With tax." })).unwrap();
+    assert!(finish(82).unwrap_err().message.contains("was changed since you last wrote a note"));
+    let note = json!({ "ticket": bill, "epoch": epoch, "progress": "The tax is in it now." });
+    o.at(83, mara, "tickets.note", note).unwrap();
+    finish(84).unwrap();
+
+    // A program with the access of a person is not that person, so someone is asked about what it changed.
+    let menu = ticket("Menu");
+    o.at(90, &ana, "tickets.give", json!({ "ticket": menu, "agent": nils })).unwrap();
+    steps(90, 4);
+    let program = Actor { client: Some("a-program".into()), ..Actor::member(&ana, "api") };
+    let asked = |now: u64| needs(now).as_array().unwrap().iter().any(|n| n["about"] == format!("ticket:{menu}"));
+    assert!(!asked(90));
+    let words = json!({ "ticket": menu, "description": "In French." });
+    world::ask(&o.engine, "r", &program, "tickets.update", words, None, 91).unwrap();
+    assert!(asked(91));
+
+    // Ben does not manage the team. He can move what he gave out himself, as long as that agent has it.
+    let card = ticket("Card");
+    o.at(100, &ben, "tickets.give", json!({ "ticket": card, "agent": vera })).unwrap();
+    steps(100, 3);
+    let to = json!({ "ticket": card, "agent": nils, "why": "Vera has enough to do." });
+    o.at(101, &ben, "tickets.give", to).unwrap();
+    steps(101, 4);
+    assert_eq!(get(&card)["ticket"]["hold"]["holder"], json!(nils));
 }

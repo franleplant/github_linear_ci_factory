@@ -4058,6 +4058,8 @@ export type Hold = {
   run?: string | null;
   /** Set while a pause of all agent work here stops the clock (FAC-34), or while whoever works on it waits for someone. */
   paused?: PausedHold | null;
+  /** Somebody else changed what the ticket asks for, and the agent that holds it has not written a note since. */
+  changed?: boolean;
 };
 export type HoldDecision = {
   by: Author;
@@ -25870,7 +25872,7 @@ export interface Ops {
   /** Pass as `expect` when changing the ticket, to be refused if it changed in between. */
   version: number;
 } };
-  /** Assigns a ticket to an agent, which starts on it by itself: at once, or as soon as nothing holds the ticket up. An agent that runs elsewhere is told that it has the ticket. Give it again to have the agent start once more, and say in `why` what was missing. With manage access you can also give it to another agent than the one that holds it: that one stops, and what it wrote down and pushed stays. */
+  /** Assigns a ticket to an agent, which starts on it by itself: at once, or as soon as nothing holds the ticket up. An agent that runs elsewhere is told that it has the ticket. Give it again to have the agent start once more, and say in `why` what was missing. If you gave it out, or manage the team, you can also give it to another agent than the one that holds it: that one stops, and what it wrote down and pushed stays. */
   "tickets.give": { input: {
   ticket: string;
   /** The agent that should do it. */
@@ -29019,7 +29021,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.flagged": { title: "Needs someone now", about: "Tickets that are about to miss a target of the team or already did, and those whose pull request has waited on others for too long. The most pressing first.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
   "tickets.free_agents": { title: "Agents without work", about: "Agents that have nothing left to do, or whose work only waits for someone to look at it, by team, and why: tickets are ready and nobody took them, the rest waits on something, nothing is planned, or nothing is left. It lists what they could start now, and what has to be done first. Give them tickets with `tickets.give_out`, after a look at those in `look_first`, or let them go on by themselves until a time with `tickets.keep_on`.", query: true, destructive: false, needs: [], fields: {"agent":"text"} },
   "tickets.get": { title: "Ticket", about: "One ticket with what it waits on, what waits on it, its parts, its pull requests, and where the work stands.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text","full":"flag"} },
-  "tickets.give": { title: "Give to an agent", about: "Assigns a ticket to an agent, which starts on it by itself: at once, or as soon as nothing holds the ticket up. An agent that runs elsewhere is told that it has the ticket. Give it again to have the agent start once more, and say in `why` what was missing. With manage access you can also give it to another agent than the one that holds it: that one stops, and what it wrote down and pushed stays.", query: false, destructive: false, needs: ["ticket","agent"], fields: {"ticket":"text","agent":"text","more":"texts","why":"text"} },
+  "tickets.give": { title: "Give to an agent", about: "Assigns a ticket to an agent, which starts on it by itself: at once, or as soon as nothing holds the ticket up. An agent that runs elsewhere is told that it has the ticket. Give it again to have the agent start once more, and say in `why` what was missing. If you gave it out, or manage the team, you can also give it to another agent than the one that holds it: that one stops, and what it wrote down and pushed stays.", query: false, destructive: false, needs: ["ticket","agent"], fields: {"ticket":"text","agent":"text","more":"texts","why":"text"} },
   "tickets.give_out": { title: "Give out tickets", about: "Assigns several tickets to agents in one step, each to the one you name, which starts on it by itself. An agent that runs elsewhere is told that it has the ticket. What someone else took meanwhile is left as it is.", query: false, destructive: false, needs: ["to"], fields: {"to":"json"} },
   "tickets.guidance": { title: "Repository guidance", about: "What a repository tells whoever works in it, in full.", query: true, destructive: false, needs: ["repository","path"], fields: {"repository":"text","path":"text"} },
   "tickets.hand_back": { title: "Hand back for review", about: "Says that the open pull request for a ticket you hold is ready to be looked at again.", query: false, destructive: false, needs: ["ticket","epoch"], fields: {"ticket":"text","epoch":"json"} },

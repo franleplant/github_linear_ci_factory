@@ -1,7 +1,7 @@
 // A person changes their mind about a ticket that an agent works on. Before they do, they read whom that reaches (FAC-7, TKT-12).
 import { Repeat2 } from "lucide-react";
 import type { Ops } from "../../api/ops.gen";
-import { type Refused, useAll, useStart } from "../../api/client";
+import { type Refused, useAll, useRead, useStart } from "../../api/client";
 import { list, plural, t } from "../../text";
 import { FormButton, SelectField, TextField, toast, useMembers } from "../../ui";
 import { useAble } from "./Give";
@@ -64,7 +64,10 @@ export function GiveInstead(p: { detail: Detail }) {
   const { ticket: x } = p.detail;
   const name = useAtWork(p.detail);
   const places = useAll("access.teams", {});
-  const manages = places.data?.items.some((i) => i.scope === `team:${x.team}` && i.access === "manage");
+  const me = useRead("access.me", {}).data?.id;
+  // Whoever gave it out can move it, and so can everyone who manages the team.
+  const gave = p.detail.given?.by.member === me && p.detail.given?.agent === x.hold?.holder;
+  const manages = gave || places.data?.items.some((i) => i.scope === `team:${x.team}` && i.access === "manage");
   const { agents } = useAble("tickets.claim", x.team);
   const others = agents.filter((a) => a.id !== x.hold?.holder);
   if (!name || !manages || others.length === 0) return null;

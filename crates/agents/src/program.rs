@@ -537,6 +537,7 @@ fn is_open(kind: Kind, body: &Value) -> bool {
 /// It reads what people wrote to it, and what Plumbline has to say, with this request.
 fn listens(tx: &mut Tx, s: &mut Session, d: &Definition) -> Result<(), Fault> {
     let mut new = Vec::new();
+    s.must_read = false;
     for text in std::mem::take(&mut s.news) {
         new.push((s.entries, false));
         work::add(tx, s, Part::Told { by: None, text })?;

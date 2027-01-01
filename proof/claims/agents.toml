@@ -2954,12 +2954,12 @@ limits = "One story in Chromium with two agents and two tickets, with a script i
 
 [[claim]]
 supports = ["FAC-7", "TKT-12", "NAV-15"]
-claim = "When someone else rewrites the title, the description or the acceptance criteria of a ticket while an agent works on it, the agent is told to read it again, and nobody is asked about the change. If another agent rewrote it, a person is asked. When a person cancels the ticket or closes it as a duplicate, or when it is taken over or given to another agent, the run that was begun for it ends. Whoever goes on reads why it changed hands, and whoever comes after a cancelled ticket reads that it will not be there, and why. Opening it again can give it back to the same agent. An agent in a program of its own hears the same in its inbox. Giving a held ticket to another agent needs manage access and a reason."
+claim = "When someone else rewrites the title, the description or the acceptance criteria of a ticket while an agent works on it, the agent is told to read it again, and nobody is asked about the change. It cannot end its work before it read that, and no agent can finish the ticket before it wrote a note after the change. If an agent, or a program with the access of a person, rewrote it, a person is asked. When a person cancels the ticket or closes it as a duplicate, or when it is taken over or given to another agent, the run that was begun for it ends. Whoever goes on reads why it changed hands, and whoever comes after a cancelled ticket reads that it will not be there, and why. Opening it again can give it back to the same agent. An agent in a program of its own hears the same in its inbox. Giving a held ticket to another agent needs a reason, and manage access unless whoever does it gave the ticket to the agent that has it."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "agents_hear_of_a_change_of_mind_while_they_work"
-limits = "Two people and four agents, with a script in place of the model. Whether an agent that was told also changes what it did is not checked. Work that was handed in before the change, open pull requests, and agents that took the ticket along in a wider task are not in this test."
+limits = "Two people and four agents, with a script in place of the model. Whether an agent that was told also changes what it did is not checked. That an agent with a program of its own on a machine of Plumbline reads the change before it ends is not in this test. A note shows that the agent wrote something, not that it did what changed. A pull request that merges completes the ticket without a note. Work that was handed in before the change, open pull requests, and agents that took the ticket along in a wider task are not in this test."
 
 [[claim]]
 supports = ["FAC-7", "TKT-12", "NAV-14"]
