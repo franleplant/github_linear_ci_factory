@@ -146,6 +146,76 @@ fn a_released_version_counts_where_nothing_is_deployed() {
     assert_eq!(found["went_out"][0]["can_go_back"], false);
 }
 
+/// Where nothing is deployed or released from here, what merged lately is named, with what its author had guessed. Once
+/// one change is known to have brought it, so are the others that rest on the same guess.
+#[test]
+fn what_merged_lately_counts_where_nobody_says_what_went_out_and_the_same_guess_is_found_elsewhere() {
+    const DAY: u64 = 24 * 3_600_000;
+    let mut s = Shop::new();
+    let (ada, boss, repo) = (s.l.ada.clone(), s.boss.clone(), s.l.repo.clone());
+    let mut made = Vec::new();
+    let tree =
+        [("a", "1"), ("pay", "2"), ("look", "3"), ("more0", "4"), ("more1", "4"), ("more2", "4"), ("more3", "4")];
+    for (n, (title, guess)) in [
+        ("Add up the order", "Prices are whole pesos, so the cents can go."),
+        ("Work out the discount", "Prices are whole pesos, so the cents can go"),
+        ("Greet people", "Everyone has a first name that we know."),
+        ("Round the tip", "Prices are whole pesos, and so the cents can go."),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let onto = s.l.tip("main").unwrap();
+        let branch = format!("more-{n}");
+        let head = s.l.push(&ada, &branch, &[onto], &tree[..n + 4]);
+        let new = json!({ "repo": repo, "branch": branch, "title": title, "description": "As asked.", "unsure": { "assumed": [guess] } });
+        let id = s.l.ask(&ada, "pulls.create", new).unwrap()["pull"]["id"].as_u64().unwrap();
+        // The last one is still open.
+        if n < 3 {
+            s.ok("pulls.merge", json!({ "pull": id, "head": head }));
+        }
+        made.push(id);
+    }
+    let of = |n: usize| format!("pull:{}", made[n]);
+    s.l.now += DAY;
+    let bug = s.bug("The bill is a few pesos short");
+    let found = s.causes(&bug);
+    let out = found["went_out"].as_array().unwrap();
+    assert_eq!(out.len(), 1, "{found}");
+    assert!(out[0].get("deployment").is_none() && out[0].get("release").is_none() && out[0]["can_go_back"] == false);
+    let changes = out[0]["changes"].as_array().unwrap();
+    assert_eq!(changes.len(), 5, "three of these and the two before");
+    assert!(changes[..2].iter().all(|c| c["words"] == json!(["pesos"])), "{found}");
+    let first = changes.iter().find(|c| c["pull"] == of(0)).unwrap();
+    assert_eq!(first["assumed"], json!(["Prices are whole pesos, so the cents can go."]));
+    assert_eq!((&first["let_in_by"]["member"], first["merged_at"].is_u64()), (&json!(boss.member), true));
+
+    // The same if the ticket names the repository.
+    s.ok("tickets.update", json!({ "ticket": bug, "repositories": [repo] }));
+    assert_eq!(s.causes(&bug)["went_out"], found["went_out"]);
+
+    // Nothing speaks against it yet, so nothing else is called into question.
+    let brought = |s: &mut Shop| s.ok("tickets.brought_by", json!({ "pull": made[0] }));
+    assert_eq!(brought(&mut s), json!({ "tickets": [] }));
+    s.ok("tickets.name_cause", json!({ "ticket": bug, "pull": made[0] }));
+    let rests = brought(&mut s)["same_guess"].clone();
+    let rests: Vec<(&str, bool)> =
+        rests.as_array().unwrap().iter().map(|g| (g["pull"].as_str().unwrap(), g["merged"] == true)).collect();
+    assert_eq!(rests, [(of(3).as_str(), false), (of(1).as_str(), true)]);
+
+    // What a person confirmed is no guess any more, and what was taken back needs no second look.
+    s.ok("pulls.settle_assumption", json!({ "pull": made[3], "n": 1 }));
+    let back = s.ok("pulls.revert", json!({ "pull": made[1], "reason": "The same." }))["pull"].clone();
+    assert_eq!(brought(&mut s)["same_guess"].as_array().unwrap().len(), 1);
+    s.ok("pulls.merge", json!({ "pull": back["id"], "head": back["head"] }));
+    assert_eq!(brought(&mut s).get("same_guess"), None);
+
+    // What merged longer ago is not suspected.
+    s.l.now += 20 * DAY;
+    let late = s.bug("The bill is a few pesos short again");
+    assert_eq!(s.causes(&late)["went_out"], json!([]));
+}
+
 /// Who may say it, and that nobody learns of code that they cannot see.
 #[test]
 fn only_those_who_can_write_say_what_brought_it() {

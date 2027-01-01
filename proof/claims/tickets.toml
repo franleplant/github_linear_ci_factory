@@ -1461,6 +1461,24 @@ check = "a_released_version_counts_where_nothing_is_deployed"
 limits = "Two releases of one repository. Releases that were brought from elsewhere do not say what is in them, so nothing is named for those."
 
 [[claim]]
+supports = ["CI-13", "PR-19", "PR-16"]
+claim = "Where a repository is neither deployed nor released from here, a bug names what merged in the two weeks before, with what each author had assumed. Once one change is said to have brought it, the other changes that rest on the same guess are named too, until someone confirms the guess or takes them back."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/causes.rs"
+check = "what_merged_lately_counts_where_nobody_says_what_went_out_and_the_same_guess_is_found_elsewhere"
+limits = "Six changes of one agent in one repository. Of a repository that the ticket names, the last 200 closed changes are looked at, and otherwise the last 200 of all. Guesses are compared by their words, so the same guess in other words is not found. It looks at the last 100 open and 100 closed changes of the repository and of the author. That there are more which the reader cannot see is not tried here."
+
+[[claim]]
+supports = ["CI-13", "PR-16", "PR-19"]
+claim = "In the browser, a fault leads to the change that brought it and to what its agent had guessed, two presses propose to take it back, and that page and the ticket name the other change on the same guess."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/same-guess.spec.ts"
+check = "a fault leads to the guess behind it, and to what else rests on that guess"
+limits = "Three changes of one agent in Chromium, with the same words in both guesses. Whether the agent keeps to the correction afterwards is not tried."
+
+[[claim]]
 supports = ["CI-13", "ACC-1"]
 claim = "Only those who can write in the team say what brought a fault, and whoever cannot see the repository learns nothing of its versions."
 level = "tested"

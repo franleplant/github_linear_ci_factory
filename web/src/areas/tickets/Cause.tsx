@@ -4,9 +4,10 @@ import { Undo2 } from "lucide-react";
 import { Link } from "react-router";
 import { useRead } from "../../api/client";
 import type { Suspect, WentOut } from "../../api/ops.gen";
-import { list, plural, rich, t } from "../../text";
-import { Act, By, FormButton, Reference, Section, StatusMark, TextField, Time, Who } from "../../ui";
-import { Revert } from "../pulls/Since";
+import { list, number, plural, rich, t } from "../../text";
+import { CorrectForGood } from "../agents/Corrections";
+import { Act, By, FormButton, Reference, Section, StatusMark, TextField, Time, Who, useMembers } from "../../ui";
+import { Revert, SameGuess } from "../pulls/Since";
 import { isClosed } from "./state";
 import type { Ticket } from "./types";
 
@@ -24,6 +25,17 @@ function When(p: { of: WentOut; plain?: boolean }) {
   const where = to(`/at/deployment:${deployment}`, target);
   if (went_back) return rich("Went to {where} {when}, and back since", { where, when });
   return version ? rich("Went to {where} {when}, in {version}", { where, when, version }) : rich("Went to {where} {when}", { where, when });
+}
+/** Where nothing is deployed or released from here, nobody knows when people got it. */
+const onlyMerged = (w: WentOut): boolean => !w.target && !w.tag;
+function LetIn(p: { of: Suspect }) {
+  const { let_in_by, merged_at } = p.of;
+  return let_in_by && merged_at != null ? <span>{rich("{who} let it in {when}", { who: <By of={let_in_by} />, when: <Time at={merged_at} /> })}</span> : null;
+}
+/** What nobody had said is often what was wrong. The one that has to do with the ticket comes first. */
+function Assumed(p: { of: Suspect }) {
+  const [first] = p.of.assumed ?? [];
+  return first ? <p className="cause-assumed">{rich("It assumed: {guess}", { guess: <bdi>{first}</bdi> })}</p> : null;
 }
 function Why(p: { of: Suspect }) {
   const { words, critical = [] } = p.of;
@@ -52,9 +64,8 @@ function TakeBack(p: { of: Suspect; ticket: Ticket }) {
     return (
       <span className="finger">
         <StatusMark mark={s.taken_back ? "done" : "half"} tone={s.taken_back ? "good" : "wait"}>
-          {s.taken_back ? t("Taken back") : t("Being taken back")}
-        </StatusMark>{" "}
-        <Reference subject={s.revert} plain />
+          <Link to={`/pulls/${s.revert.slice("pull:".length)}`}>{s.taken_back ? t("Taken back") : t("Being taken back")}</Link>
+        </StatusMark>
       </span>
     );
   return s.can_revert && !isClosed(x.category) ? <Revert pull={idOf(s)} why={{ ticket: x.id, reason: x.title, customers: x.wanted ?? 0 }} /> : null;
@@ -78,8 +89,11 @@ function Others(p: { of: WentOut; without: Suspect[]; ticket: string; canName: b
       <summary>
         {p.alone ? (
           <>
-            {plural(rest.length, { one: "{n} change", other: "{n} changes" })} <span className="cause-when muted small"><When of={p.of} plain /></span>
+            {plural(rest.length, { one: "{n} change", other: "{n} changes" })}{" "}
+            <span className="cause-when muted small">{onlyMerged(p.of) ? t("merged in the two weeks before") : <When of={p.of} plain />}</span>
           </>
+        ) : onlyMerged(p.of) ? (
+          plural(rest.length, { one: "{n} other change merged in the two weeks before", other: "{n} other changes merged in the two weeks before" })
         ) : (
           plural(rest.length, { one: "{n} other change went with it", other: "{n} other changes went with it" })
         )}
@@ -98,6 +112,7 @@ function Others(p: { of: WentOut; without: Suspect[]; ticket: string; canName: b
 
 export function WhatBroughtIt(p: { ticket: Ticket }) {
   const { ticket: x } = p;
+  const members = useMembers();
   const read = useRead("tickets.causes", { ticket: x.id }).data;
   if (!read) return null;
   const { cause, went_out, can_name } = read;
@@ -110,15 +125,18 @@ export function WhatBroughtIt(p: { ticket: Ticket }) {
           <li>
             <Change of={s} />
             <span className="cause-does">
-              {said_by && can_name && !isClosed(x.category) && <Act op="tickets.name_cause" label={t("It was another one")} input={{ ticket: x.id, pull: idOf(s), not: true }} />}
+              {said_by && can_name && !s.revert && !isClosed(x.category) && <Act op="tickets.name_cause" label={t("It was another one")} input={{ ticket: x.id, pull: idOf(s), not: true }} />}
               <TakeBack of={s} ticket={x} />
+              {s.revert && s.by && members.get(s.by.member)?.kind === "agent" && <CorrectForGood about={s.pull} />}
             </span>
+            <Assumed of={s} />
             <span className="cause-why muted small">
-              {within && <span><When of={within} /></span>}
+              {within && !onlyMerged(within) ? <span><When of={within} /></span> : <LetIn of={s} />}
               {said_by && <span>{rich("{who} said so {when}", { who: <By of={said_by} />, when: <Time at={said_at ?? 0} /> })}</span>}
             </span>
           </li>
         </ul>
+        <SameGuess as={idOf(s)} />
       </Section>
     );
   }
@@ -126,10 +144,12 @@ export function WhatBroughtIt(p: { ticket: Ticket }) {
   const all = went_out.flatMap((w) => w.changes.map((c) => ({ c, w })));
   const most = Math.max(...all.map(({ c }) => c.words.length));
   const likely = most === 0 ? [] : all.filter(({ c }) => c.words.length === most).slice(0, LIKELY);
+  // That something merged lately is true of every ticket. Without a hint it is one click away.
+  const only = likely.length === 0 && went_out.every(onlyMerged);
   const back = (likely[0]?.w ?? went_out[0])?.can_go_back ? (likely[0]?.w ?? went_out[0]) : undefined;
   return (
-    <Section title={t("What may have brought it")} actions={back && <GoBack of={back} why={x.title} />}>
-      {likely.length === 0 && <p className="muted">{t("None of what went out before this was reported speaks of the same. Look through it if this is new.")}</p>}
+    <Section title={t("What may have brought it")} actions={back && <GoBack of={back} why={x.title} />} {...(only ? { folded: true, note: number(all.length) } : {})}>
+      {likely.length === 0 && <p className="muted">{t("None of what went out or merged before this was reported speaks of the same. Look through it if this is new.")}</p>}
       {likely.length > 0 && (
         <ul className="may-causes">
           {likely.map(({ c, w }) => (
@@ -139,8 +159,9 @@ export function WhatBroughtIt(p: { ticket: Ticket }) {
                 {can_name && <Act op="tickets.name_cause" label={t("It was this one")} input={{ ticket: x.id, pull: idOf(c) }} />}
                 <TakeBack of={c} ticket={x} />
               </span>
+              <Assumed of={c} />
               <span className="cause-why muted small">
-                <span><When of={w} /></span>
+                {onlyMerged(w) ? <LetIn of={c} /> : <span><When of={w} /></span>}
                 <Why of={c} />
               </span>
             </li>
@@ -148,7 +169,7 @@ export function WhatBroughtIt(p: { ticket: Ticket }) {
         </ul>
       )}
       {went_out.map((w) => (
-        <Others key={w.deployment ?? w.release} of={w} without={likely.map((l) => l.c)} ticket={x.id} canName={can_name} alone={!likely.some((l) => l.w === w)} />
+        <Others key={w.deployment ?? w.release ?? w.repo} of={w} without={likely.map((l) => l.c)} ticket={x.id} canName={can_name} alone={!likely.some((l) => l.w === w)} />
       ))}
     </Section>
   );

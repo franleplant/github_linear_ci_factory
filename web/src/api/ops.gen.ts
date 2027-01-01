@@ -8077,6 +8077,17 @@ export type SameCode = {
   from?: number | null;
   to?: number | null;
 };
+/** Another change whose author assumed the same, and nobody confirmed it. */
+export type SameGuess = {
+  /** Such as `pull:12`. */
+  pull: string;
+  title: string;
+  by: Author;
+  /** In the words of that change. */
+  assumed: string;
+  /** It is merged. Otherwise it is still open. */
+  merged: boolean;
+};
 /** One of several who ask the same question. */
 export type SameQuestion = {
   /** Its own decision, such as `decision:x7k2`. */
@@ -9042,6 +9053,12 @@ export type Suspect = {
   /** Words that both the ticket, or a customer who reported it, and this change use, and that few of the other changes use. Empty if nothing points at this one. */
   words: (string)[];
   critical?: (SuspectTouches)[];
+  /** What its author assumed because nobody had said, and nobody confirmed since. What shares words with the ticket comes first. */
+  assumed?: (string)[];
+  /** Who merged it, or asked for it to merge by itself. */
+  let_in_by?: Author | null;
+  /** When it merged. Milliseconds since 1970. */
+  merged_at?: number | null;
   /** The pull request that takes it back, or that did. */
   revert?: string | null;
   /** That one is merged. */
@@ -10174,7 +10191,7 @@ export type Week = {
   by_agents: Figure;
   reopened: Figure;
 };
-/** The version that a deployment brought to people, or that was released. */
+/** The version that a deployment brought to people, or that was released. Without a `deployment` and a `release`, what merged in the two weeks before, in a repository that is neither deployed nor released from here. */
 export type WentOut = {
   repo: string;
   /** When people began to get it. Milliseconds since 1970. */
@@ -25554,13 +25571,17 @@ export interface Ops {
   /** The identifiers of the tickets that were given a name. */
   names: Record<string, string>;
 } };
-  /** The tickets whose cause is this merged pull request, as someone said or because taking it back closes them. */
+  /** The tickets whose cause is this merged pull request, as someone said or because taking it back closes them. Also names the other changes that rest on the same guess. */
   "tickets.brought_by": { input: {
   /** The number of a pull request. */
   pull: number;
 }; output: {
   /** Such as `ticket:k3f9`, as far as you may see them. */
   tickets: (string)[];
+  /** Once something speaks against it, because it brought one of these or is being taken back: the other changes whose author assumed the same. They may be wrong in the same way. */
+  same_guess?: (SameGuess)[];
+  /** There are more of those that you cannot see. */
+  same_guess_unseen?: boolean;
 } };
   /** Adds to what an agent can do, or takes something away, in the words that tickets have in `needs`. Where Plumbline chooses which agent gets a ticket, only one that can do all that the ticket needs gets it. The agent itself, whoever answers for it, and whoever manages the organization can say so. */
   "tickets.can_do": { input: {
@@ -25665,7 +25686,7 @@ export interface Ops {
   /** Someone who manages the place hid what it says (ADM-13). */
   hidden?: Hidden | null;
 } };
-  /** For a bug, the versions that reached people shortly before it was reported, with their changes. Those that share words with the ticket come first, with the words. That is a guess: read the change before you take it back with `pulls.revert`. */
+  /** For a bug, the versions that reached people shortly before it was reported, with their changes, or what merged in the two weeks before where nothing is deployed or released from here. Those that share words with the ticket come first, with the words. That is a guess: read the change before you take it back with `pulls.revert`. */
   "tickets.causes": { input: {
   ticket: string;
 }; output: {
@@ -29224,10 +29245,10 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.abilities": { title: "What an agent can do", about: "What an agent is said to be able to do, and the services that it can use. Tickets that need anything else do not go to it by themselves.", query: true, destructive: false, needs: ["member"], fields: {"member":"text"} },
   "tickets.accept": { title: "Accept text", about: "Says that a ticket's text, exactly as it is now, can be relied on, although it came from outside. Runs that read it may then use secrets. Takes a person with write access.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
   "tickets.apply": { title: "Change many tickets", about: "Creates, edits and links up to 500 tickets in one request. Either all of it happens or none of it. Give a new ticket a name to link others to it, as $name.", query: false, destructive: false, needs: ["changes"], fields: {"team":"text","changes":"json"} },
-  "tickets.brought_by": { title: "What a change brought", about: "The tickets whose cause is this merged pull request, as someone said or because taking it back closes them.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
+  "tickets.brought_by": { title: "What a change brought", about: "The tickets whose cause is this merged pull request, as someone said or because taking it back closes them. Also names the other changes that rest on the same guess.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "tickets.can_do": { title: "Say what an agent can do", about: "Adds to what an agent can do, or takes something away, in the words that tickets have in `needs`. Where Plumbline chooses which agent gets a ticket, only one that can do all that the ticket needs gets it. The agent itself, whoever answers for it, and whoever manages the organization can say so.", query: false, destructive: false, needs: ["member"], fields: {"member":"text","add":"texts","remove":"texts"} },
   "tickets.cancel": { title: "Cancel ticket", about: "Closes a ticket without doing it. Whoever waits on it is told. An agent that works on it stops, and what it wrote down and pushed stays.", query: false, destructive: false, needs: ["ticket","reason"], fields: {"ticket":"text","reason":"text","epoch":"json"} },
-  "tickets.causes": { title: "What may have brought it", about: "For a bug, the versions that reached people shortly before it was reported, with their changes. Those that share words with the ticket come first, with the words. That is a guess: read the change before you take it back with `pulls.revert`.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
+  "tickets.causes": { title: "What may have brought it", about: "For a bug, the versions that reached people shortly before it was reported, with their changes, or what merged in the two weeks before where nothing is deployed or released from here. Those that share words with the ticket come first, with the words. That is a guess: read the change before you take it back with `pulls.revert`.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
   "tickets.claim": { title: "Take ticket", about: "Takes a ticket that is ready and assigns it to you, so that nobody else works on it. Keep `hold.epoch` of the answer: writing a note, releasing and finishing ask for it.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text","minutes":"json"} },
   "tickets.claim_next": { title: "Take next ticket", about: "Takes the first ready ticket of a team in one step. One that is assigned to you comes before the rest. An agent gets none with nearly the same title as one that someone has. No ticket in the answer means nothing is ready for you, and `because` says why.", query: false, destructive: false, needs: ["team"], fields: {"team":"text","repository":"text","labels":"texts","abilities":"texts","minutes":"json"} },
   "tickets.confirm": { title: "It is done", about: "Says that tickets an agent finished are done as they are, when only the agent says so, when it says that something is left, or when something that they were built on was opened again. Nobody is asked about them any more. Only a person can say so. If something has to be done after all, use tickets.reopen.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text","more":"texts"} },
