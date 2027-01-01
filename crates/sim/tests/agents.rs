@@ -6830,3 +6830,89 @@ fn what_agents_left_over_says_why_and_is_not_offered_for_merging() {
     o.settle();
     assert_eq!(o.ok(&o.owner, "tickets.get", json!({ "ticket": hours }))["ticket"]["category"], "done");
 }
+
+/// NAV-15, FAC-7, PR-14: what an agent or a program cancelled was not given up by a person, so nobody is advised to
+/// close it. Until a person says that they want it, no agent merges it.
+#[test]
+fn only_a_person_gives_work_up_and_an_agent_cannot_merge_it_after_that() {
+    let o = Org::new();
+    let shop = o.ok(&o.owner, "code.create", json!({ "name": "shop" }))["id"].as_str().unwrap().to_owned();
+    let add = |path: &str| json!([{ "do": "add", "path": path, "text": "One\n" }]);
+    let first = json!({ "repo": shop, "message": "Begin", "changes": add("README.md") });
+    let base = o.ok(&o.owner, "code.edit", first)["commit"].clone();
+    let (iva, otto) = (o.elsewhere("Iva", &o.owner), o.elsewhere("Otto", &o.owner));
+    for (a, place) in [(&iva, format!("repo:{shop}")), (&iva, "team:core".into()), (&otto, "team:core".into())] {
+        o.ok(&o.owner, "access.give", json!({ "place": place, "to": { "member": a }, "level": "write" }));
+    }
+    let ticket = |team: &str, title: &str| {
+        let new = json!({ "team": team, "title": title, "unrelated": true });
+        o.ok(&o.owner, "tickets.create", new)["id"].as_str().unwrap().to_owned()
+    };
+    let make = |branch: &str, closes: Vec<&String>| {
+        let new =
+            json!({ "repo": shop, "from": base, "new_branch": branch, "message": branch, "changes": add(branch) });
+        let head = o.ok(&iva, "code.edit", new)["commit"].clone();
+        let pull = json!({ "repo": shop, "branch": branch, "title": branch, "description": "D", "unsure": {}, "closes": closes });
+        (o.ok(&iva, "pulls.create", pull)["pull"]["id"].as_u64().unwrap(), head)
+    };
+    let [post, hours, prices, menu] = ["Post", "Hours", "Prices", "Menu"].map(|t| ticket("core", t));
+    let (by_agent, head) = make("post", vec![&post]);
+    let (by_program, _) = make("hours", vec![&hours]);
+    let (by_both, _) = make("prices", vec![&prices, &menu]);
+    let rule = json!({ "repo": shop, "rule": { "pattern": "main", "approvals": 1 }, "reason": "Two look at it." });
+    o.here(10, &o.owner, "code.set_rule", rule).unwrap();
+    let auto = |on: bool| json!({ "pull": by_agent, "on": on });
+    o.at(10, &iva, "pulls.auto_merge", auto(true)).unwrap();
+
+    let no = |t: &String| json!({ "ticket": t, "reason": "No." });
+    // While Iva holds them, no other agent closes them.
+    assert!(o.at(20, &otto, "tickets.cancel", no(&post)).is_err());
+    for t in [&post, &menu] {
+        let hold = o.at(20, &iva, "tickets.get", json!({ "ticket": t })).unwrap()["ticket"]["hold"]["epoch"].clone();
+        o.at(20, &iva, "tickets.release", json!({ "ticket": t, "epoch": hold })).unwrap();
+    }
+    o.at(20, &otto, "tickets.cancel", no(&post)).unwrap();
+    o.at(20, &otto, "tickets.cancel", no(&menu)).unwrap();
+    o.at(20, &o.owner, "tickets.cancel", no(&prices)).unwrap();
+    let program = Actor { client: Some("a-program".into()), ..Actor::member(&o.owner, "api") };
+    world::ask(&o.engine, "r", &program, "tickets.cancel", no(&hours), None, 20).unwrap();
+    o.settle();
+
+    let left = |now: u64, pull: u64| o.at(now, &o.owner, "pulls.get", json!({ "pull": pull })).unwrap();
+    let me = o.ok(&o.owner, "access.me", json!({}));
+    let owner = me["name"].as_str().unwrap_or_else(|| panic!("{me}")).to_owned();
+    for (pull, what) in [
+        (by_agent, "Its ticket was cancelled by the agent Otto, not by a person.".to_owned()),
+        (by_program, format!("Its ticket was cancelled by a program of {owner}, not by a person.")),
+        (by_both, "All of its tickets were cancelled, and not all by a person, but by the agent Otto.".to_owned()),
+    ] {
+        let d = left(30, pull);
+        assert_eq!(d["left_over"], json!({ "what": what, "certain": false }));
+    }
+    assert!(left(30, by_agent)["pull"]["auto"].is_null());
+    let needs = o.at(30, &o.owner, "home.show", json!({})).unwrap()["needs"].clone();
+    let mut asked = needs.as_array().unwrap().iter().filter(|n| n["alike"]["key"] == "left_over").peekable();
+    assert!(asked.peek().is_some() && asked.all(|n| n["actions"][0].get("recommended").is_none_or(|r| r == false)));
+
+    // No agent gets around that, and a person's word ends it.
+    let merge = json!({ "pull": by_agent, "head": head });
+    for (op, input) in [("pulls.auto_merge", auto(true)), ("pulls.merge", merge)] {
+        let e = o.at(40, &iva, op, input).unwrap_err();
+        assert!(e.message.starts_with("This may not be wanted any more"), "{op}: {}", e.message);
+    }
+    o.here(50, &o.owner, "wish.want", json!({ "of": format!("pull:{by_agent}") })).unwrap();
+    assert!(left(60, by_agent)["left_over"].is_null());
+    o.at(60, &iva, "pulls.auto_merge", auto(true)).unwrap();
+
+    // Bo cannot see one of the two, so nobody can tell them that it is open.
+    let hidden = json!({ "handle": "books", "name": "Books", "visibility": "private" });
+    o.ok(&o.owner, "access.create_team", hidden);
+    o.ok(&o.owner, "access.give", json!({ "place": "team:books", "to": { "member": iva }, "level": "write" }));
+    let (sign, till) = (ticket("core", "Sign"), ticket("books", "Till"));
+    let (two, _) = make("sign", vec![&sign, &till]);
+    o.at(70, &o.owner, "tickets.cancel", no(&sign)).unwrap();
+    let bo = o.person("Bo", Some("write"));
+    let to_bo = o.at(80, &bo, "pulls.get", json!({ "pull": two })).unwrap()["left_over"]["what"].clone();
+    assert_eq!(to_bo, "One of its tickets was cancelled, and another may still be open.");
+    assert_eq!(left(80, two)["left_over"]["what"], "One of its tickets was cancelled, and another is still open.");
+}

@@ -147,6 +147,9 @@ pub struct Others {
     pub beside_unseen: fn(&View, &Pull) -> Result<bool, Fault>,
     /// Why nobody may want it any more. Read as whoever looks.
     pub left_over: fn(&View, &Pull) -> Result<Option<LeftOver>, Fault>,
+    /// Whether what an agent's change is for was cancelled, and no person said since that they want it. Then only a
+    /// person has it merged. The same for everyone who asks.
+    pub given_up: fn(&View, &Pull) -> Result<bool, Fault>,
     /// Whether the agent that made it is not done yet, so that it may still say more.
     pub at_work: fn(&View, &Pull) -> Result<bool, Fault>,
     /// Changes that wait for a person whom nobody asked, made by agents that whoever looks answers for.
@@ -179,6 +182,7 @@ impl Default for Others {
             beside: |_, _| Ok(None),
             beside_unseen: |_, _| Ok(false),
             left_over: |_, _| Ok(None),
+            given_up: |_, _| Ok(false),
             at_work: |_, _| Ok(false),
             unasked: |_| Ok(vec![]),
             answered: |_, _| Ok(()),
