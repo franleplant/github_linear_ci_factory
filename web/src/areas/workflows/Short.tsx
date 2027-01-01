@@ -8,12 +8,14 @@ import { Form, Reference, Tag, TextField, Time, Who, toast } from "../../ui";
 import { dollars } from "./common";
 
 const DIME = 100_000;
+/** Stands for all that waits out of sight. */
+const UNSEEN = "";
 /** How much more these need than is left. The next step of each has to fit in as well. */
-const lacking = (work: WaitsForMoney[], left: number): number => Math.max(0, Math.ceil((work.reduce((n, w) => n + (w.rest ?? w.next) + w.next, 0) - left) / DIME) * DIME);
+const lacking = (work: WaitsForMoney[], unseen: number, left: number): number => Math.max(0, Math.ceil((work.reduce((n, w) => n + (w.rest ?? w.next) + w.next, 2 * unseen) - left) / DIME) * DIME);
 /** What is urgent or keeps other work waiting, if that is not all of it. */
-const pressing = (work: WaitsForMoney[]): WaitsForMoney[] => {
+const pressing = (work: WaitsForMoney[], unseen: number): WaitsForMoney[] => {
   const some = work.filter((w) => w.comes_first || w.holds_up > 0);
-  return some.length < work.length ? some : [];
+  return some.length < work.length + unseen ? some : [];
 };
 
 function Row(p: { of: WaitsForMoney; chosen: boolean; onChoose: ((on: boolean) => void) | undefined }) {
@@ -44,14 +46,16 @@ export function Short(p: { budget: string }) {
   const [picked, setPicked] = useState<Set<string>>();
   const [typed, setTyped] = useState<string>();
   const [again, setAgain] = useState(false);
-  if (!x || x.work.length === 0) return null;
+  const unseen = x?.unseen ?? 0;
+  if (!x || x.work.length + unseen === 0) return null;
   // One agent or workflow run has nothing beside it that could go first.
-  const shares = !/^(agent|run):/.test(p.budget) && x.work.length > 1;
-  const begun = x.work.some((w) => w.goes_first) ? x.work.filter((w) => w.goes_first) : pressing(x.work);
+  const shares = !/^(agent|run):/.test(p.budget) && x.work.length > 0 && x.work.length + unseen > 1;
+  const begun = x.work.some((w) => w.goes_first) ? x.work.filter((w) => w.goes_first) : pressing(x.work, unseen);
   const now = picked ?? new Set(begun.map((w) => w.run));
   const chosen = shares ? x.work.filter((w) => now.has(w.run)) : [];
-  const some = chosen.length > 0 && chosen.length < x.work.length;
-  const need = lacking((some ? chosen : x.work).filter((w) => w.waits), x.left);
+  // What is out of sight has no names, so it goes on only together with all the rest.
+  const some = chosen.length > 0 && (chosen.length < x.work.length || (unseen > 0 && !now.has(UNSEEN)));
+  const need = lacking((some ? chosen : x.work).filter((w) => w.waits), some ? 0 : (x.unseen_next ?? 0), x.left);
   const amount = typed ?? String(need / 1e6);
   const given = Math.min(...x.work.flatMap((w) => (w.until != null ? [w.until] : [])));
   const begins = x.budget.period ? x.budget.since + x.budget.period : Infinity;
@@ -59,12 +63,18 @@ export function Short(p: { budget: string }) {
   const first = x.work.filter((w) => w.goes_first);
   const settled = first.length > 0 && first.every((w) => !w.waits) && !again;
   const rest = x.budget.period ? t("The rest waits until these are done or the budget starts again.") : t("The rest waits until these are done.");
-  const choose = (run: string, on: boolean) => setPicked(new Set(on ? [...now, run] : [...now].filter((r) => r !== run)));
+  const choose = (run: string, on: boolean) => setPicked(new Set(on ? [...now, run, ...(run === UNSEEN ? x.work.map((w) => w.run) : [])] : [...now].filter((r) => r !== run && r !== UNSEEN)));
   const list = (
     <ul className="short-work" aria-label={t("What waits for money")}>
       {x.work.map((w) => (
         <Row key={w.run} of={w} chosen={now.has(w.run)} onChoose={x.can_decide && shares && !settled ? (on) => choose(w.run, on) : undefined} />
       ))}
+      {unseen > 0 && (
+        <li>
+          {x.can_decide && shares && !settled && <input type="checkbox" aria-label={t("What you cannot see")} checked={now.has(UNSEEN)} onChange={(e) => choose(UNSEEN, e.target.checked)} />}
+          <span className="muted">{plural(unseen, { one: "{n} more that you cannot see, such as somebody's own assistant", other: "{n} more that you cannot see, such as people's own assistants" })}</span>
+        </li>
+      )}
     </ul>
   );
   const ends = given < begins && <p className="small muted">{rich("What still waits is given up {when}.", { when: <Time at={given} /> })}</p>;

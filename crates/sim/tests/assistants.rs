@@ -218,3 +218,59 @@ fn it_waits_where_the_rule_says_no_and_ends_with_its_person() {
     let over = json!({ "agent": mine["agent"], "sponsor": { "member": bo } });
     o.at(&o.owner, "access.set_sponsor", over).unwrap_err();
 }
+
+/// FAC-16, FAC-31: nobody but Ana and Bo can see what their own agents do. Whoever decides about the money of the
+/// organization hears how many wait, and nothing else about them.
+#[test]
+fn whoever_decides_about_money_hears_how_many_own_agents_wait_for_it() {
+    let o = Org::new();
+    let (ana, bo) = (o.person("Ana"), o.person("Bo"));
+    let worker = o.worker("Checker");
+    let over = Arc::new(std::sync::Mutex::new(false));
+    let ends = Arc::clone(&over);
+    o.script.answers(move |_| {
+        if *ends.lock().unwrap() {
+            return finish("Done.");
+        }
+        vec![("plan", json!({ "milestones": [{ "text": "Look into Anas secret", "done": false }] }))]
+    });
+    o.ok(&o.owner, "budgets.set", json!({ "budget": "org", "dollars": 0.05, "days": 30 }));
+    for who in [&ana, &bo] {
+        o.ok(who, "assistant.begin", json!({ "name": "Scout" }));
+        o.write(who, "Look into Anas secret.");
+    }
+    let waiting = |who: &str| o.ok(who, "budgets.waiting", json!({ "budget": "org" }));
+    let line = || {
+        let all = o.ok(&o.owner, "home.show", json!({}))["needs"].as_array().unwrap().clone();
+        all.into_iter().find(|n| n["about"] == "budget:org")
+    };
+    let x = waiting(&o.owner);
+    assert_eq!((&x["work"], &x["unseen"]), (&json!([]), &json!(2)), "{x}");
+    assert!(x["unseen_next"].as_u64().unwrap() > 0 && !x.to_string().contains("secret"), "{x}");
+    let l = line().unwrap();
+    assert_eq!(l["title"], "2 pieces of work that you cannot see wait, because the organization's budget is used up");
+    assert!(!l.to_string().contains("secret") && l["holds_up"] == json!([]), "{l}");
+    // Ana sees her own, and does not decide, so nothing is said about Bo's.
+    let hers = waiting(&ana);
+    assert_eq!((hers["work"].as_array().unwrap().len(), hers.get("unseen")), (1, None), "{hers}");
+
+    // Beside work that everyone sees, they count, and their next steps are in the amount.
+    let t = o.ok(&o.owner, "tickets.create", json!({ "team": "crew", "title": "Count", "description": "All." }));
+    o.ok(&o.owner, "tickets.give", json!({ "ticket": t["id"], "agent": worker }));
+    o.settle();
+    let y = waiting(&o.owner);
+    assert_eq!((y["work"].as_array().unwrap().len(), &y["unseen"]), (1, &json!(2)), "{y}");
+    let l = line().unwrap();
+    assert!(l["title"].as_str().unwrap().starts_with("3 pieces of work wait"), "{l}");
+    let more = l["actions"][0]["input"]["dollars"].as_f64().unwrap() * 1e6;
+    let steps = y["unseen_next"].as_f64().unwrap() + y["work"][0]["next"].as_f64().unwrap();
+    assert!(more + y["left"].as_f64().unwrap() >= 2.0 * steps, "{l} {y}");
+
+    // That amount is enough for all of them.
+    *over.lock().unwrap() = true;
+    o.ok(&o.owner, "budgets.let_go_on", l["actions"][0]["input"].clone());
+    o.settle();
+    let z = waiting(&o.owner);
+    assert_eq!((&z["work"], z.get("unseen")), (&json!([]), None), "{z}");
+    assert!(line().is_none());
+}
