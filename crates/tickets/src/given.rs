@@ -241,7 +241,7 @@ pub struct GiveIn {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
 }
-operation!(Give: GiveIn => Detail, "tickets.give", "Give to an agent", "Assigns a ticket to an agent, which starts on it by itself: at once, or as soon as nothing holds the ticket up. An agent that runs elsewhere is told that it has the ticket. Give it again to have the agent start once more, and say in `why` what was missing. With manage access you can also give it to another agent than the one that holds it: that one stops, and what it wrote down and pushed stays.");
+operation!(Give: GiveIn => Detail, "tickets.give", "Give to an agent", "Assigns a ticket to an agent, which starts on it by itself: at once, or as soon as nothing holds the ticket up. An agent that runs elsewhere is told that it has the ticket. Give it again to have the agent start once more, and say in `why` what was missing. If you gave it out, or manage the team, you can also give it to another agent than the one that holds it: that one stops, and what it wrote down and pushed stays.");
 impl Command for Give {
     fn run(tx: &mut Tx, i: GiveIn) -> Result<Detail, Fault> {
         let t = load(tx, &i.ticket)?;
@@ -289,7 +289,10 @@ fn taken_from(tx: &mut Tx, mut t: Ticket, to: &str, why: Option<&str>) -> Result
     if from == to {
         return Err(Fault::conflict("This agent works on the ticket already. Write a comment there, and it reads it."));
     }
-    if tx.level(&t.scope())? < Level::Manage {
+    // Whoever gave it out can stop the run and give it again, so they can do both at once.
+    let gave = tx.as_system("only whether they gave it out", |tx| of(tx, &t.id))?;
+    let gave = gave.is_some_and(|g| g.ended.is_none() && g.agent == from && g.by.member == tx.actor().member);
+    if !gave && tx.level(&t.scope())? < Level::Manage {
         return Err(held());
     }
     let Some(why) = why else {

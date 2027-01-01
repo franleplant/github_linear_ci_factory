@@ -549,6 +549,9 @@ impl Command for AddNote {
         };
         tx.put(&note)?;
         t.updated_at = tx.now();
+        if let Some(h) = &mut t.hold {
+            h.changed = false;
+        }
         life::sign_of_life(tx, &mut t);
         tx.put(&t)?;
         tx.emit(&t.scope(), &t.subject(), &said::Noted { ticket: t.id.clone() })?;
@@ -604,6 +607,11 @@ impl Command for Finish {
             may_move(tx, &t, i.epoch)?;
         }
         not_paused(tx, &t)?;
+        if t.hold.as_ref().is_some_and(|h| h.changed && h.holder == tx.actor().member) {
+            return Err(Fault::conflict(
+                "What this ticket asks for was changed since you last wrote a note on it. Read it again with tickets.context and do what it says now. Then write a note about what you changed because of that, and finish.",
+            ));
+        }
         still_waits(tx, &t, "cannot be done while it")?;
         if let Some(what) = missing(tx, &t)? {
             return Err(Fault::conflict(format!("This ticket still needs {what}.")).with(

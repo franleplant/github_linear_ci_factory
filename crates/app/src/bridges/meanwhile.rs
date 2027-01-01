@@ -60,11 +60,11 @@ pub fn changed(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
 pub fn not_theirs(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     let id = ticket_of(e);
     let by = tx.actor().member.clone();
-    let in_run = tx.actor().run.is_some();
+    let themselves = tx.actor().run.is_none() && tx.actor().client.is_none();
     tx.as_system("whoever works on it would go on for nothing, whoever can see it", |tx| {
-        let by_person = !in_run && tx.get::<Member>(&by)?.is_some_and(|m| !m.is_agent());
+        let by_person = themselves && tx.get::<Member>(&by)?.is_some_and(|m| !m.is_agent());
         let (who, why) = match e.kind.as_str() {
-            // If another agent closed it, whoever answers for this one is asked what is to become of its work.
+            // If an agent closed it, or a program for a person, whoever answers for this one is asked what is to become of its work.
             "ticket.closed" if !by_person => return Ok(()),
             "ticket.closed" => match e.data["category"].as_str() {
                 Some("cancelled") => (tx.get::<Ticket>(&id)?.and_then(|t| t.assignee), "the ticket was cancelled"),

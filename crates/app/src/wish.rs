@@ -219,8 +219,9 @@ fn ticket(v: &View, t: Ticket) -> Result<Link, Fault> {
                     let as_assumed = confirmed.contains(&(h.at, h.actor.member.clone()));
                     if holder.as_ref() != Some(&h.actor.member) && !as_assumed {
                         changed = changed.max(Some(h.at));
-                        // A person has to know what agents make of each other's work.
-                        by_agent |= h.actor.run.is_some() || !is_person(v, &h.actor.member)?;
+                        // A person has to know what agents and programs make of it.
+                        by_agent |=
+                            h.actor.run.is_some() || h.actor.client.is_some() || !is_person(v, &h.actor.member)?;
                     }
                 }
                 "ticket.moved" if h.event.data["to"] == "in_review" => handed_in = handed_in.max(Some(h.at)),
