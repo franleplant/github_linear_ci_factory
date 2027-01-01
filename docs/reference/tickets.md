@@ -140,7 +140,7 @@ plumbline tickets apply '[{"create": {"name": "form", "title": "Change the form"
 
 ## What a change brought
 
-The tickets whose cause is this merged pull request, as someone said or because taking it back closes them.
+The tickets whose cause is this merged pull request, as someone said or because taking it back closes them. Also names the other changes that rest on the same guess.
 
 Changes nothing.
 
@@ -163,6 +163,8 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `tickets` | list of text | Such as `ticket:k3f9`, as far as you may see them. |
+| `same_guess` | list of {pull, title, by, assumed, merged} | Optional. Once something speaks against it, because it brought one of these or is being taken back: the other changes whose author assumed the same. They may be wrong in the same way. |
+| `same_guess_unseen` | yes or no | Optional. There are more of those that you cannot see. |
 
 ```sh
 plumbline tickets brought-by $PULL
@@ -281,7 +283,7 @@ plumbline tickets cancel $ID "No longer wanted" --expect ticket:$ID@$VERSION
 
 ## What may have brought it
 
-For a bug, the versions that reached people shortly before it was reported, with their changes. Those that share words with the ticket come first, with the words. That is a guess: read the change before you take it back with `pulls.revert`.
+For a bug, the versions that reached people shortly before it was reported, with their changes, or what merged in the two weeks before where nothing is deployed or released from here. Those that share words with the ticket come first, with the words. That is a guess: read the change before you take it back with `pulls.revert`.
 
 Changes nothing.
 

@@ -299,7 +299,7 @@ plumbline pulls revert $PULL "Nobody bought any cake."
 
 ### Find the change that brought a fault
 
-For a ticket of the type `bug`, Plumbline names the last versions that reached people before it was reported, each with its changes. Those that share words with the ticket, or with what customers said about it, come first, with those words. That is a guess, so read the change before you take it back. Where a repository is deployed to no [production target](deployments.md#say-what-counts-as-production), its releases count.
+For a ticket of the type `bug`, Plumbline names the last versions that reached people before it was reported, each with its changes. Those that share words with the ticket, or with what customers said about it, come first, with those words. That is a guess, so read the change before you take it back. Where a repository is deployed to no [production target](deployments.md#say-what-counts-as-production), its releases count. Where it has none of those either, you get what merged in the two weeks before. Each change also says what its author assumed because nobody had said, because that is often what was wrong.
 
 ```sh
 FAULT=$(plumbline tickets create core "The cake is stale" --type bug --unrelated --only id)
@@ -313,6 +313,8 @@ plumbline tickets name-cause $FAULT $PULL
 plumbline tickets brought-by $PULL
 plumbline tickets name-cause $FAULT $PULL --not
 ```
+
+Once a change brought a fault or is taken back, `brought-by` also names the other changes that rest on the same guess. They may be wrong in the same way. It compares the words of the guesses, so one that says the same in other words is not found.
 
 You need not say it if you take the change back for that ticket: name it with `--closes`, and it follows from that. The quickest way to end a fault is to [roll back](deployments.md) the deployment. That takes back all that went out with it, and leaves it in the code.
 

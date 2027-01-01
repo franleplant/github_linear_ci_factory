@@ -64,6 +64,16 @@ pub struct Suspect {
     pub words: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub critical: Vec<SuspectTouches>,
+    /// What its author assumed because nobody had said, and nobody confirmed since. What shares words with the
+    /// ticket comes first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub assumed: Vec<String>,
+    /// Who merged it, or asked for it to merge by itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub let_in_by: Option<Author>,
+    /// When it merged. Milliseconds since 1970.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merged_at: Option<u64>,
     /// The pull request that takes it back, or that did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub revert: Option<String>,
@@ -74,7 +84,8 @@ pub struct Suspect {
     #[serde(default)]
     pub can_revert: bool,
 }
-/// The version that a deployment brought to people, or that was released.
+/// The version that a deployment brought to people, or that was released. Without a `deployment` and a `release`, what
+/// merged in the two weeks before, in a repository that is neither deployed nor released from here.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct WentOut {
     pub repo: String,
@@ -110,6 +121,27 @@ pub struct KnownCause {
     pub said_at: Option<u64>,
 }
 
+/// Another change whose author assumed the same, and nobody confirmed it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SameGuess {
+    /// Such as `pull:12`.
+    pub pull: String,
+    pub title: String,
+    pub by: Author,
+    /// In the words of that change.
+    pub assumed: String,
+    /// It is merged. Otherwise it is still open.
+    pub merged: bool,
+}
+
+/// The changes that rest on a guess, as far as the reader may see them.
+#[derive(Default)]
+pub struct Alike {
+    pub seen: Vec<SameGuess>,
+    /// There are others.
+    pub more: bool,
+}
+
 /// What other areas know. Filled in by `crates/app`.
 #[derive(Clone, Copy)]
 pub struct Causes {
@@ -119,6 +151,8 @@ pub struct Causes {
     pub change: fn(&View, u64) -> Result<Option<Suspect>, Fault>,
     /// What a pull request that closes this ticket takes back.
     pub taken_back: fn(&View, &Ticket) -> Result<Option<u64>, Fault>,
+    /// Changes that rest on the same guess as this one, as far as the reader may see them, and whether there are more.
+    pub same_guess: fn(&View, u64) -> Result<Alike, Fault>,
     /// The tickets that are closed by what takes this pull request back.
     pub settled: fn(&View, u64) -> Result<Vec<String>, Fault>,
 }
@@ -144,7 +178,7 @@ pub struct CausesOut {
     /// You may say what brought it.
     pub can_name: bool,
 }
-operation!(MayHave: CausesIn => CausesOut, "tickets.causes", "What may have brought it", "For a bug, the versions that reached people shortly before it was reported, with their changes. Those that share words with the ticket come first, with the words. That is a guess: read the change before you take it back with `pulls.revert`.");
+operation!(MayHave: CausesIn => CausesOut, "tickets.causes", "What may have brought it", "For a bug, the versions that reached people shortly before it was reported, with their changes, or what merged in the two weeks before where nothing is deployed or released from here. Those that share words with the ticket come first, with the words. That is a guess: read the change before you take it back with `pulls.revert`.");
 impl Query for MayHave {
     fn run(v: &View, i: CausesIn) -> Result<CausesOut, Fault> {
         let t = ticket(v, &i.ticket)?;
@@ -231,12 +265,20 @@ pub struct BroughtByIn {
 pub struct BroughtByOut {
     /// Such as `ticket:k3f9`, as far as you may see them.
     pub tickets: Vec<String>,
+    /// Once something speaks against it, because it brought one of these or is being taken back: the other changes
+    /// whose author assumed the same. They may be wrong in the same way.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub same_guess: Vec<SameGuess>,
+    /// There are more of those that you cannot see.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub same_guess_unseen: bool,
 }
-operation!(BroughtBy: BroughtByIn => BroughtByOut, "tickets.brought_by", "What a change brought", "The tickets whose cause is this merged pull request, as someone said or because taking it back closes them.");
+operation!(BroughtBy: BroughtByIn => BroughtByOut, "tickets.brought_by", "What a change brought", "The tickets whose cause is this merged pull request, as someone said or because taking it back closes them. Also names the other changes that rest on the same guess.");
 impl Query for BroughtBy {
     fn run(v: &View, i: BroughtByIn) -> Result<BroughtByOut, Fault> {
         let mut all: Vec<String> =
             v.by::<NamedCause>("pull", &(i.pull,), None, 100)?.items.into_iter().map(|n| n.ticket).collect();
+        let mut alike = Alike::default();
         if let Ok(others) = v.service::<Causes>() {
             for id in (others.settled)(v, i.pull)? {
                 // Someone may have said that it was another one.
@@ -244,11 +286,15 @@ impl Query for BroughtBy {
                     all.push(id);
                 }
             }
+            let taken_back = (others.change)(v, i.pull)?.is_some_and(|c| c.revert.is_some());
+            if taken_back || !all.is_empty() {
+                alike = (others.same_guess)(v, i.pull)?;
+            }
         }
         let mut tickets = Vec::new();
         for id in all {
             tickets.extend(v.get::<Ticket>(&id)?.map(|t| t.subject()));
         }
-        Ok(BroughtByOut { tickets })
+        Ok(BroughtByOut { tickets, same_guess: alike.seen, same_guess_unseen: alike.more })
     }
 }

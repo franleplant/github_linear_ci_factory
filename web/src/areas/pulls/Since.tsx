@@ -32,12 +32,14 @@ export function BuiltOn(p: { pull: number }) {
   );
 }
 
-/** On the page of what takes a change back: what stays, and was written with that change there. */
+/** On the page of what takes a change back: what stays, and was written with that change there or on the same guess. */
 export function StaysWithout(p: { reverts: number }) {
   const { later, open } = useBuiltOn(p.reverts);
-  if (later.length + open.length === 0) return null;
+  const same = useSameGuess(p.reverts);
+  if (later.length + open.length === 0 && !same) return null;
   return (
     <Section title={t("Look at these as well")}>
+      <SameGuess as={p.reverts} />
       {later.length > 0 && (
         <>
           <p className="muted">{t("They were built on what this takes back, and they stay.")}</p>
@@ -51,6 +53,27 @@ export function StaysWithout(p: { reverts: number }) {
         </>
       )}
     </Section>
+  );
+}
+
+function useSameGuess(pull: number): { of: string[]; more: boolean } | null {
+  const { same_guess = [], same_guess_unseen: more = false } = useRead("tickets.brought_by", { pull }).data ?? {};
+  return same_guess.length > 0 || more ? { of: same_guess.map((g) => g.pull), more } : null;
+}
+/** Other changes that may be wrong in the same way, once something speaks against one. */
+export function SameGuess(p: { as: number }) {
+  const same = useSameGuess(p.as);
+  if (!same) return null;
+  return (
+    <div className="pulls-same-guess">
+      {same.of.length > 0 && (
+        <>
+          <p className="muted">{plural(same.of.length, { one: "This rests on the same guess and may be wrong too:", other: "These rest on the same guess and may be wrong too:" })}</p>
+          <Things of={same.of} />
+        </>
+      )}
+      {same.more && <p className="muted">{same.of.length > 0 ? t("More that you cannot see rests on it.") : t("Something that you cannot see rests on the same guess.")}</p>}
+    </div>
   );
 }
 
