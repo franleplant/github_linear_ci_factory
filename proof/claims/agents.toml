@@ -2971,6 +2971,24 @@ check = "whoever changes their mind sees whom it reaches, and the agents at work
 limits = "One story in Chromium with three agents and four tickets, with a script in place of the model."
 
 [[claim]]
+supports = ["PR-19", "FAC-11", "NAV-15"]
+claim = "What an agent says at the end of its work that is left or guessed stands on its pull request, for those who may know its run, and in the inbox of whoever answers for it, unless it said the same on the pull request before. A person settles such a guess by its words, and its ticket then says so. Words that the agent did not say are refused. If the agent merged the change itself and only then said what is left, the ticket says so, and a person is asked."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "what_an_agent_left_or_guessed_stands_on_its_pull_request_before_anyone_merges_it"
+limits = "One person and one agent with two pull requests, with a script in place of the model. Merging by a rule, through the queue, and by a program with the access of a person is not in this test, and neither is an agent that works elsewhere or a reader who may not know the run. That a person who merges read what is left is taken for granted, not checked. What an agent mentions only in its prose is not pointed out."
+
+[[claim]]
+supports = ["PR-19", "FAC-11", "NAV-14"]
+claim = "Whoever merges the work of an agent reads in the inbox and on the page of the pull request what the agent left and what it guessed. There, one form makes a ticket of what is left, and one press confirms a guess."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/left-at-the-end.spec.ts"
+check = "whoever merges the work of an agent sees what it left and guessed, and settles both there"
+limits = "One story in Chromium with one agent, with a script in place of the model. Nothing marks on the page that a ticket was made already of something that is left."
+
+[[claim]]
 supports = ["TKT-25", "FAC-21"]
 claim = "Before tickets are given out to agents, it is said which of them have nothing but a title, and which have nearly the same title as one that someone has already or that is given out with them. Two that are linked are not pointed out. Agents that go on by themselves leave such a second ticket to a person."
 level = "tested"

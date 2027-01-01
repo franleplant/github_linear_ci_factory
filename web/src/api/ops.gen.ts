@@ -817,6 +817,15 @@ export type Assistant = {
   at: number;
 };
 export type AssumedKind = "unproved_step" | "added_axiom" | "disabled_check" | "excluded_cases";
+/** What the agent that made this said when its work was over, where it did not say it here. It may have said it where not everyone can read it, so it is looked up for whoever asks. */
+export type AtEnd = {
+  /** What is left all the same. */
+  left?: (string)[];
+  /** What it took for granted where nobody had said. Settle each with `pulls.settle_assumption`. */
+  assumed?: (string)[];
+  /** Its run had read something from outside. */
+  untrusted?: boolean;
+};
 /** A file on a message. */
 export type Attached = {
   id: string;
@@ -3912,7 +3921,7 @@ export type Grown = {
   /** Who added them, those who added most first. */
   adders: (Adder)[];
 };
-/** What there is of work that an agent says is done. */
+/** What there is of work that an agent says is done. Of a pull request it has only what is left and what was guessed, because the rest is on its page. */
 export type HandedIn = {
   /** Documents and tickets that it made for it, such as `document:x7k2`, as far as you can see them. */
   made: (string)[];
@@ -21165,6 +21174,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -21213,6 +21224,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -21278,6 +21291,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -21327,6 +21342,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -21375,6 +21392,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -21463,6 +21482,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -21581,6 +21602,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -21663,6 +21686,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -21709,6 +21734,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -21843,6 +21870,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -21921,6 +21950,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -21975,6 +22006,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -22028,6 +22061,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -22113,6 +22148,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -22201,6 +22238,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -22255,6 +22294,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -22303,6 +22344,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -22347,6 +22390,8 @@ export interface Ops {
   n?: number | null;
   /** Instead of a number: a criterion that no evidence addresses. Confirming says that it may stay open. */
   about?: CriterionOf | null;
+  /** Instead of a number: what its agent took for granted, word for word as in `at_end`. Everyone who can read the pull request sees it from then on. */
+  said?: string | null;
   /** What holds instead. Leave it out if the assumption is right. */
   correction?: string | null;
   /** The ticket that is to say so. Needed only if the pull request finishes several. */
@@ -22383,6 +22428,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -22502,6 +22549,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -22569,6 +22618,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -28883,7 +28934,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "pulls.set_aside_review": { title: "Set review aside", about: "Makes a review stop counting, with a reason. Reviewers can do this with their own, and those who manage the repository with any. If an agent asked for changes, anyone whose approval would count can too.", query: false, destructive: false, needs: ["pull","review","reason"], fields: {"pull":"json","review":"json","reason":"text"} },
   "pulls.set_team_reviews": { title: "Share reviews in a team", about: "Hands each review a team is asked for to its members who have the fewest waiting.", query: false, destructive: false, needs: ["team","each","skip"], fields: {"team":"text","each":"json","skip":"texts"} },
   "pulls.set_unattended": { title: "Set policy for merging without a person", about: "Lets changes merge with no person involved, within limits on what they touch, how large and risky they are, their evidence, and who made them. It takes away nothing that the branch asks for. Try it first: a preview says what it means. Only a person can set it. Anyone else can propose it with `rules.propose`.", query: false, destructive: true, needs: ["repo","policy","reason"], fields: {"repo":"text","id":"text","policy":"json","reason":"text"} },
-  "pulls.settle_assumption": { title: "Settle assumption", about: "Says whether something the author assumed is right. The ticket then says so too, and a correction becomes one of its acceptance criteria and sends the pull request back to its author. Takes a person who can write to the ticket.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json","n":"json","about":"json","correction":"text","ticket":"text"} },
+  "pulls.settle_assumption": { title: "Settle assumption", about: "Says whether something the author assumed is right. The ticket then says so too, and a correction becomes one of its acceptance criteria and sends the pull request back to its author. Takes a person who can write to the ticket.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json","n":"json","about":"json","said":"text","correction":"text","ticket":"text"} },
   "pulls.settle_conflicts": { title: "Settle conflicts", about: "Decides what each file in conflict should have in it, and commits that to the pull request's branch, joined with the target branch.", query: false, destructive: false, needs: ["pull","head","onto","files"], fields: {"pull":"json","head":"text","onto":"text","files":"json"} },
   "pulls.stack": { title: "Stack", about: "The pull requests that build on each other around one of them, in the order in which they have to merge.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.suggest_reviewers": { title: "Suggest reviewers", about: "People who own or know the files a pull request changes and are not too busy with other reviews, with the reasons.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
