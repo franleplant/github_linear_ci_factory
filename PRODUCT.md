@@ -283,6 +283,10 @@ Every requirement is required. There are no optional or later items. Identifiers
 - **PR-19 What the author was unsure of.** An agent's pull request says what it tried and gave up, what it assumed where nobody had said, and what it is least sure of. A person can add the same.
   - Assumptions about what people want appear with the intent, at the top of the evidence view. Each can be confirmed or corrected in place by a person with write access to the ticket. Doing so updates the ticket, and a correction tells the author that the pull request needs work.
   - Plumbline adds assumptions it can see in the record and that the author left out, such as a criterion no claim addresses.
+  - What an agent says only when its work is over (FAC-11), as left or as guessed, is shown on its pull request too, and in the inbox of whoever is asked to review or merge it. Only those who may know its run see it. What the agent said on the pull request before is not repeated.
+  - Such a guess is confirmed or corrected in place like any other. Everyone who can read the pull request sees it from then on. What is left can be made into a ticket in place.
+  - A person who merges the pull request after the agent's work is over is taken to have read this. If it merged by itself, an agent or a program merged it, or its agent was still at work, the tickets it finished say that something is left or guessed, and a person is asked (PLAN-8).
+  - When nothing holds a pull request back, the inbox says that no rule does, and how its evidence stands or what its agent left. It does not say that nothing is missing.
 
 ### 7.4 Evidence (EV)
 
@@ -594,7 +598,7 @@ Checks, deployments, and agent automations are all workflows. This section cover
   - Nobody is asked where nobody could give it or where giving it would not help, such as when policy, the workflow, or whoever the work is for limits the agent to less. The agent is told so at once, within the limits of ACC-7. Its reason is shown only to those who may read its run.
 - **FAC-9 Approval for risky actions.** Policy names actions that need a person's approval, such as deploying to production or deleting data. The request shows exactly what will happen. Approval covers only that action.
 - **FAC-10 Helpers.** An agent can start other agents for parts of its work, within its own permissions and budget. The whole tree is visible, and stopping the parent stops the rest.
-- **FAC-11 Results.** A run ends with a clear outcome: what was produced, what was not, and what needs attention. What was not done is also shown on the tickets it finished (PLAN-8). So is what the agent took for granted where nobody had said, as far as it names it. For a pull request, PR-19 says more. Results can be pull requests, tickets, documents, messages, reviews, evidence, and files.
+- **FAC-11 Results.** A run ends with a clear outcome: what was produced, what was not, and what needs attention. What was not done is also shown on the tickets it finished (PLAN-8). So is what the agent took for granted where nobody had said, as far as it names it. For a pull request, both are shown there before it merges (PR-19). Results can be pull requests, tickets, documents, messages, reviews, evidence, and files.
 - **FAC-12 Evidence by default.** An agent that changes code supplies evidence for each acceptance criterion or states which it could not support. When it changes something visible, it records before and after.
 - **FAC-13 Transcript.** The full record of a run is kept, can be searched, and is linked from everything the run produced. Access to it follows the most restricted thing the run read.
 
