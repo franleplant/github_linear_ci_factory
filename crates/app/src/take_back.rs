@@ -2,13 +2,14 @@
 
 use ::fleet::take_back::{How, MOST, Thing, Things, TookBack, Undoing};
 use ::pulls::Pull;
+use ::pulls::comments::SayIn;
 use ::pulls::revert::{self, Back};
 use kernel::*;
 use std::collections::{BTreeMap, BTreeSet};
 use tickets::documents::{self, Doc};
 use tickets::memory::{self, Fact};
-use tickets::model::{Category, Ticket};
-use tickets::{versions, work};
+use tickets::model::{Category, Pull as Known, Ticket};
+use tickets::{remarks, versions, work};
 
 /// How much of what it did is looked through.
 const LOOK: usize = 2000;
@@ -66,7 +67,7 @@ fn thing(about: String, title: String, how: How, at: u64) -> Thing {
 fn made(v: &View, agent: &Member, since: u64) -> Result<Things, Fault> {
     let did = Did::since(v, &agent.id, since)?;
     let mut things = pulls(v, &agent.id, since)?;
-    things.extend(tickets(v, &did)?);
+    things.extend(tickets(v, &did, &things)?);
     things.extend(papers(v, &did, &agent.id, since)?);
     things.sort_by(|a, b| (b.at, &a.about).cmp(&(a.at, &b.about)));
     Ok(Things { things, messages: did.messages, more: did.more })
@@ -123,12 +124,22 @@ fn pulls(v: &View, agent: &str, since: u64) -> Result<Vec<Thing>, Fault> {
     }
     Ok(out)
 }
-fn tickets(v: &View, did: &Did) -> Result<Vec<Thing>, Fault> {
+/// The merged changes that finished a ticket.
+fn finished_by(v: &View, t: &Ticket) -> Result<Vec<String>, Fault> {
+    if t.category != Category::Done {
+        return Ok(vec![]);
+    }
+    let all =
+        v.as_system("only which changes finished it", |v| Ok(v.by::<Known>("closes", &(&t.id,), None, LOOK)?.items))?;
+    Ok(all.into_iter().filter(|p| p.counts && p.merged.is_some()).map(|p| format!("pull:{}", p.id)).collect())
+}
+fn tickets(v: &View, did: &Did, changes: &[Thing]) -> Result<Vec<Thing>, Fault> {
     let mut out = Vec::new();
-    let mut add = |t: Ticket, how: How, at: u64| -> Result<(), Fault> {
+    let mut add = |t: Ticket, how: How, with: Option<String>, at: u64| -> Result<(), Fault> {
         let level = v.level(&t.scope())?;
         let held = t.hold.is_some() && !t.category.is_closed();
         let mut x = thing(t.subject(), t.title.clone(), how, at);
+        x.with = with;
         x.held_by = t.hold.as_ref().filter(|_| held).map(|h| h.holder.clone());
         x.cannot = if level < Level::Write || (held && how == How::Cancel && level < Level::Manage) {
             Some(NOT_YOURS.into())
@@ -140,14 +151,26 @@ fn tickets(v: &View, did: &Did) -> Result<Vec<Thing>, Fault> {
         Ok(())
     };
     for (id, at) in did.of("ticket.created") {
-        if let Some(t) = v.get::<Ticket>(id)?.filter(|t| !t.category.is_closed()) {
-            add(t, How::Cancel, at)?;
+        let Some(t) = v.get::<Ticket>(id)? else { continue };
+        if !t.category.is_closed() {
+            add(t, How::Cancel, None, at)?;
+            continue;
+        }
+        // Its own change finished it. Once that is taken back it would open again, and somebody would take it.
+        let by = finished_by(v, &t)?;
+        let change = changes.iter().find(|c| c.how == How::Revert && c.cannot.is_none() && by.contains(&c.about));
+        if let Some(c) = change {
+            let with = c.taken_by.is_none().then(|| c.about.clone());
+            add(t, How::Cancel, with, at)?;
         }
     }
     for (id, at) in did.of("ticket.closed").filter(|(id, _)| !did.has("ticket.created", id)) {
         // Unless someone opened it since, and closed it again.
         if let Some(t) = v.get::<Ticket>(id)?.filter(|t| t.category.is_closed() && t.closed_at == Some(at)) {
-            add(t, How::Reopen, at)?;
+            // What a change finished opens by itself once that is gone.
+            if finished_by(v, &t)?.is_empty() {
+                add(t, How::Reopen, None, at)?;
+            }
         }
     }
     for (id, at) in did.of("ticket.changed") {
@@ -155,7 +178,7 @@ fn tickets(v: &View, did: &Did) -> Result<Vec<Thing>, Fault> {
             continue;
         }
         if let Some(t) = v.get::<Ticket>(id)?.filter(|t| t.category != Category::Cancelled) {
-            add(t, How::Look, at)?;
+            add(t, How::Look, None, at)?;
         }
     }
     Ok(out)
@@ -172,7 +195,11 @@ fn papers(v: &View, did: &Did, agent: &str, since: u64) -> Result<Vec<Thing>, Fa
     };
     for (id, at) in did.of("document.created") {
         if let Some(d) = v.get::<Doc>(id)?.filter(|d| d.archived_at.is_none()) {
-            add(&d.place, thing(d.subject(), d.title.clone(), How::PutAway, at))?;
+            let mut t = thing(d.subject(), d.title.clone(), How::PutAway, at);
+            if versions::others_wrote(v, &d, agent)? {
+                t.cannot = Some("Others wrote in it since. Open it, and decide what should stay.".into());
+            }
+            add(&d.place, t)?;
         }
     }
     for (id, at) in did.of("document.changed").filter(|(id, _)| !did.has("document.created", id)) {
@@ -192,6 +219,10 @@ fn papers(v: &View, did: &Did, agent: &str, since: u64) -> Result<Vec<Thing>, Fa
     Ok(out)
 }
 
+/// Says why, on all of a document.
+fn because(tx: &mut Tx, document: String, text: String) -> Result<(), Fault> {
+    remarks::Comment::run(tx, remarks::CommentIn { document, passage: Default::default(), text }).map(|_| ())
+}
 fn undo(tx: &mut Tx, agent: &Member, things: &[Thing], reason: &str, since: u64) -> Result<TookBack, Fault> {
     let chosen: BTreeSet<&str> = things.iter().map(|t| t.about.as_str()).collect();
     let mut changes = merged(tx, &agent.id, since)?;
@@ -205,18 +236,28 @@ fn undo(tx: &mut Tx, agent: &Member, things: &[Thing], reason: &str, since: u64)
             How::Close => {
                 let pull = id.parse().map_err(|_| Fault::not_found("such pull request"))?;
                 ::pulls::ops::Close::run(tx, ::pulls::ops::Which { pull })?;
+                let why = SayIn { pull, text: reason, on: None, suggestion: None, topic: None };
+                ::pulls::comments::Say::run(tx, why)?;
             }
-            How::Cancel => drop(work::cancel(tx, work::CancelIn { ticket: id, reason, epoch: None })?),
+            How::Cancel => {
+                if tx.get::<Ticket>(&id)?.is_some_and(|t| t.category.is_closed()) {
+                    let why = Some(reason.clone());
+                    drop(work::reopen(tx, work::ReopenIn { ticket: id.clone(), why, same_agent: false })?);
+                }
+                drop(work::cancel(tx, work::CancelIn { ticket: id, reason, epoch: None })?);
+            }
             How::Reopen => {
                 drop(work::reopen(tx, work::ReopenIn { ticket: id, why: Some(reason), same_agent: false })?);
             }
             How::GoBack => {
                 let d = tx.get::<Doc>(&id)?.ok_or_else(|| Fault::not_found("such document"))?;
                 if let Some(version) = versions::wrote(tx, &d, &agent.id, since)?.and_then(|w| w.before) {
-                    versions::Restore::run(tx, versions::RestoreIn { document: id, version })?;
+                    versions::Restore::run(tx, versions::RestoreIn { document: id.clone(), version })?;
+                    because(tx, id, reason)?;
                 }
             }
             How::PutAway => {
+                because(tx, id.clone(), reason)?;
                 documents::Archive::run(tx, documents::ArchiveIn { document: id, archived: true })?;
             }
             How::Retire => drop(memory::Retire::run(tx, memory::RetireIn { fact: id, reason })?),

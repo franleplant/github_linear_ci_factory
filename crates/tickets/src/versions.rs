@@ -264,6 +264,20 @@ pub fn wrote(v: &View, d: &Doc, member: &str, since: u64) -> Result<Option<Wrote
     Ok(Some(Wrote { before: (!others_until_first).then_some(first - 1) }))
 }
 
+/// Whether anybody but this member wrote in it. Of a text with very many edits nobody looks at all, so there it counts
+/// as if somebody did.
+pub fn others_wrote(v: &View, d: &Doc, member: &str) -> Result<bool, Fault> {
+    if d.version > FAR {
+        return Ok(true);
+    }
+    for n in 1..=d.version {
+        if v.get::<documents::DocEdit>(&(d.id.clone(), n))?.is_some_and(|e| e.by.member != member) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

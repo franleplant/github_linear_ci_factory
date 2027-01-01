@@ -19,15 +19,16 @@ test("a person takes back what an agent did on a wrong idea", async ({ browser, 
     return a;
   };
   const [wrong, other] = [await join("Myrtle one"), await join("Myrtle two")];
-  const offer = async (agent: Agent, branch: string, title: string, files: Record<string, string>, merge = true) => {
+  const offer = async (agent: Agent, branch: string, title: string, files: Record<string, string>, merge = true, closes: string[] = []) => {
     code.fetch();
     const head = code.push(branch, files, title, "origin/main", { token: agent.token, email: "myrtle@example.com" });
-    const { pull } = await agent.use("pulls_create", { repo: code.id, branch, title, description: "In dollars.", unsure: {} });
+    const { pull } = await agent.use("pulls_create", { repo: code.id, branch, title, description: "In dollars.", closes, unsure: {} });
     if (merge) await boss.use("pulls_merge", { pull: pull.id, head });
   };
   const theirs = (await boss.use("tickets_create", { team: "myrtle-yard", title: "Offer a myrtle cake", unrelated: true })).id as string;
   await offer(wrong, "prices", "Show myrtle prices in dollars", { "price.ts": "2.2\n" });
-  await offer(wrong, "menu", "Write dollars on the myrtle menu", { "menu.ts": "cake $2.20\n" });
+  const own = (await wrong.use("tickets_create", { team: "myrtle-yard", title: "Put dollars on the myrtle menu", unrelated: true })).id as string;
+  await offer(wrong, "menu", "Write dollars on the myrtle menu", { "menu.ts": "cake $2.20\n" }, true, [own]);
   await offer(other, "round", "Round myrtle prices", { "price.ts": "2.5\n" });
   await offer(wrong, "bills", "Print myrtle bills in dollars", { "bill.ts": "$\n" }, false);
   const made = (await wrong.use("tickets_create", { team: "myrtle-yard", title: "Order myrtle dollar bills", unrelated: true })).id as string;
@@ -39,24 +40,33 @@ test("a person takes back what an agent did on a wrong idea", async ({ browser, 
   await open(page, `agents/a/${wrong.id}`);
   await page.getByRole("button", { name: "Take back" }).click();
   const box = page.getByRole("dialog");
-  await expect(box.getByRole("checkbox")).toHaveCount(5);
+  await expect(box.getByRole("checkbox")).toHaveCount(6);
   // What somebody built on is named, with what was built, and cannot be chosen.
   await expect(box.getByRole("checkbox", { name: "Show myrtle prices in dollars" })).toHaveCount(0);
   await expect(box.getByRole("link", { name: "Round myrtle prices" })).toBeVisible();
   // Nothing is wider than the phone.
   expect(await box.evaluate((e) => [...e.querySelectorAll("a, label, p, select")].every((x) => x.getBoundingClientRect().right <= e.getBoundingClientRect().right))).toBe(true);
 
-  // Nothing is chosen for the reader.
+  // The ticket that a change finished goes along with it, unless it is left out.
+  const [change, ticket] = [box.getByRole("checkbox", { name: "Write dollars on the myrtle menu" }), box.getByRole("checkbox", { name: "Put dollars on the myrtle menu" })];
+  await change.check();
+  await expect(ticket).toBeChecked();
+  await ticket.uncheck();
+  await expect(change).toBeChecked();
+  await change.uncheck();
+
+  // Nothing else is chosen for the reader.
   await expect(box.getByRole("checkbox", { checked: true })).toHaveCount(0);
-  await box.getByRole("checkbox", { name: "All 4" }).check();
+  await box.getByRole("checkbox", { name: "All 5" }).check();
   await box.getByRole("textbox", { name: "Why" }).fill("We do not sell in dollars.");
-  await box.getByRole("button", { name: "Take back 4" }).click();
-  await expect(box.getByText("3 things are taken back.")).toBeVisible();
+  await box.getByRole("button", { name: "Take back 5" }).click();
+  await expect(box.getByText("4 things are taken back.")).toBeVisible();
   await expect(box.getByRole("link", { name: "Revert: Write dollars on the myrtle menu" })).toBeVisible();
   await box.getByRole("button", { name: "Close" }).last().click();
 
   expect((await boss.use("tickets_get", { ticket: theirs })).ticket.status).not.toBe("cancelled");
   expect((await boss.use("tickets_get", { ticket: made })).ticket.status).toBe("cancelled");
+  expect((await boss.use("tickets_get", { ticket: own })).ticket.status).toBe("cancelled");
 
   // The next time it says what is on its way, and offers nothing twice.
   await page.getByRole("button", { name: "Take back" }).click();

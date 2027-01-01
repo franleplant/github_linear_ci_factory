@@ -165,3 +165,57 @@ fn a_person_takes_back_in_one_step_what_an_agent_did_since_a_time() {
     let left: Vec<_> = x["things"].as_array().unwrap().iter().map(|t| t["cannot"].is_string()).collect();
     assert_eq!(left, [true; 3], "{x:#}");
 }
+
+#[test]
+fn what_others_wrote_stays_every_thing_says_why_and_a_finished_ticket_does_not_come_back() {
+    let mut s = Story::new();
+    let (boss, bot) = (s.boss.clone(), s.bot.clone());
+    s.l.push(&boss, "main", &[], &[("a", "euro\n"), ("b", "one\n")]);
+    let ticket = |t: &str| json!({ "team": "crew", "title": t, "unrelated": true });
+    let (wrong, wanted) =
+        (s.id(&bot, "tickets.create", ticket("Show dollars")), s.id(&boss, "tickets.create", ticket("Show the price")));
+    let at = s.l.tip("main").unwrap();
+    for (n, file, of) in [(1, ("a", "dollar\n"), vec![&wrong, &wanted]), (2, ("c", "$\n"), vec![])] {
+        let b = ("b", "one\n");
+        let files = if n == 1 { vec![file, b] } else { vec![("a", "euro\n"), b, file] };
+        let head = s.l.push(&bot, &format!("pr-{n}"), &[at], &files);
+        if !of.is_empty() {
+            s.l.ask(&bot, "pulls.edit", json!({ "pull": n, "closes": of })).unwrap();
+            s.l.ask(&bot, "pulls.merge", json!({ "pull": n, "head": head })).unwrap();
+        }
+        follow(&s.l);
+    }
+    let paper = |t: &str| json!({ "team": "crew", "title": t, "text": "Dollars.\n" });
+    let (own, filled) = (s.id(&bot, "documents.create", paper("Own")), s.id(&bot, "documents.create", paper("Filled")));
+    s.l.ask(&boss, "documents.edit", json!({ "document": filled, "append": "Opening hours." })).unwrap();
+    follow(&s.l);
+
+    let about = |kind: &str, id: &str| format!("{kind}:{id}");
+    let x = s.made(&boss);
+    assert!(find(&x, &about("document", &filled))["cannot"].as_str().unwrap().contains("Others wrote"), "{x:#}");
+    assert!(find(&x, &about("document", &own))["cannot"].is_null());
+    let done = find(&x, &about("ticket", &wrong));
+    assert_eq!((&done["how"], &done["with"]), (&json!("cancel"), &json!("pull:1")));
+    // What was wanted opens by itself once the change is gone.
+    assert_eq!(find(&x, &about("ticket", &wanted)), &Value::Null);
+    assert!(why(s.take(&boss, &[about("ticket", &wrong)])).contains("is done, by pull:1"));
+
+    let all = ["pull:1".to_owned(), "pull:2".into(), about("ticket", &wrong), about("document", &own)];
+    assert_eq!(s.take(&boss, &all).unwrap(), json!({ "pulls": ["pull:3"], "done": 3 }));
+    follow(&s.l);
+    let head = s.l.ask(&boss, "pulls.get", json!({ "pull": 3 })).unwrap()["pull"]["head"].clone();
+    s.l.ask(&boss, "pulls.merge", json!({ "pull": 3, "head": head })).unwrap();
+    follow(&s.l);
+    let t = |s: &mut Story, id: &str| s.l.ask(&boss, "tickets.get", json!({ "ticket": id })).unwrap()["ticket"].clone();
+    let gone = t(&mut s, &wrong);
+    assert_eq!((&gone["category"], &gone["reason"]), (&json!("cancelled"), &json!("We do not sell in dollars.")));
+    assert_eq!(t(&mut s, &wanted)["category"], "not_started");
+
+    // Whoever opens the closed pull request or the document reads there why.
+    for (op, which) in
+        [("chat.read", json!({ "conversation": "pull:2" })), ("documents.get", json!({ "document": own }))]
+    {
+        let said = s.l.ask(&boss, op, which).unwrap().to_string();
+        assert!(said.contains("We do not sell in dollars."), "{op}: {said}");
+    }
+}
