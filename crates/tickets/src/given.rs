@@ -236,11 +236,12 @@ pub struct GiveIn {
     #[serde(default)]
     pub more: Vec<String>,
     /// What is wrong or missing, if it comes back. Whoever goes on with it reads this first. At most 2000
-    /// characters. Only for work that an agent said is done, or that it stopped.
+    /// characters. Only for work that an agent said is done or stopped, or to take the ticket from whoever holds
+    /// it: then it says why, and is needed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
 }
-operation!(Give: GiveIn => Detail, "tickets.give", "Give to an agent", "Assigns a ticket to an agent, which starts on it by itself: at once, or as soon as nothing holds the ticket up. An agent that runs elsewhere is told that it has the ticket. Give it again to have the agent start once more, and say in `why` what was missing.");
+operation!(Give: GiveIn => Detail, "tickets.give", "Give to an agent", "Assigns a ticket to an agent, which starts on it by itself: at once, or as soon as nothing holds the ticket up. An agent that runs elsewhere is told that it has the ticket. Give it again to have the agent start once more, and say in `why` what was missing. If you gave it out, or manage the team, you can also give it to another agent than the one that holds it: that one stops, and what it wrote down and pushed stays.");
 impl Command for Give {
     fn run(tx: &mut Tx, i: GiveIn) -> Result<Detail, Fault> {
         let t = load(tx, &i.ticket)?;
@@ -249,13 +250,14 @@ impl Command for Give {
             return Err(Fault::conflict("This ticket is closed. Reopen it first if there is more to do."));
         }
         let why = i.why.as_deref().filter(|w| !w.trim().is_empty()).map(crate::work::reason).transpose()?;
-        let t = comes_back(tx, t, why.as_deref())?;
-        if t.hold.is_some() {
-            return Err(Fault::conflict(
-                "Someone holds this ticket. They have to give it back, or someone who manages the team takes it over.",
-            ));
-        }
         ops::check_member(tx, &i.agent, &t.team)?;
+        let t = match t.hold.is_some() && !is_handed_in(tx, &t)? {
+            true => taken_from(tx, t, &i.agent, why.as_deref())?,
+            false => comes_back(tx, t, why.as_deref())?,
+        };
+        if t.hold.is_some() {
+            return Err(held());
+        }
         let agent = tx.as_system("only what kind of member it is", |tx| tx.get::<Member>(&i.agent))?;
         if !agent.is_some_and(|m| m.is_agent()) {
             return Err(Fault::invalid("Only agents start by themselves. Assign the ticket to a person instead."));
@@ -273,6 +275,36 @@ impl Command for Give {
         }
         Get::run(tx, GetIn { ticket: id, full: false })
     }
+}
+fn held() -> Fault {
+    Fault::conflict(
+        "Someone holds this ticket. They have to give it back, or someone who manages the team takes it over.",
+    )
+}
+/// Ends the work of whoever holds it, because another agent is to do it (TKT-12).
+fn taken_from(tx: &mut Tx, mut t: Ticket, to: &str, why: Option<&str>) -> Result<Ticket, Fault> {
+    let Some(from) = t.hold.as_ref().map(|h| h.holder.clone()).filter(|_| t.category == Category::InProgress) else {
+        return Err(held());
+    };
+    if from == to {
+        return Err(Fault::conflict("This agent works on the ticket already. Write a comment there, and it reads it."));
+    }
+    // Whoever gave it out can stop the run and give it again, so they can do both at once.
+    let gave = tx.as_system("only whether they gave it out", |tx| of(tx, &t.id))?;
+    let gave = gave.is_some_and(|g| g.ended.is_none() && g.agent == from && g.by.member == tx.actor().member);
+    if !gave && tx.level(&t.scope())? < Level::Manage {
+        return Err(held());
+    }
+    let Some(why) = why else {
+        return Err(Fault::conflict(
+            "Someone works on this ticket. To give it to another agent, say in `why` what the reason is. Whoever goes on with it reads that.",
+        ));
+    };
+    life::give_back(tx, &mut t)?;
+    crate::work::because(tx, &mut t, why)?;
+    t.assignee = None;
+    tx.emit(&t.scope(), &t.subject(), &said::GivenToAnother { ticket: t.id.clone(), from, to: to.to_owned() })?;
+    Ok(t)
 }
 /// Whoever gives it again has looked at what was handed in, and may say what is wrong or missing. That is about
 /// work that an agent did, so there has to be some. The caller saves it.

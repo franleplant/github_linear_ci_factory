@@ -228,7 +228,7 @@ pub fn tell_all(tx: &mut Tx, run: &str, by: &Author, text: &str, untrusted: bool
     }
     Ok(())
 }
-/// Plumbline itself tells an agent something about the work it does in a run.
+/// Plumbline itself tells an agent something about the work it does in a run, which it reads before it finishes.
 pub fn news(tx: &mut Tx, run: &str, agent: &str, text: &str) -> Result<(), Fault> {
     for mut s in tx.list::<Session>(&(run,), None, usize::MAX)?.items {
         let over = tx.get::<StepRun>(&s.key())?.is_none_or(|s| s.state.is_over());
@@ -238,6 +238,7 @@ pub fn news(tx: &mut Tx, run: &str, agent: &str, text: &str) -> Result<(), Fault
         // More than a few that it has not read yet say nothing new.
         if s.news.len() < 50 && !s.news.iter().any(|n| n == text) {
             s.news.push(text.to_owned());
+            s.must_read = true;
             tx.put(&s)?;
         }
     }

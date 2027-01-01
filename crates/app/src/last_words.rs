@@ -3,6 +3,8 @@
 
 use crate::fleet::said;
 use ::evidence::model::Batch;
+use ::pulls::doubts::AtEnd;
+use ::pulls::model::{Merged, Pull};
 use agents::work::{How, Outcome, Session};
 use chat::text::excerpt;
 use kernel::*;
@@ -56,15 +58,66 @@ fn guesses(v: &View, t: &Ticket, by: &Author) -> Result<Vec<String>, Fault> {
     }
     Ok(all)
 }
+/// Who made a pull request, and the run in which they last worked on a ticket that it closes, if that is another one.
+fn hands(v: &View, p: &Pull) -> Result<(Author, Vec<Ticket>), Fault> {
+    let mut by = p.author.clone();
+    let mut tickets = Vec::new();
+    for id in &p.closes {
+        let Some(t) = v.get::<Ticket>(id)? else { continue };
+        let given =
+            v.as_system("which run it was, for whoever may see the ticket", |v| tickets::given::of(v, &t.id))?;
+        if let Some(run) = given.filter(|g| g.agent == by.member).and_then(|g| g.run) {
+            by.run = Some(run);
+        }
+        tickets.push(t);
+    }
+    Ok((by, tickets))
+}
+/// What an agent said of its pull request when its work was over: in its last words, its plan and its notes.
+pub fn on_pull(v: &View, p: &Pull) -> Result<AtEnd, Fault> {
+    let agent = v.as_system("whether an agent made it", |v| v.get::<Member>(&p.author.member))?;
+    if !agent.is_some_and(|m| m.is_agent()) {
+        return Ok(AtEnd::default());
+    }
+    let (by, tickets) = hands(v, p)?;
+    let mut all = AtEnd::default();
+    if let Some(run) = &by.run {
+        if !v.may_know_run(run)? {
+            return Ok(all);
+        }
+        // While it works, its plan is open and nothing is left.
+        let Some(o) = report(v, run, Some(&by.member))? else { return Ok(all) };
+        let short = |x: &String| excerpt(x.trim(), WORDS);
+        all.left = o.not_done.iter().map(short).collect();
+        all.assumed = o.assumed.iter().map(short).collect();
+        all.left.extend(open(v, run, &by.member)?);
+        all.untrusted = v.is_untrusted_run(run)?;
+    }
+    for t in &tickets {
+        if by.run.is_none() {
+            all.assumed.extend(guesses(v, t, &by)?);
+        }
+        all.left.extend(tickets::word::rest(v, t, &by.member)?.map(|x| excerpt(x.trim(), WORDS)));
+    }
+    for said in [&mut all.left, &mut all.assumed] {
+        let mut known = BTreeSet::new();
+        said.retain(|x| !x.is_empty() && known.insert(x.clone()));
+    }
+    Ok(all)
+}
+/// The parts of its plan that it left open. Ask first whether they may know the run.
+fn open(v: &View, run: &String, agent: &str) -> Result<Vec<String>, Fault> {
+    let its = v.as_system("only for those who may know the run", |v| v.list::<Session>(&(run,), None, LOOK))?;
+    let plans = its.items.into_iter().filter(|s| s.agent == agent).flat_map(|s| s.plan);
+    Ok(plans.filter(|m| !m.done).map(|m| excerpt(m.text.trim(), WORDS)).collect())
+}
 /// What is left all the same: the next step in its note, and the parts of its plan that it left open.
 pub fn left(v: &View, t: &Ticket, by: &Author) -> Result<Vec<String>, Fault> {
     let mut all: Vec<String> = tickets::word::rest(v, t, &by.member)?.into_iter().collect();
     if let Some(run) = by.run.as_ref()
         && v.may_know_run(run)?
     {
-        let its = v.as_system("only for those who may know the run", |v| v.list::<Session>(&(run,), None, LOOK))?;
-        let plans = its.items.into_iter().filter(|s| s.agent == by.member).flat_map(|s| s.plan);
-        all.extend(plans.filter(|m| !m.done).map(|m| m.text));
+        all.extend(open(v, run, &by.member)?);
     }
     Ok(all.iter().map(|x| excerpt(x.trim(), WORDS)).collect())
 }
@@ -135,7 +188,51 @@ pub fn on_end(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             let open = s.plan.iter().any(|m| !m.done);
             let rest = said(tx, &s)?.is_some_and(|o| o.outcome != How::Done || !o.not_done.is_empty());
             tickets::word::ended(tx, id, &s.agent, open || rest)?;
+            // It merged by itself, or while its agent was still at work.
+            for p in tx.by::<Pull>("author", &(&s.agent, true), None, LOOK)?.items {
+                let meanwhile = p.landed.as_ref().is_some_and(|l| l.at >= s.started_at);
+                if meanwhile && hands(tx, &p)?.0.run.as_deref() == Some(id) {
+                    unseen(tx, &p)?;
+                }
+            }
         }
         Ok(())
+    })
+}
+
+/// A change merged, and nobody could see before what its agent said that is left or guessed: it merged by itself, an
+/// agent merged it, or its own agent was still at work. Its tickets say so then. Whoever merges it on its page has read it.
+fn unseen(tx: &mut Tx, p: &Pull) -> Result<(), Fault> {
+    let Some(l) = &p.landed else { return Ok(()) };
+    let said = on_pull(tx, p)?;
+    if said.is_empty() {
+        return Ok(());
+    }
+    let (by, tickets) = hands(tx, p)?;
+    let sessions = match &by.run {
+        Some(run) => tx.list::<Session>(&(run,), None, LOOK)?.items,
+        None => vec![],
+    };
+    let over = sessions.iter().filter(|s| s.agent == by.member).all(|s| s.ended_at.is_some_and(|at| at <= l.at));
+    // A program with the sign-in of a person is not that person.
+    let alone = l.by.run.is_none() && l.by.client.is_none();
+    let person = alone && tx.get::<Member>(&l.by.member)?.is_some_and(|m| m.is_active_person());
+    if person && !l.automatic && over {
+        return Ok(());
+    }
+    for t in tickets {
+        tickets::word::merged(tx, t, by.clone(), !said.left.is_empty(), !said.assumed.is_empty())?;
+    }
+    Ok(())
+}
+/// See [`unseen`].
+pub fn on_merge(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    if e.kind != Merged::KIND {
+        return Ok(());
+    }
+    let Some(id) = e.data["pull"].as_u64() else { return Ok(()) };
+    tx.as_system("what an agent says at the end counts, whoever merges it", |tx| match tx.get::<Pull>(&id)? {
+        Some(p) => unseen(tx, &p),
+        None => Ok(()),
     })
 }

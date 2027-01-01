@@ -2,7 +2,7 @@
 //! fills these in. Each is read as the system, for deciding.
 
 use crate::comments::Posted;
-use crate::doubts::{Answer, Unaddressed};
+use crate::doubts::{Answer, AtEnd, Unaddressed};
 use crate::model::Pull;
 use code::model::Rule;
 use kernel::*;
@@ -92,6 +92,8 @@ pub struct Others {
     pub outside: fn(&View, &crate::unattended::Policy, &Pull) -> Result<Option<String>, Fault>,
     /// Acceptance criteria of its tickets that no evidence addresses. Read as whoever looks.
     pub unaddressed: fn(&View, &Pull) -> Result<Vec<Unaddressed>, Fault>,
+    /// What the agent that made it said when its work was over. Read as whoever looks.
+    pub at_end: fn(&View, &Pull) -> Result<AtEnd, Fault>,
     /// Has the ticket say what a person said about an assumption. Acts as that person.
     pub answered: fn(&mut Tx, &Answer) -> Result<(), Fault>,
     /// The run that started a run, if one did.
@@ -112,6 +114,7 @@ impl Default for Others {
             flagged: |_, _| Ok(vec![]),
             outside: |_, _, _| Ok(None),
             unaddressed: |_, _| Ok(vec![]),
+            at_end: |_, _| Ok(AtEnd::default()),
             answered: |_, _| Ok(()),
             started_by: |_, _| Ok(None),
             enqueue: None,

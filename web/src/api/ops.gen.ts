@@ -817,6 +817,15 @@ export type Assistant = {
   at: number;
 };
 export type AssumedKind = "unproved_step" | "added_axiom" | "disabled_check" | "excluded_cases";
+/** What the agent that made this said when its work was over, where it did not say it here. It may have said it where not everyone can read it, so it is looked up for whoever asks. */
+export type AtEnd = {
+  /** What is left all the same. */
+  left?: (string)[];
+  /** What it took for granted where nobody had said. Settle each with `pulls.settle_assumption`. */
+  assumed?: (string)[];
+  /** Its run had read something from outside. */
+  untrusted?: boolean;
+};
 /** A file on a message. */
 export type Attached = {
   id: string;
@@ -3912,7 +3921,7 @@ export type Grown = {
   /** Who added them, those who added most first. */
   adders: (Adder)[];
 };
-/** What there is of work that an agent says is done. */
+/** What there is of work that an agent says is done. Of a pull request it has only what is left and what was guessed, because the rest is on its page. */
 export type HandedIn = {
   /** Documents and tickets that it made for it, such as `document:x7k2`, as far as you can see them. */
   made: (string)[];
@@ -4058,6 +4067,8 @@ export type Hold = {
   run?: string | null;
   /** Set while a pause of all agent work here stops the clock (FAC-34), or while whoever works on it waits for someone. */
   paused?: PausedHold | null;
+  /** Somebody else changed what the ticket asks for, and the agent that holds it has not written a note since. */
+  changed?: boolean;
 };
 export type HoldDecision = {
   by: Author;
@@ -10141,6 +10152,8 @@ export type WishAstray = {
   because?: string | null;
   /** When the work began, in milliseconds since 1970. */
   since: number;
+  /** What it is for changed, and its agent was told of that while it works. It may still need a look. */
+  told?: boolean;
   /** It is not open any more: it merged, and no person has looked at it. */
   merged?: boolean;
 };
@@ -21161,6 +21174,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -21209,6 +21224,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -21274,6 +21291,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -21323,6 +21342,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -21371,6 +21392,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -21459,6 +21482,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -21577,6 +21602,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -21659,6 +21686,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -21705,6 +21734,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -21839,6 +21870,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -21917,6 +21950,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -21971,6 +22006,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -22024,6 +22061,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -22109,6 +22148,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -22197,6 +22238,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -22251,6 +22294,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -22299,6 +22344,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -22343,6 +22390,8 @@ export interface Ops {
   n?: number | null;
   /** Instead of a number: a criterion that no evidence addresses. Confirming says that it may stay open. */
   about?: CriterionOf | null;
+  /** Instead of a number: what its agent took for granted, word for word as in `at_end`. Everyone who can read the pull request sees it from then on. */
+  said?: string | null;
   /** What holds instead. Leave it out if the assumption is right. */
   correction?: string | null;
   /** The ticket that is to say so. Needed only if the pull request finishes several. */
@@ -22379,6 +22428,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -22498,6 +22549,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -22565,6 +22618,8 @@ export interface Ops {
   unsure: (AuthorDoubt)[];
   /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
   unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -25359,7 +25414,7 @@ export interface Ops {
   /** You can change what is said. */
   can_change: boolean;
 } };
-  /** Closes a ticket without doing it. Whoever waits on it is told. */
+  /** Closes a ticket without doing it. Whoever waits on it is told. An agent that works on it stops, and what it wrote down and pushed stays. */
   "tickets.cancel": { input: {
   ticket: string;
   reason: string;
@@ -25868,14 +25923,14 @@ export interface Ops {
   /** Pass as `expect` when changing the ticket, to be refused if it changed in between. */
   version: number;
 } };
-  /** Assigns a ticket to an agent, which starts on it by itself: at once, or as soon as nothing holds the ticket up. An agent that runs elsewhere is told that it has the ticket. Give it again to have the agent start once more, and say in `why` what was missing. */
+  /** Assigns a ticket to an agent, which starts on it by itself: at once, or as soon as nothing holds the ticket up. An agent that runs elsewhere is told that it has the ticket. Give it again to have the agent start once more, and say in `why` what was missing. If you gave it out, or manage the team, you can also give it to another agent than the one that holds it: that one stops, and what it wrote down and pushed stays. */
   "tickets.give": { input: {
   ticket: string;
   /** The agent that should do it. */
   agent: string;
   /** Other tickets to give to it along with this one. Those that someone holds by now, or that are closed, are left as they are. */
   more?: (string)[];
-  /** What is wrong or missing, if it comes back. Whoever goes on with it reads this first. At most 2000 characters. Only for work that an agent said is done, or that it stopped. */
+  /** What is wrong or missing, if it comes back. Whoever goes on with it reads this first. At most 2000 characters. Only for work that an agent said is done or stopped, or to take the ticket from whoever holds it: then it says why, and is needed. */
   why?: string | null;
 }; output: {
   ticket: Ticket;
@@ -28879,7 +28934,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "pulls.set_aside_review": { title: "Set review aside", about: "Makes a review stop counting, with a reason. Reviewers can do this with their own, and those who manage the repository with any. If an agent asked for changes, anyone whose approval would count can too.", query: false, destructive: false, needs: ["pull","review","reason"], fields: {"pull":"json","review":"json","reason":"text"} },
   "pulls.set_team_reviews": { title: "Share reviews in a team", about: "Hands each review a team is asked for to its members who have the fewest waiting.", query: false, destructive: false, needs: ["team","each","skip"], fields: {"team":"text","each":"json","skip":"texts"} },
   "pulls.set_unattended": { title: "Set policy for merging without a person", about: "Lets changes merge with no person involved, within limits on what they touch, how large and risky they are, their evidence, and who made them. It takes away nothing that the branch asks for. Try it first: a preview says what it means. Only a person can set it. Anyone else can propose it with `rules.propose`.", query: false, destructive: true, needs: ["repo","policy","reason"], fields: {"repo":"text","id":"text","policy":"json","reason":"text"} },
-  "pulls.settle_assumption": { title: "Settle assumption", about: "Says whether something the author assumed is right. The ticket then says so too, and a correction becomes one of its acceptance criteria and sends the pull request back to its author. Takes a person who can write to the ticket.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json","n":"json","about":"json","correction":"text","ticket":"text"} },
+  "pulls.settle_assumption": { title: "Settle assumption", about: "Says whether something the author assumed is right. The ticket then says so too, and a correction becomes one of its acceptance criteria and sends the pull request back to its author. Takes a person who can write to the ticket.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json","n":"json","about":"json","said":"text","correction":"text","ticket":"text"} },
   "pulls.settle_conflicts": { title: "Settle conflicts", about: "Decides what each file in conflict should have in it, and commits that to the pull request's branch, joined with the target branch.", query: false, destructive: false, needs: ["pull","head","onto","files"], fields: {"pull":"json","head":"text","onto":"text","files":"json"} },
   "pulls.stack": { title: "Stack", about: "The pull requests that build on each other around one of them, in the order in which they have to merge.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.suggest_reviewers": { title: "Suggest reviewers", about: "People who own or know the files a pull request changes and are not too busy with other reviews, with the reasons.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
@@ -29005,7 +29060,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.apply": { title: "Change many tickets", about: "Creates, edits and links up to 500 tickets in one request. Either all of it happens or none of it. Give a new ticket a name to link others to it, as $name.", query: false, destructive: false, needs: ["changes"], fields: {"team":"text","changes":"json"} },
   "tickets.brought_by": { title: "What a change brought", about: "The tickets whose cause is this merged pull request, as someone said or because taking it back closes them.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "tickets.can_do": { title: "Say what an agent can do", about: "Adds to what an agent can do, or takes something away, in the words that tickets have in `needs`. Where Plumbline chooses which agent gets a ticket, only one that can do all that the ticket needs gets it. The agent itself, whoever answers for it, and whoever manages the organization can say so.", query: false, destructive: false, needs: ["member"], fields: {"member":"text","add":"texts","remove":"texts"} },
-  "tickets.cancel": { title: "Cancel ticket", about: "Closes a ticket without doing it. Whoever waits on it is told.", query: false, destructive: false, needs: ["ticket","reason"], fields: {"ticket":"text","reason":"text","epoch":"json"} },
+  "tickets.cancel": { title: "Cancel ticket", about: "Closes a ticket without doing it. Whoever waits on it is told. An agent that works on it stops, and what it wrote down and pushed stays.", query: false, destructive: false, needs: ["ticket","reason"], fields: {"ticket":"text","reason":"text","epoch":"json"} },
   "tickets.causes": { title: "What may have brought it", about: "For a bug, the versions that reached people shortly before it was reported, with their changes. Those that share words with the ticket come first, with the words. That is a guess: read the change before you take it back with `pulls.revert`.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
   "tickets.claim": { title: "Take ticket", about: "Takes a ticket that is ready and assigns it to you, so that nobody else works on it. Keep `hold.epoch` of the answer: writing a note, releasing and finishing ask for it.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text","minutes":"json"} },
   "tickets.claim_next": { title: "Take next ticket", about: "Takes the first ready ticket of a team in one step. One that is assigned to you comes before the rest. An agent gets none with nearly the same title as one that someone has. No ticket in the answer means nothing is ready for you, and `because` says why.", query: false, destructive: false, needs: ["team"], fields: {"team":"text","repository":"text","labels":"texts","abilities":"texts","minutes":"json"} },
@@ -29017,7 +29072,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.flagged": { title: "Needs someone now", about: "Tickets that are about to miss a target of the team or already did, and those whose pull request has waited on others for too long. The most pressing first.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
   "tickets.free_agents": { title: "Agents without work", about: "Agents that have nothing left to do, or whose work only waits for someone to look at it, by team, and why: tickets are ready and nobody took them, the rest waits on something, nothing is planned, or nothing is left. It lists what they could start now, and what has to be done first. Give them tickets with `tickets.give_out`, after a look at those in `look_first`, or let them go on by themselves until a time with `tickets.keep_on`.", query: true, destructive: false, needs: [], fields: {"agent":"text"} },
   "tickets.get": { title: "Ticket", about: "One ticket with what it waits on, what waits on it, its parts, its pull requests, and where the work stands.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text","full":"flag"} },
-  "tickets.give": { title: "Give to an agent", about: "Assigns a ticket to an agent, which starts on it by itself: at once, or as soon as nothing holds the ticket up. An agent that runs elsewhere is told that it has the ticket. Give it again to have the agent start once more, and say in `why` what was missing.", query: false, destructive: false, needs: ["ticket","agent"], fields: {"ticket":"text","agent":"text","more":"texts","why":"text"} },
+  "tickets.give": { title: "Give to an agent", about: "Assigns a ticket to an agent, which starts on it by itself: at once, or as soon as nothing holds the ticket up. An agent that runs elsewhere is told that it has the ticket. Give it again to have the agent start once more, and say in `why` what was missing. If you gave it out, or manage the team, you can also give it to another agent than the one that holds it: that one stops, and what it wrote down and pushed stays.", query: false, destructive: false, needs: ["ticket","agent"], fields: {"ticket":"text","agent":"text","more":"texts","why":"text"} },
   "tickets.give_out": { title: "Give out tickets", about: "Assigns several tickets to agents in one step, each to the one you name, which starts on it by itself. An agent that runs elsewhere is told that it has the ticket. What someone else took meanwhile is left as it is.", query: false, destructive: false, needs: ["to"], fields: {"to":"json"} },
   "tickets.guidance": { title: "Repository guidance", about: "What a repository tells whoever works in it, in full.", query: true, destructive: false, needs: ["repository","path"], fields: {"repository":"text","path":"text"} },
   "tickets.hand_back": { title: "Hand back for review", about: "Says that the open pull request for a ticket you hold is ready to be looked at again.", query: false, destructive: false, needs: ["ticket","epoch"], fields: {"ticket":"text","epoch":"json"} },
@@ -29490,6 +29545,7 @@ export const events: Record<string, string> = {
   "ticket.conflict": "An edit made offline could not be combined with what others did.",
   "ticket.conflict_settled": "Someone decided what to do with an edit made offline.",
   "ticket.created": "A ticket was created.",
+  "ticket.given_to_another": "Someone with manage access took a ticket from whoever held it and gave it to an agent.",
   "ticket.hold_expired": "A hold on a ticket ran out, so others can take it.",
   "ticket.imported": "An import brought a ticket from another service, or changes to it.",
   "ticket.keep_on_ended_for": "Someone ended that agents go on by themselves for another person, or lets them go on in their own name instead.",

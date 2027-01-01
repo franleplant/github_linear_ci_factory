@@ -127,7 +127,8 @@ pub struct AskedAlike {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub tickets: bool,
 }
-/// What there is of work that an agent says is done.
+/// What there is of work that an agent says is done. Of a pull request it has only what is left and what was
+/// guessed, because the rest is on its page.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct HandedIn {
     /// Documents and tickets that it made for it, such as `document:x7k2`, as far as you can see them.

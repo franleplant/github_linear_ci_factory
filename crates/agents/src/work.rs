@@ -186,6 +186,9 @@ pub struct Session {
     /// What Plumbline has to tell it before its next request.
     #[serde(default)]
     pub news: Vec<String>,
+    /// Some of that changes what it has to do, so it cannot finish before it read it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub must_read: bool,
     /// What it can do on a machine.
     #[serde(default)]
     pub hands: Vec<Hand>,
@@ -243,6 +246,10 @@ pub struct Told {
     pub text: String,
 }
 impl Session {
+    /// Something was said to it that it has to know before it finishes.
+    fn has_unread(&self) -> bool {
+        self.must_read || !self.told.is_empty()
+    }
     /// What the agent is while it does this: the version in force, or the one that is rehearsed.
     pub(crate) fn definition(&self, v: &View) -> Result<Option<Definition>, Fault> {
         if self.rehearses
@@ -688,6 +695,7 @@ fn begin(tx: &mut Tx, a: &Attempt, old: Option<Session>) -> Result<(), Fault> {
         // What someone told it and it has not read still holds.
         told: old.as_ref().map(|o| o.told.clone()).unwrap_or_default(),
         news: Vec::new(),
+        must_read: false,
         hands: g.definition.hands.clone(),
         errand: None,
         commands: 0,
@@ -1001,6 +1009,7 @@ fn ask(tx: &mut Tx, mut s: Session, delay: u64) -> Result<(), Fault> {
         engine::short_of_money(tx, &s.attempt(), engine::REQUESTS)?;
         return at_limit::reached(tx, &s.run, &s.agent);
     }
+    s.must_read = false;
     for text in std::mem::take(&mut s.news) {
         add(tx, &mut s, Part::Told { by: None, text })?;
     }
@@ -1197,8 +1206,8 @@ fn took(tx: &mut Tx, mut s: Session, a: Answer, cost: u64) -> Result<(), Fault> 
         return ask(tx, s, 0);
     }
     // It only spoke. What it said is its result, once it was asked to report properly.
-    if s.asked_how || !s.told.is_empty() {
-        if s.told.is_empty() {
+    if s.asked_how || s.has_unread() {
+        if !s.has_unread() {
             let unproven = if s.rehearses { vec![] } else { owed::owed(tx, &s)? };
             let o = Outcome { summary: text, unproven, ..Outcome::default() };
             return end(tx, s, o);
@@ -1318,6 +1327,7 @@ fn act(tx: &mut Tx, mut s: Session) -> Result<(), Fault> {
             },
             "find" => done(find(tx, &s, what.input["words"].as_str().unwrap_or_default())?, false),
             "finish" if !s.told.is_empty() => done("Someone wrote to you since. Read that first.".into(), true),
+            "finish" if s.must_read => done("Something about your task changed since. Read that first.".into(), true),
             "finish" => match serde_json::from_value::<Outcome>(what.input.clone()) {
                 Ok(mut o) => {
                     o.unproven = if s.rehearses { vec![] } else { owed::owed(tx, &s)? };
@@ -1401,7 +1411,8 @@ fn act(tx: &mut Tx, mut s: Session) -> Result<(), Fault> {
         let done = std::mem::take(&mut s.wanted).into_iter().find_map(|w| w.result);
         let done = done.ok_or_else(|| Fault::Broken("agents: a program that did not end".into()))?;
         // It cannot end before it read what people wrote to it. Its machine is still there, so it goes on there.
-        if let Some(p) = s.program.as_mut().filter(|_| !done.failed && !s.told.is_empty()) {
+        let unread = s.has_unread();
+        if let Some(p) = s.program.as_mut().filter(|_| !done.failed && unread) {
             p.afresh();
             p.reported = Some(expr::cut(done.text.trim(), 4_000));
             s.wanted = vec![program_wanted()];

@@ -434,7 +434,7 @@ function NeedBody(p: { need: Need }) {
       {chooses && <InShort subject={need.about} />}
       {chooses ? (
         <Options need={need} />
-      ) : need.handed_in ? (
+      ) : need.handed_in && !review ? (
         <DoneNeed need={need} />
       ) : need.kind === "conversation" && need.actions.some((a) => a.op === "chat.post") ? (
         <Answering need={need} />

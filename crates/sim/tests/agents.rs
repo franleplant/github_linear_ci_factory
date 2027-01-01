@@ -6050,3 +6050,258 @@ fn tickets_that_need_a_look_are_named_before_they_are_given_out() {
     assert_eq!([&flour, &again].into_iter().filter(|t| left(t)).count(), 1);
     assert!([&next, &bare, &checked, &menu].into_iter().all(|t| !left(t)), "{}", team(12 + HOUR));
 }
+
+/// A person changes their mind while agents work. Each agent hears of it where it works, or stops, and the person is
+/// not asked about what they did themselves.
+#[test]
+fn agents_hear_of_a_change_of_mind_while_they_work() {
+    let o = Org::new().with_a_model();
+    let steps = |now: u64, n: usize| {
+        let e = &o.engine;
+        for _ in 0..n {
+            for kind in e.registry().timers.keys() {
+                e.ring("r", kind, now).unwrap();
+            }
+            for work in e.registry().workers.values() {
+                work(e, "r", now).unwrap();
+            }
+        }
+    };
+    let ana = o.person("Ana", Some("manage"));
+    let ben = o.person("Ben", Some("write"));
+    let named = |name: &str| {
+        let text = format!("name = '{name}'\ninstructions = 'Help.'\n{TOOLS}");
+        let a = o.at(10, &ana, "agents.save", json!({ "text": text })).unwrap();
+        a["agent"]["id"].as_str().unwrap().to_owned()
+    };
+    let (vera, otto, nils) = (named("Vera"), named("Otto"), named("Nils"));
+    // They go on for as long as anybody lets them, and what they hear is kept.
+    let heard = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let keeps = std::sync::Arc::clone(&heard);
+    let ends = std::sync::Arc::new(std::sync::Mutex::new(String::from("nobody")));
+    let done = std::sync::Arc::clone(&ends);
+    o.script.answers(move |r| {
+        let all = format!("{:?}", r.turns);
+        let is_over = all.contains(&*done.lock().unwrap());
+        keeps.lock().unwrap().push(all);
+        if is_over {
+            return vec![("finish", json!({ "outcome": "done", "summary": "All is there." }))];
+        }
+        vec![("plan", json!({ "milestones": [{ "text": format!("Part {}", r.turns.len()), "done": false }] }))]
+    });
+    let ticket = |title: &str| {
+        let t = json!({ "team": "core", "title": title, "description": "In euros.", "unrelated": true });
+        o.at(10, &ana, "tickets.create", t).unwrap()["id"].as_str().unwrap().to_owned()
+    };
+    let (price, form, photo, pay) = (ticket("Prices"), ticket("Order form"), ticket("Photos"), ticket("Pay by card"));
+    o.at(10, &ana, "tickets.link", json!({ "ticket": pay, "kind": "blocked_by", "other": form })).unwrap();
+    for (t, a) in [(&price, &vera), (&form, &otto), (&photo, &nils)] {
+        o.at(10, &ana, "tickets.give", json!({ "ticket": t, "agent": a })).unwrap();
+    }
+    steps(10, 6);
+    let get = |t: &str| o.at(20, &ana, "tickets.get", json!({ "ticket": t })).unwrap();
+    let run = |t: &str| get(t)["given"]["run"].as_str().unwrap().to_owned();
+    let state = |run: &str| o.at(20, &ana, "runs.get", json!({ "run": run })).unwrap()["run"]["state"].clone();
+    let runs = [run(&price), run(&form), run(&photo)];
+    assert!(runs.iter().all(|r| state(r) == "running"), "{:?}", runs.each_ref().map(|r| state(r)));
+
+    // A label is no change of what is asked for. New words are, and the agent hears of them once.
+    o.at(20, &ana, "tickets.update", json!({ "ticket": price, "priority": 1 })).unwrap();
+    o.at(
+        20,
+        &ana,
+        "tickets.update",
+        json!({ "ticket": price, "title": "Prices in dollars", "description": "In dollars." }),
+    )
+    .unwrap();
+    heard.lock().unwrap().clear();
+    steps(20, 4);
+    let told = format!("ticket:{price} was changed while you work on it: its title and its description.");
+    let last = heard.lock().unwrap().iter().rfind(|h| h.contains(&format!("ticket:{price}"))).unwrap().clone();
+    assert_eq!(last.matches(&told).count(), 1, "{last}");
+
+    // Ana did that herself, so nothing waits for her. The list of such work still has it, and says that it was told.
+    let needs = |now: u64| o.at(now, &ana, "home.show", json!({})).unwrap()["needs"].clone();
+    assert_eq!(needs(20), json!([]));
+    let astray = o.at(20, &ana, "wish.astray", json!({})).unwrap()["items"].clone();
+    assert!(
+        !astray.as_array().unwrap().is_empty() && astray.as_array().unwrap().iter().all(|a| a["told"] == true),
+        "{astray}"
+    );
+
+    // A cancelled ticket stops its agent. Whoever comes after it reads that it will not be there, and why.
+    o.at(30, &ana, "tickets.cancel", json!({ "ticket": form, "reason": "The shop system has one." })).unwrap();
+    steps(30, 3);
+    assert_eq!(state(&runs[1]), "cancelled");
+    assert_eq!(needs(30), json!([]));
+    let read = |t: &str| o.at(30, &ana, "tickets.context", json!({ "ticket": t })).unwrap().to_string();
+    assert!(
+        read(&pay).contains("Do not wait for it, and do not do it instead. The shop system has one."),
+        "{}",
+        read(&pay)
+    );
+    // One step takes that back, and the same agent goes on.
+    o.at(40, &ana, "tickets.reopen", json!({ "ticket": form, "same_agent": true })).unwrap();
+    steps(40, 4);
+    assert_eq!(get(&form)["ticket"]["hold"]["holder"], json!(otto));
+
+    // Another agent gets a ticket in one step, from whoever manages the team, who says why.
+    let give = |who: &str, to: &str, why: Value| {
+        o.at(50, who, "tickets.give", json!({ "ticket": photo, "agent": to, "why": why }))
+    };
+    assert!(give(&ben, &vera, json!("She is faster.")).is_err(), "he does not manage the team");
+    assert!(give(&ana, &vera, Value::Null).is_err(), "nobody would know why");
+    assert!(give(&ana, &nils, json!("Again.")).is_err(), "it works on it");
+    give(&ana, &vera, json!("Vera has the camera.")).unwrap();
+    steps(50, 5);
+    assert_eq!(state(&runs[2]), "cancelled");
+    assert_eq!(get(&photo)["ticket"]["hold"]["holder"], json!(vera));
+    assert!(read(&photo).contains("until it was given to another: Vera has the camera."), "{}", read(&photo));
+    assert_eq!(needs(50), json!([]));
+
+    // An agent in a program of its own hears the same with its next answer.
+    let mara = o.ok(&o.owner, "access.add_member", json!({ "name": "Mara", "kind": "agent" }))["id"].clone();
+    let mara = mara.as_str().unwrap();
+    o.ok(&o.owner, "access.give", json!({ "place": "team:core", "to": { "member": mara }, "level": "write" }));
+    o.ok(&o.owner, "access.set_sponsor", json!({ "agent": mara, "sponsor": { "member": ana } }));
+    let mail = ticket("Mail");
+    o.at(60, mara, "tickets.claim", json!({ "ticket": mail })).unwrap();
+    let hears = |now: u64| {
+        steps(now, 2);
+        let new = o.at(now, mara, "inbox.untold", json!({})).unwrap();
+        o.at(now, mara, "inbox.heard", json!({ "seen": new["seen"] })).unwrap();
+        new["items"].as_array().unwrap().iter().map(|i| i["what"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+    };
+    o.at(61, &ana, "tickets.update", json!({ "ticket": mail, "description": "In English." })).unwrap();
+    assert_eq!(hears(61), ["What this ticket asks for was changed while you work on it."]);
+    assert_eq!(needs(61), json!([]));
+
+    // What another agent does to its ticket is something else: a person hears of that. It cannot cancel it.
+    let theirs = json!({ "ticket": price, "description": "In yen." });
+    o.at(62, mara, "tickets.update", theirs).unwrap();
+    o.at(62, mara, "tickets.cancel", json!({ "ticket": form, "reason": "I do it." })).unwrap_err();
+    steps(62, 3);
+    let asked = needs(62).as_array().unwrap().iter().map(|n| n["what"].clone()).collect::<Vec<_>>();
+    assert!(asked.contains(&json!("What was asked for changed after this work began.")), "{asked:?}");
+    assert_eq!(state(&run(&form)), "running");
+    let to = json!({ "ticket": mail, "agent": nils, "why": "He writes better." });
+    o.at(62, &ana, "tickets.give", to).unwrap();
+    assert_eq!(hears(62), ["This ticket was given to an agent instead. Do not go on with it."]);
+
+    // A change that comes while an agent is about to end is read first.
+    let sign = ticket("Sign");
+    o.at(70, &ben, "tickets.give", json!({ "ticket": sign, "agent": otto })).unwrap();
+    steps(70, 5);
+    let painting = run(&sign);
+    assert_eq!(state(&painting), "running");
+    *ends.lock().unwrap() = format!("ticket:{sign}");
+    o.at(71, &ana, "tickets.update", json!({ "ticket": sign, "description": "In green." })).unwrap();
+    heard.lock().unwrap().clear();
+    steps(71, 6);
+    let all = heard.lock().unwrap().clone();
+    let of_sign: Vec<&String> = all.iter().filter(|h| h.contains(&format!("ticket:{sign}"))).collect();
+    assert!(!of_sign[0].contains("was changed while you work on it"), "it was asked before: {}", of_sign[0]);
+    assert!(of_sign.last().unwrap().contains("Something about your task changed since. Read that first."));
+    assert!(of_sign.last().unwrap().contains(&format!("ticket:{sign} was changed while you work on it")));
+    assert_eq!(state(&painting), "succeeded");
+
+    // One elsewhere cannot finish on the old words either. It says in a note what it made of the new ones.
+    let bill = ticket("Bill");
+    let epoch = o.at(80, mara, "tickets.claim", json!({ "ticket": bill })).unwrap()["hold"]["epoch"].clone();
+    let finish = |now: u64| o.at(now, mara, "tickets.finish", json!({ "ticket": bill, "epoch": epoch }));
+    o.at(81, &ana, "tickets.update", json!({ "ticket": bill, "description": "With tax." })).unwrap();
+    assert!(finish(82).unwrap_err().message.contains("was changed since you last wrote a note"));
+    let note = json!({ "ticket": bill, "epoch": epoch, "progress": "The tax is in it now." });
+    o.at(83, mara, "tickets.note", note).unwrap();
+    finish(84).unwrap();
+
+    // A program with the access of a person is not that person, so someone is asked about what it changed.
+    let menu = ticket("Menu");
+    o.at(90, &ana, "tickets.give", json!({ "ticket": menu, "agent": nils })).unwrap();
+    steps(90, 4);
+    let program = Actor { client: Some("a-program".into()), ..Actor::member(&ana, "api") };
+    let asked = |now: u64| needs(now).as_array().unwrap().iter().any(|n| n["about"] == format!("ticket:{menu}"));
+    assert!(!asked(90));
+    let words = json!({ "ticket": menu, "description": "In French." });
+    world::ask(&o.engine, "r", &program, "tickets.update", words, None, 91).unwrap();
+    assert!(asked(91));
+
+    // Ben does not manage the team. He can move what he gave out himself, as long as that agent has it.
+    let card = ticket("Card");
+    o.at(100, &ben, "tickets.give", json!({ "ticket": card, "agent": vera })).unwrap();
+    steps(100, 3);
+    let to = json!({ "ticket": card, "agent": nils, "why": "Vera has enough to do." });
+    o.at(101, &ben, "tickets.give", to).unwrap();
+    steps(101, 4);
+    assert_eq!(get(&card)["ticket"]["hold"]["holder"], json!(nils));
+}
+
+/// PR-19, FAC-11: what an agent says at the end of its work stands on its pull request and in the inbox of whoever
+/// merges it, who settles each guess there. Where nobody could see it before the merge, its ticket says so.
+#[test]
+fn what_an_agent_left_or_guessed_stands_on_its_pull_request_before_anyone_merges_it() {
+    let o = Org::new().with_a_model();
+    let shop = o.ok(&o.owner, "code.create", json!({ "name": "shop" }))["id"].as_str().unwrap().to_owned();
+    let add = |path: &str, text: &str| json!([{ "do": "add", "path": path, "text": text }]);
+    let input = json!({ "repo": shop, "message": "Begin", "changes": add("README.md", "Shop") });
+    let base = o.ok(&o.owner, "code.edit", input)["commit"].clone();
+    let more = format!(
+        "tools = ['code.*', 'pulls.*', 'evidence.*', 'tickets.*']\nmay = {{ write = ['team:core', 'repo:{shop}'] }}"
+    );
+    let helper = o.agent(&o.owner, &more).unwrap()["agent"]["id"].as_str().unwrap().to_owned();
+    let does = |operation: &str, input: Value| ("use", json!({ "operation": operation, "input": input }));
+    let work = |title: &str, n: u64, auto: bool| {
+        let t = o.ok(&o.owner, "tickets.create", json!({ "team": "core", "title": title, "unrelated": true }));
+        let t = t["id"].as_str().unwrap().to_owned();
+        let branch = format!("{t}-it");
+        let edit = json!({ "repo": shop, "from": base, "new_branch": branch, "message": title, "changes": add(&format!("{n}.md"), "x") });
+        let head = o.ok(&o.owner, "code.edit", edit)["commit"].clone();
+        let pull = json!({ "repo": shop, "branch": branch, "title": title, "description": "As asked.", "unsure": { "assumed": ["Known here."] }, "closes": [t] });
+        let claim = json!({ "on": format!("pull:{n}"), "text": "It is there." });
+        let why = json!({ "on": format!("pull:{n}"), "why": "No browser." });
+        let end = json!({ "outcome": "done", "summary": "Done.", "not_done": ["The emails."], "assumed": ["Known here.", "Dots for thousands."] });
+        let mut all = vec![vec![does("pulls.create", pull)]];
+        if auto {
+            all.push(vec![does("pulls.merge", json!({ "pull": n, "head": head }))]);
+        }
+        all.push(vec![does("evidence.add_claim", claim), does("evidence.not_shown", why)]);
+        all.push(vec![("finish", end)]);
+        // It says the last thing as often as it has to.
+        o.script.answers(move |r| all[(r.turns.len() / 2).min(all.len() - 1)].clone());
+        o.ok(&o.owner, "tickets.give", json!({ "ticket": t, "agent": helper }));
+        o.settle();
+        t
+    };
+    let need = |about: String| {
+        let all = o.ok(&o.owner, "home.show", json!({}))["needs"].as_array().unwrap().clone();
+        all.into_iter().find(|n| n["about"] == json!(about))
+    };
+
+    let one = work("Prices", 1, false);
+    let n = need("pull:1".into()).unwrap();
+    assert!(n["what"].as_str().unwrap().contains("its agent says that something is left"), "{n}");
+    assert_eq!(n["handed_in"]["left"], json!(["The emails."]), "{n}");
+    // What it said on the pull request itself is there already.
+    let page = o.ok(&o.owner, "pulls.get", json!({ "pull": 1 }));
+    assert_eq!(page["at_end"], json!({ "left": ["The emails."], "assumed": ["Dots for thousands."] }), "{page}");
+    // Only what it really said can be settled, and then the ticket says so and it is asked no more.
+    let settle = |said: &str| json!({ "pull": 1, "said": said });
+    assert!(o.here(10, &o.owner, "pulls.settle_assumption", settle("Commas.")).is_err());
+    let after = o.here(10, &o.owner, "pulls.settle_assumption", settle("Dots for thousands.")).unwrap();
+    assert!(after["at_end"]["assumed"].is_null(), "{after}");
+    let doubt = after["unsure"].as_array().unwrap().iter().find(|d| d["text"] == "Dots for thousands.").unwrap();
+    assert_eq!((&doubt["by"]["member"], doubt["settled"].is_object()), (&json!(helper), true));
+    let t = o.ok(&o.owner, "tickets.get", json!({ "ticket": one }));
+    assert!(t["ticket"]["description"].as_str().unwrap().contains("Dots for thousands."), "{t}");
+    // Whoever merges it has read it, so nobody is asked again.
+    o.ok(&o.owner, "pulls.merge", json!({ "pull": 1, "head": after["pull"]["head"] }));
+    o.settle();
+    let t = o.ok(&o.owner, "tickets.get", json!({ "ticket": one }));
+    assert_eq!((&t["ticket"]["category"], &t["word"]), (&json!("done"), &Value::Null), "{t}");
+
+    // The agent merges the next one itself before it says what is left.
+    let two = work("Colors", 2, true);
+    let t = o.ok(&o.owner, "tickets.get", json!({ "ticket": two }));
+    assert_eq!((&t["ticket"]["category"], &t["word"]["left"]), (&json!("done"), &json!(true)), "{t}");
+    assert!(need(format!("ticket:{two}")).is_some());
+}

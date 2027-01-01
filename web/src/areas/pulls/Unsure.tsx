@@ -4,13 +4,14 @@ import { HelpCircle } from "lucide-react";
 import type { ReactNode } from "react";
 import type { AuthorDoubt } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
-import { Act, Anchored, By, FormButton, Reference, SelectField, StatusMark, TextField, useMembers } from "../../ui";
+import { useRead } from "../../api/client";
+import { Act, Anchored, By, FormButton, Reference, Said, SelectField, StatusMark, TextField, toast, useMembers } from "../../ui";
 import { isFinished } from "./state";
 import type { Detail } from "./types";
 
 const lines = (form: FormData, name: string) => String(form.get(name)).split("\n").map((x) => x.trim()).filter(Boolean);
 
-type Named = { n: number } | { about: { ticket: string; criterion: string } };
+type Named = { n: number } | { said: string } | { about: { ticket: string; criterion: string } };
 
 /** Confirm it or say what holds instead. Where several tickets are finished, which of them is to say so. */
 export function Settle(p: { detail: Detail; what: Named; text: string; again?: "right" | "wrong"; children?: ReactNode }) {
@@ -70,6 +71,7 @@ function Settled(p: { detail: Detail; doubt: AuthorDoubt }) {
 
 export function Unsure(p: { detail: Detail }) {
   const { pull: x, unsure } = p.detail;
+  const { left = [], assumed: guessed = [] } = p.detail.at_end ?? {};
   // What stands among the claims is settled there, and not said twice.
   const unaddressed = p.detail.unaddressed.filter((u) => !u.claim);
   const agent = useMembers().get(x.author.member)?.kind === "agent";
@@ -80,11 +82,12 @@ export function Unsure(p: { detail: Detail }) {
   const settled = assumed.filter((d) => d.settled && !waits(d));
   const least = unsure.filter((d) => d.kind === "least_sure");
   const tried = unsure.filter((d) => d.kind === "tried");
-  if (unsure.length === 0 && unaddressed.length === 0)
+  if (unsure.length === 0 && unaddressed.length === 0 && left.length === 0 && guessed.length === 0)
     return agent && !x.said_unsure && x.reverts == null ? <p className="muted small">{t("Its author has not said what it was unsure of.")}</p> : null;
   return (
     <div className="pulls-unsure">
-      {(open.length > 0 || unaddressed.length > 0 || assumed.some(waits)) && (
+      {left.length > 0 && <StillToDo detail={p.detail} left={left} />}
+      {(open.length > 0 || guessed.length > 0 || unaddressed.length > 0 || assumed.some(waits)) && (
         <section aria-label={t("Assumptions")}>
           <h3>
             <HelpCircle aria-hidden="true" /> {t("Assumed, because nobody had said")}
@@ -106,6 +109,12 @@ export function Unsure(p: { detail: Detail }) {
                   )}
                   <Settle detail={p.detail} what={{ n: d.n }} text={d.text} />
                 </Anchored>
+              </li>
+            ))}
+            {guessed.map((text) => (
+              <li key={text}>
+                <p dir="auto">{text}</p>
+                <Settle detail={p.detail} what={{ said: text }} text={text} />
               </li>
             ))}
             {unaddressed.map((u) => (
@@ -154,6 +163,40 @@ export function Unsure(p: { detail: Detail }) {
         </details>
       )}
     </div>
+  );
+}
+
+/** What its agent left undone is lost once this merges, unless someone writes it down. */
+function StillToDo(p: { detail: Detail; left: string[] }) {
+  const { pull: x, access } = p.detail;
+  const of = x.closes[0];
+  const ticket = useRead("tickets.get", { ticket: of ?? "" }, of !== undefined && access !== "read").data?.ticket;
+  return (
+    <section aria-label={t("Still to do")}>
+      <h3>{t("Still to do, as its agent says")}</h3>
+      <ul className="pulls-assumed">
+        {p.left.map((text) => (
+          <li key={text}>
+            <Said text={text} />
+            {ticket && (
+              <div className="actions">
+                <FormButton
+                  op="tickets.create"
+                  about={text}
+                  label={t("Make it a ticket")}
+                  submit={t("Create ticket")}
+                  input={(form) => ({ team: ticket.team, title: String(form.get("title")), description: String(form.get("description")), ...(ticket.project ? { project: ticket.project } : {}) })}
+                  onDone={(made) => toast({ text: t("Made: {title}", { title: made.title }), to: `/tickets/t/${made.id}` })}
+                >
+                  <TextField name="title" label={t("Title")} required autoFocus defaultValue={text.length > 120 ? "" : text} maxLength={300} />
+                  <TextField name="description" label={t("Description")} rows={4} defaultValue={`${text.length > 120 ? `${text}\n\n` : ""}${t("Left over from {what}.", { what: `pull:${x.id}` })}`} />
+                </FormButton>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

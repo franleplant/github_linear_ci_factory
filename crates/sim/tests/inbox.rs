@@ -1337,7 +1337,11 @@ fn a_change_that_waits_for_a_person_whom_nobody_asked_is_not_lost() {
     assert!(!what(&o.boss, free).contains("Nothing is missing"), "its agent goes on with it");
     // An hour later nobody has merged it, and nothing says that anybody will.
     o.now.set(o.now.get() + 3_600_000);
-    assert_eq!(what(&o.boss, free), "Nothing is missing any more. It merges once a person merges it.");
+    let free_now = what(&o.boss, free);
+    assert!(
+        free_now.starts_with("No rule holds it back") && free_now.ends_with("It merges once a person merges it."),
+        "{free_now}"
+    );
     assert_eq!(what(&ada, free), "", "she does not answer for the agent");
     let two = json!({ "repo": repo, "rule": { "pattern": "main", "approvals": 1 }, "reason": "Two look." });
     let two = o.ok(&o.boss, "code.set_rule", two)["id"].clone();

@@ -463,7 +463,7 @@ impl Command for TakeOver {
         if t.hold.is_none() {
             return Err(Fault::conflict("Nobody holds this ticket, so it can simply be claimed."));
         }
-        t.reason = Some(reason(&i.reason)?);
+        because(tx, &mut t, &reason(&i.reason)?)?;
         let to = i.to.unwrap_or_else(|| tx.actor().member.clone());
         let who = Actor::member(&to, "api");
         if tx.level_for(&who, &t.scope())? < Level::Write {
@@ -473,6 +473,13 @@ impl Command for TakeOver {
         }
         life::take_over(tx, t, to, i.minutes)
     }
+}
+/// Keeps why something happened to a ticket. Whoever goes on with it reads that, so it counts as its text.
+pub(crate) fn because(tx: &Tx, t: &mut Ticket, why: &str) -> Result<(), Fault> {
+    let all: Vec<&str> = t.content().into_iter().chain([why]).collect();
+    t.origin = tx.origin(&t.scope(), &all, Some(&t.origin))?;
+    t.reason = Some(why.to_owned());
+    Ok(())
 }
 pub fn reason(r: &str) -> Result<String, Fault> {
     let r = r.trim();
@@ -542,6 +549,9 @@ impl Command for AddNote {
         };
         tx.put(&note)?;
         t.updated_at = tx.now();
+        if let Some(h) = &mut t.hold {
+            h.changed = false;
+        }
         life::sign_of_life(tx, &mut t);
         tx.put(&t)?;
         tx.emit(&t.scope(), &t.subject(), &said::Noted { ticket: t.id.clone() })?;
@@ -597,6 +607,11 @@ impl Command for Finish {
             may_move(tx, &t, i.epoch)?;
         }
         not_paused(tx, &t)?;
+        if t.hold.as_ref().is_some_and(|h| h.changed && h.holder == tx.actor().member) {
+            return Err(Fault::conflict(
+                "What this ticket asks for was changed since you last wrote a note on it. Read it again with tickets.context and do what it says now. Then write a note about what you changed because of that, and finish.",
+            ));
+        }
         still_waits(tx, &t, "cannot be done while it")?;
         if let Some(what) = missing(tx, &t)? {
             return Err(Fault::conflict(format!("This ticket still needs {what}.")).with(
@@ -613,7 +628,7 @@ fn closed(t: &Ticket) -> Fault {
         .with(json!({ "category": t.category }))
 }
 
-operation!(Cancel: CancelIn => Ticket, "tickets.cancel", "Cancel ticket", "Closes a ticket without doing it. Whoever waits on it is told.");
+operation!(Cancel: CancelIn => Ticket, "tickets.cancel", "Cancel ticket", "Closes a ticket without doing it. Whoever waits on it is told. An agent that works on it stops, and what it wrote down and pushed stays.");
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct CancelIn {
     pub ticket: String,
@@ -628,12 +643,13 @@ impl Command for Cancel {
     }
 }
 pub fn cancel(tx: &mut Tx, i: CancelIn) -> Result<Ticket, Fault> {
-    let t = mine(tx, &i.ticket)?;
+    let mut t = mine(tx, &i.ticket)?;
     if t.category.is_closed() {
         return Err(closed(&t));
     }
     may_move(tx, &t, i.epoch)?;
     let why = reason(&i.reason)?;
+    because(tx, &mut t, &why)?;
     life::close(tx, t, Category::Cancelled, Cause::Cancelled, Some(why), i.epoch)
 }
 

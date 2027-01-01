@@ -3,6 +3,7 @@
 
 mod given;
 pub(crate) mod hears;
+mod meanwhile;
 pub(crate) mod mentions;
 mod wanted;
 
@@ -17,6 +18,7 @@ use workflows::model::{RunState, StepState, run_subject};
 
 pub use given::{ELSEWHERE, GIVEN, NEXT, TO_LOOK, TO_PLAN, begin as take_up, is_silent, look, next, plan, whom, wrote};
 pub use hears::{WRITTEN, hear, who as who_hears};
+pub use meanwhile::works_elsewhere;
 pub use mentions::{MENTIONED, begin};
 pub use wanted::{WANTED, begin as supply};
 
@@ -32,6 +34,8 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         "message.mentioned" => mentions::mentioned(tx, e),
         "message.posted" => hears::posted(tx, e),
         "ticket.assigned" => given::assigned(tx, e),
+        "ticket.changed" => meanwhile::changed(tx, e),
+        "ticket.closed" | "ticket.taken_over" | "ticket.given_to_another" => meanwhile::not_theirs(tx, e),
         "ticket.ready" | "ticket.moved" if given::is_free(e) => {
             given::freed(tx, e)?;
             given::one_more(tx, e)

@@ -74,6 +74,9 @@ pub struct Hold {
     /// someone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paused: Option<PausedHold>,
+    /// Somebody else changed what the ticket asks for, and the agent that holds it has not written a note since.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub changed: bool,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PausedHold {
@@ -103,11 +106,11 @@ impl Hold {
     }
     pub fn new(l: Lease<String>, length: Option<u64>) -> Self {
         let until = (l.until != u64::MAX).then_some(l.until);
-        Hold { holder: l.holder, epoch: l.epoch, until, length, run: None, paused: None }
+        Hold { holder: l.holder, epoch: l.epoch, until, length, run: None, paused: None, changed: false }
     }
     /// The same hold with another end. Nothing pauses it any more.
     pub fn moved(&self, l: Lease<String>, length: Option<u64>) -> Self {
-        Hold { run: self.run.clone(), ..Hold::new(l, length) }
+        Hold { run: self.run.clone(), changed: self.changed, ..Hold::new(l, length) }
     }
     pub fn lease(&self) -> Lease<String> {
         Lease { holder: self.holder.clone(), epoch: self.epoch, until: self.until.unwrap_or(u64::MAX) }
@@ -771,6 +774,7 @@ pub mod said {
         Unlinked "ticket.unlinked" "A link of a ticket was removed." { ticket: String, other: String, kind: String }
         Claimed "ticket.claimed" "Someone claimed a ticket and holds it." { ticket: String, holder: String, epoch: u64 }
         TakenOver "ticket.taken_over" "Someone with manage access took a ticket over from its holder." { ticket: String, from: String, holder: String, epoch: u64 }
+        GivenToAnother "ticket.given_to_another" "Someone with manage access took a ticket from whoever held it and gave it to an agent." { ticket: String, from: String, to: String }
         Released "ticket.released" "The holder gave a ticket back." { ticket: String, holder: String }
         Expired "ticket.hold_expired" "A hold on a ticket ran out, so others can take it." { ticket: String, holder: String }
         Noted "ticket.noted" "The holder wrote down where the work stands." { ticket: String }

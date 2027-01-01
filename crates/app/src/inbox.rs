@@ -655,6 +655,16 @@ fn ticket(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
             let n = notice(h, Kind::Outcome, "Someone else took this ticket over from you.");
             return tell(tx, h, &text(h, "from"), Why::Yours, &n);
         }
+        "ticket.given_to_another" => {
+            let n = notice(h, Kind::Outcome, "This ticket was given to an agent instead. Do not go on with it.");
+            return tell(tx, h, &text(h, "from"), Why::Yours, &n);
+        }
+        "ticket.changed" => {
+            // One that runs here is told in its run (`bridges::meanwhile`).
+            let to = crate::bridges::works_elsewhere(tx, &h.event, &h.actor.member)?;
+            let n = notice(h, Kind::Outcome, "What this ticket asks for was changed while you work on it.");
+            return to.map_or(Ok(()), |to| tell(tx, h, &to, Why::Yours, &n));
+        }
         "ticket.hold_expired" => {
             let n = asks(h, Kind::Outcome, "Your hold on this ticket ran out, so others can take it.", "hold");
             return tell(tx, h, &text(h, "holder"), Why::Yours, &n);

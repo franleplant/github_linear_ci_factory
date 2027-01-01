@@ -36,6 +36,25 @@ pub enum DoubtKind {
     LeastSure,
     Tried,
 }
+/// What the agent that made this said when its work was over, where it did not say it here. It may have said it
+/// where not everyone can read it, so it is looked up for whoever asks.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct AtEnd {
+    /// What is left all the same.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub left: Vec<String>,
+    /// What it took for granted where nobody had said. Settle each with `pulls.settle_assumption`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub assumed: Vec<String>,
+    /// Its run had read something from outside.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub untrusted: bool,
+}
+impl AtEnd {
+    pub fn is_empty(&self) -> bool {
+        self.left.is_empty() && self.assumed.is_empty()
+    }
+}
 /// An acceptance criterion of a ticket.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "CriterionOf")]
@@ -133,6 +152,12 @@ pub(crate) fn unaddressed(v: &View, p: &Pull, known: &[Doubt]) -> Result<Vec<Una
     found.retain(|u| !known.iter().any(|d| said(d, u)));
     Ok(found)
 }
+/// What its agent said at the end that is not among these already.
+pub fn at_end(v: &View, p: &Pull, known: &[Doubt]) -> Result<AtEnd, Fault> {
+    let mut said = (others(v)?.at_end)(v, p)?;
+    said.assumed.retain(|a| !known.iter().any(|d| d.text == *a));
+    Ok(said)
+}
 /// Corrections that nothing has been done about yet.
 pub(crate) fn corrected(v: &View, p: &Pull) -> Result<Vec<Doubt>, Fault> {
     let waits = |d: &Doubt| d.settled.as_ref().is_some_and(|s| s.correction.is_some() && s.head == p.head);
@@ -225,6 +250,10 @@ pub struct SettleIn {
     /// open.
     #[serde(default)]
     pub about: Option<Criterion>,
+    /// Instead of a number: what its agent took for granted, word for word as in `at_end`. Everyone who can read
+    /// the pull request sees it from then on.
+    #[serde(default)]
+    pub said: Option<String>,
     /// What holds instead. Leave it out if the assumption is right.
     #[serde(default)]
     pub correction: Option<String>,
@@ -240,9 +269,9 @@ impl Command for Settle {
         }
         let correction = i.correction.as_deref().map(line).transpose()?;
         let known = all(tx, p.id)?;
-        let mut d = match (i.n, i.about) {
-            (Some(n), None) => known.into_iter().find(|d| d.n == n && d.kind == DoubtKind::Assumed),
-            (None, Some(about)) => match known.iter().find(|d| d.about.as_ref() == Some(&about)) {
+        let mut d = match (i.n, i.about, i.said) {
+            (Some(n), None, None) => known.into_iter().find(|d| d.n == n && d.kind == DoubtKind::Assumed),
+            (None, Some(about), None) => match known.iter().find(|d| d.about.as_ref() == Some(&about)) {
                 Some(d) => Some(d.clone()),
                 None => {
                     let found = unaddressed(tx, &p, &known)?.into_iter().find(|u| u.about == about);
@@ -250,7 +279,17 @@ impl Command for Settle {
                     found.map(|u| fresh(tx, &p, n, u)).transpose()?
                 }
             },
-            _ => return Err(Fault::invalid("Give either the number of an assumption, or a criterion.")),
+            (None, None, Some(said)) => {
+                let end = at_end(tx, &p, &known)?;
+                let n = known.last().map_or(0, |d| d.n) + 1;
+                let found = end.assumed.into_iter().find(|a| *a == said);
+                found.map(|text| from_end(tx, &p, n, text, end.untrusted)).transpose()?
+            }
+            _ => {
+                return Err(Fault::invalid(
+                    "Give one of these: the number of an assumption, a criterion, or what its agent said at the end.",
+                ));
+            }
         }
         .ok_or_else(|| Fault::not_found("such assumption on this pull request"))?;
         let ticket = match (&d.about, &d.settled) {
@@ -299,6 +338,13 @@ fn fresh(tx: &Tx, p: &Pull, n: u64, u: Unaddressed) -> Result<Doubt, Fault> {
         about: Some(u.about),
         settled: None,
     })
+}
+/// What its agent said at the end is its own word, whoever answers it.
+fn from_end(tx: &mut Tx, p: &Pull, n: u64, text: String, untrusted: bool) -> Result<Doubt, Fault> {
+    let origin = |tx: &mut Tx| tx.origin(&p.scope(), &[&text], None);
+    let origin = if untrusted { tx.from_outside(origin)? } else { origin(tx)? };
+    let (pull, repo, by, at) = (p.id, p.repo.clone(), p.author.clone(), tx.now());
+    Ok(Doubt { pull, repo, n, kind: DoubtKind::Assumed, text, origin, by, at, about: None, settled: None })
 }
 /// The ticket to tell, among those that the actor can see.
 fn which(tx: &Tx, p: &Pull, named: Option<String>) -> Result<Option<String>, Fault> {

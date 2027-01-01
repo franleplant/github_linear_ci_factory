@@ -211,6 +211,8 @@ fn apply(tx: &mut Tx, t: &mut Ticket, title: Option<String>, f: Fields) -> Resul
     }
     Ok(())
 }
+/// The parts of a ticket that say what is asked for.
+pub const ASKS: [&str; 3] = ["title", "description", "criteria"];
 /// Notes which fields differ from `before`, and when they changed.
 pub(crate) fn differences(tx: &Tx, t: &mut Ticket, before: &Value) -> Result<Vec<String>, Fault> {
     let after = serde_json::to_value(&*t)?;
@@ -236,6 +238,13 @@ pub(crate) fn differences(tx: &Tx, t: &mut Ticket, before: &Value) -> Result<Vec
     }
     if !changed.is_empty() {
         t.updated_at = tx.now();
+    }
+    if changed.iter().any(|f| ASKS.contains(&f.as_str()))
+        && let Some(h) = t.hold.as_mut().filter(|h| h.holder != tx.actor().member)
+    {
+        // It has to say what it makes of that before it finishes.
+        h.changed |= View::as_system(tx, "only what kind of member it is", |v| v.get::<Member>(&h.holder))?
+            .is_some_and(|m| m.is_agent());
     }
     Ok(changed)
 }
@@ -785,7 +794,7 @@ pub fn update(tx: &mut Tx, i: UpdateIn) -> Result<Ticket, Fault> {
         flow.refuse_without(&t, &lacks)?;
     }
     life::sign_of_life(tx, &mut t);
-    if fields.iter().any(|f| ["title", "description", "criteria"].contains(&f.as_str())) {
+    if fields.iter().any(|f| ASKS.contains(&f.as_str())) {
         t.origin = tx.origin(&t.scope(), &t.content(), Some(&t.origin))?;
     }
     tx.put(&t)?;
