@@ -47,15 +47,43 @@ impl Record for Awaited {
     }
 }
 
+/// How it works on what it is given.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum How {
+    Itself,
+    /// A version that is only tried out.
+    Rehearses,
+    /// It only looks something up, and can change nothing.
+    Reads,
+}
+/// Begins the name of a workflow in which an agent only reads. No kind of place is called that.
+fn reading(agent: &str) -> String {
+    format!("{agent}-reads-")
+}
+/// Whether an agent only looks something up in this run, or helps one that does.
+pub(crate) fn only_reads(v: &View, run: &str) -> Result<bool, Fault> {
+    v.as_system("only whether it can change anything", |v| {
+        let mut next = Some(run.to_owned());
+        while let Some(r) = next.map(|id| v.get::<Run>(&id)).transpose()?.flatten() {
+            let w = v.get::<Workflow>(&r.workflow)?;
+            if w.is_some_and(|w| w.of_agent.as_ref().is_some_and(|a| w.id.starts_with(&reading(a)))) {
+                return Ok(true);
+            }
+            next = r.within.as_ref().and(r.cause.run.clone());
+        }
+        Ok(false)
+    })
+}
+
 /// The workflow for what is given to this agent at this place, saying what the agent is now.
-fn workflow(tx: &mut Tx, m: &Member, a: &Agent, place: &Scope, rehearsal: bool) -> Result<Workflow, Fault> {
-    // A version that is only rehearsed has its own, so that it never takes the place of what is in force.
-    let (of, called) = if rehearsal {
-        (format!("-version-{}", a.version), format!("{}, rehearsal", m.name))
-    } else {
-        (String::new(), m.name.clone())
+fn workflow(tx: &mut Tx, m: &Member, a: &Agent, place: &Scope, how: How) -> Result<Workflow, Fault> {
+    let at = place.0.replace(':', "-");
+    let (id, called) = match how {
+        // It has its own, so that it never takes the place of what is in force.
+        How::Rehearses => (format!("{}-{at}-version-{}", m.id, a.version), format!("{}, rehearsal", m.name)),
+        How::Reads => (reading(&m.id) + &at, m.name.clone()),
+        How::Itself => (format!("{}-{at}", m.id), m.name.clone()),
     };
-    let id = format!("{}-{}{of}", m.id, place.0.replace(':', "-"));
     let step = Step {
         id: "work".into(),
         name: "Work".into(),
@@ -76,11 +104,15 @@ fn workflow(tx: &mut Tx, m: &Member, a: &Agent, place: &Scope, rehearsal: bool) 
     d.limits.dollars = a.definition.limits.dollars;
     (d.limits.at_once, d.limits.per_hour) = (Some(50), Some(1000));
     let may = &a.definition.may;
-    (d.may.read, d.may.write, d.may.manage) = (may.read.clone(), may.write.clone(), may.manage.clone());
+    if how == How::Reads {
+        d.may.read = [&may.read, &may.write, &may.manage].into_iter().flatten().cloned().collect();
+    } else {
+        (d.may.read, d.may.write, d.may.manage) = (may.read.clone(), may.write.clone(), may.manage.clone());
+        d.may.when_untrusted.clone_from(&may.when_untrusted);
+    }
     let uses = a.definition.places().into_keys().filter(|p| p.0.starts_with("connection:"));
     let more: Vec<Scope> = uses.filter(|p| !d.may.read.contains(p)).collect();
     d.may.read.extend(more);
-    d.may.when_untrusted.clone_from(&may.when_untrusted);
     let old = tx.get::<Workflow>(&id)?;
     if let Some(w) = &old
         && tx.get::<Version>(&(id.clone(), w.version))?.is_some_and(|v| v.definition == d)
@@ -129,7 +161,9 @@ pub(crate) fn as_it_is_now(tx: &mut Tx, run: &str, agent: &str) -> Result<(), Fa
     if !own || r.rehearsal {
         return Ok(());
     }
-    let w = workflow(tx, &m, &a, &r.place, false)?;
+    // Being given more is no reason to change anything while it only looks something up.
+    let how = if r.workflow.starts_with(&reading(agent)) { How::Reads } else { How::Itself };
+    let w = workflow(tx, &m, &a, &r.place, how)?;
     tx.put(&Run { version: w.version, ..r })
 }
 
@@ -150,6 +184,13 @@ pub struct Task {
 /// Starts an agent on it, or says in words why it cannot work. The caller decided that whoever asked
 /// may do this. It can do no more than they could.
 pub fn start(tx: &mut Tx, t: Task) -> Result<Result<Run, String>, Fault> {
+    start_as(tx, t, How::Itself)
+}
+/// The same, to look something up. It can read what it may otherwise read or change, and changes nothing.
+pub fn start_reading(tx: &mut Tx, t: Task) -> Result<Result<Run, String>, Fault> {
+    start_as(tx, t, How::Reads)
+}
+fn start_as(tx: &mut Tx, t: Task, how: How) -> Result<Result<Run, String>, Fault> {
     let (m, a) = match known(tx, &t.agent)? {
         Ok(found) => found,
         Err(why) => return Ok(Err(why)),
@@ -158,7 +199,7 @@ pub fn start(tx: &mut Tx, t: Task) -> Result<Result<Run, String>, Fault> {
     let information: Vec<String> = t.information.iter().map(|i| expr::cut(i, LONGEST)).collect();
     let inputs = task(&(text + &work::set_apart(&information)));
     tx.as_system("whoever starts it decided that they may", |tx| {
-        give(tx, &m, &a, &t.place, Start { inputs, ..t.start })
+        give(tx, &m, &a, &t.place, how, Start { inputs, ..t.start })
     })
 }
 /// Tells an agent more while it works on what [`start`] gave it, and says whether it was in time.
@@ -228,11 +269,12 @@ fn may_begin(v: &View, s: &Start) -> Result<bool, Fault> {
     Ok(rule::may_begin(Origin { person, run: s.cause.run.is_some(), workflow: false, outside }))
 }
 /// Gives an agent a task at a place. The caller decided that this is allowed.
-fn give(tx: &mut Tx, m: &Member, a: &Agent, place: &Scope, s: Start) -> Result<Result<Run, String>, Fault> {
+fn give(tx: &mut Tx, m: &Member, a: &Agent, place: &Scope, how: How, s: Start) -> Result<Result<Run, String>, Fault> {
     if !may_begin(tx, &s)? {
         return Ok(Err("Nobody answers for whoever asked for this, so it cannot start.".into()));
     }
-    let w = workflow(tx, m, a, place, s.rehearsal)?;
+    let how = if s.rehearsal { How::Rehearses } else { how };
+    let w = workflow(tx, m, a, place, how)?;
     Ok(engine::start(tx, &w, w.version, s)?.map_err(|(_, why)| why))
 }
 /// Has a version of an agent do a past task again without keeping anything. The caller marks the run.
@@ -244,7 +286,7 @@ pub(crate) fn rehearse(
     text: &str,
     s: Start,
 ) -> Result<Result<Run, String>, Fault> {
-    give(tx, m, a, place, Start { inputs: task(text), ..s })
+    give(tx, m, a, place, How::Rehearses, Start { inputs: task(text), ..s })
 }
 fn task(text: &str) -> BTreeMap<String, Value> {
     BTreeMap::from([("task".to_owned(), Value::from(text))])
@@ -393,7 +435,7 @@ pub(crate) fn help(tx: &mut Tx, s: &Session, what: &Use) -> Result<Result<Helper
         ..Start::new(cause)
     };
     let place = run.place.clone();
-    let helper = match give(tx, &m, &a, &place, Start { parent: Some(run), ..start })? {
+    let helper = match give(tx, &m, &a, &place, How::Itself, Start { parent: Some(run), ..start })? {
         Ok(run) => run,
         Err(why) => return Ok(Err(why)),
     };

@@ -2909,12 +2909,12 @@ limits = "One story in Chromium with one agent whose calls over MCP the script m
 
 [[claim]]
 supports = ["PLAN-6", "PLAN-8"]
-claim = "A person can say on which day to look again whether a goal is reached, what should be true then, and which agent looks it up. Until that day nobody is asked. From then on whoever leads the goal is asked, also if tickets are open or a person said before that it is done, and reads what the agent found, or why it could not start. Marking the goal as done, giving it up or choosing another day answers it."
+claim = "A person can say on which day to look again whether a goal is reached, what should be true then, and which agent looks it up. Until that day nobody is asked. From then on whoever leads the goal is asked, also if tickets are open or a person said before that it is done, and reads what the agent found, or why it could not start. Marking the goal as done, giving it up or choosing another day answers it. If an agent says meanwhile that the goal is over, whoever leads it is asked at once, and they are told when someone else chose the day. The agent that looks it up can only read."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "a_goal_is_looked_at_again_on_the_day_that_someone_chose"
-limits = "One team, one agent and a model that the test plays. Whether what the agent found is right is not checked. Days begin at midnight in UTC, not in the time zone of each person."
+limits = "One team, one agent and a model that the test plays. That it only reads is tried with one operation. What a connected service does with a tool that says it only reads is not known. Whether what the agent found is right is not checked. Days begin at midnight in UTC, not in the time zone of each person."
 
 [[claim]]
 supports = ["PLAN-6", "PLAN-8"]

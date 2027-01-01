@@ -358,7 +358,7 @@ pub fn look(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
         agent,
         place: p.scope(),
         text: "Look up whether a goal is reached by now. What it is and what should be true stands below. Find out with \
-               what you can use here, and do not guess. Change nothing. At the end say first whether it is so, then how \
+               what you can use here, and do not guess. You can change nothing here. At the end say first whether it is so, then how \
                you know, and what you could not find out. A person reads that and decides."
             .into(),
         information: [("The goal", &p.name), ("What was wanted", &p.goal), ("What should be true now", &l.what)]
@@ -371,7 +371,8 @@ pub fn look(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
             ..started(tx, &l.by, payload, !trusted, None)?
         },
     };
-    let run = own::start(tx, task)?.map(|r| r.id);
+    // What should be true may be someone else's words, so it can only read.
+    let run = own::start_reading(tx, task)?.map(|r| r.id);
     look_again::began(tx, l, run)
 }
 

@@ -198,7 +198,7 @@ It answers:
 | `first` | {project, why, by, at, until, teams, ended_at, ended_by, origin} | Optional. Someone put it first, so agents take its tickets before others. |
 | `goes_after` | list of text | Optional. Other projects of its teams that were put first, such as `project:…`. Its own tickets wait for theirs. |
 | `outcome` | {settled, outdated, cancelled, finished, hidden} | Optional. What came of its tickets. Only once every one of them is closed or an agent says that it is over, for a person to say whether the goal is reached. |
-| `look_again` | {project, on, at, what, agent, by, set_at, due, run, not_started, origin, found} | Optional. Someone said that it is too early to tell whether the goal is reached, and when to look again. |
+| `look_again` | {project, on, at, what, agent, by, set_at, due, run, not_started, origin, went, found} | Optional. Someone said that it is too early to tell whether the goal is reached, and when to look again. |
 
 ```sh
 plumbline projects get $PROJECT --only slip
