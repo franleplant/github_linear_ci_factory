@@ -639,6 +639,8 @@ html:has(.overlay .dialog) { scroll-padding-block: 0; }
   .few .pull-title:not(:has(> :nth-child(3))) { flex-wrap: wrap; }
   .few .pull-title:not(:has(> :nth-child(3))) > .row-main { flex: 1 1 auto; }
   .few .pull-title:not(:has(> :nth-child(3))) > :not(.row-main) { min-inline-size: 0; }
+  /* A path has no spaces to break at. */
+  .pull-title > .status { min-inline-size: 0; max-inline-size: 100%; white-space: normal; overflow-wrap: anywhere; }
   /* What waits for the reader says no state, so its number stands beside whose it is. */
   .pull-rows.few.aged .row > .mono:first-child { grid-row: 3; }
   .pull-rows.few.aged .row > .pull-by { grid-column-start: 2; }
