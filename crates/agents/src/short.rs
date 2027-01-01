@@ -72,6 +72,16 @@ pub struct WaitingOut {
     pub can_decide: bool,
     /// What goes first, and then what is urgent, what others wait for, and what needs the least.
     pub work: Vec<WaitsForMoney>,
+    /// So many more wait that you cannot see, such as people's own assistants. Said only if you can decide.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub unseen: u64,
+    /// What has to be there for the next steps of those.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub unseen_next: u64,
+}
+#[allow(clippy::trivially_copy_pass_by_ref)] // as serde asks for it
+fn is_zero(n: &u64) -> bool {
+    *n == 0
 }
 operation!(Waiting: WaitingIn => WaitingOut, "budgets.waiting", "What waits for money", "The work that waits because a budget is used up, or because other work goes first: what each cost, how far it is, what the rest may cost, and what waits for it. Let some or all of it go on with budgets.let_go_on.");
 impl Query for Waiting {
@@ -93,7 +103,23 @@ pub fn known(v: &View, budget: &str) -> Result<Option<WaitingOut>, Fault> {
         let s = &w.stands;
         (!w.goes_first, !s.comes_first, Reverse(s.holds_up), w.rest.unwrap_or(u64::MAX))
     });
-    Ok(Some(WaitingOut { left: m.budget().left(), can_decide: may_share(v, &m)?, budget: m, work }))
+    let can_decide = may_share(v, &m)?;
+    let (unseen, unseen_next) = if can_decide { out_of_sight(v, &m, &work)? } else { (0, 0) };
+    Ok(Some(WaitingOut { left: m.budget().left(), can_decide, budget: m, work, unseen, unseen_next }))
+}
+/// How many wait in places that the reader cannot see, and what their next steps take. Nothing else about them.
+fn out_of_sight(v: &View, m: &Money, seen: &[WaitsForMoney]) -> Result<(u64, u64), Fault> {
+    v.as_system("only how many, and how much, for whoever decides about the money", |v| {
+        let (mut many, mut next) = (0, 0_u64);
+        for r in v.by::<Run>("open", &(), None, usize::MAX)?.items {
+            let waits = r.is_short().is_some_and(|(short, ..)| short == m.id);
+            if waits && !seen.iter().any(|w| w.run == r.id) {
+                many += 1;
+                next = next.saturating_add(session(v, &r.id)?.map_or(0, |s| work::next_costs(&s)));
+            }
+        }
+        Ok((many, next))
+    })
 }
 fn one(v: &View, r: &Run, waits: bool, goes_first: bool) -> Result<WaitsForMoney, Fault> {
     let s = v.as_system("what may be told of it is checked below", |v| session(v, &r.id))?;
@@ -131,10 +157,11 @@ fn one(v: &View, r: &Run, waits: bool, goes_first: bool) -> Result<WaitsForMoney
         until: r.is_short().filter(|_| waits).map(|(.., until)| until),
     })
 }
-/// How much more these need than is `left`, in whole dimes. Their next steps have to fit in as well.
-pub fn lacking(work: &[&WaitsForMoney], left: u64) -> u64 {
+/// How much more these need than is `left`, in whole dimes. Their next steps have to fit in as well. Nobody can tell
+/// what those that are out of sight still need, so `unseen_next` counts as for work without a plan.
+pub fn lacking(work: &[&WaitsForMoney], unseen_next: u64, left: u64) -> u64 {
     const DIME: u64 = 100_000;
     let all: u64 = work.iter().map(|w| w.rest.unwrap_or(w.next)).sum();
     let steps: u64 = work.iter().map(|w| w.next).sum();
-    all.saturating_add(steps).saturating_sub(left).div_ceil(DIME) * DIME
+    all.saturating_add(steps).saturating_add(unseen_next.saturating_mul(2)).saturating_sub(left).div_ceil(DIME) * DIME
 }

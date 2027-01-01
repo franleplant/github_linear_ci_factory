@@ -29,7 +29,7 @@ pub fn needs(v: &View) -> Result<Vec<Need>, Fault> {
         if m.id.starts_with("run:") || m.clone().at(v.now()).told != Told::Up {
             continue;
         }
-        if let Some(w) = known(v, &m.id)?.filter(|w| w.can_decide && w.work.iter().any(|w| w.waits)) {
+        if let Some(w) = known(v, &m.id)?.filter(|w| w.can_decide && (w.unseen > 0 || w.work.iter().any(|w| w.waits))) {
             all.push(need(v, &w)?);
         }
     }
@@ -41,11 +41,13 @@ fn need(v: &View, all: &WaitingOut) -> Result<Need, Fault> {
     let whose = crate::inbox::title(v, &about)?.unwrap_or_default();
     let whose = whose.replacen("The ", "the ", 1);
     let waits: Vec<_> = all.work.iter().filter(|w| w.waits).collect();
-    let title = match waits.as_slice() {
-        [one] => format!("“{}” waits, because {whose} is used up", one.stands.title.as_ref().unwrap_or(&one.name)),
-        _ => format!("{} pieces of work wait, because {whose} is used up", waits.len()),
+    let title = match (waits.as_slice(), all.unseen) {
+        ([one], 0) => format!("“{}” waits, because {whose} is used up", one.stands.title.as_ref().unwrap_or(&one.name)),
+        ([], 1) => format!("Work that you cannot see waits, because {whose} is used up"),
+        ([], n) => format!("{n} pieces of work that you cannot see wait, because {whose} is used up"),
+        (_, n) => format!("{} pieces of work wait, because {whose} is used up", waits.len() as u64 + n),
     };
-    let more = lacking(&waits, all.left);
+    let more = lacking(&waits, all.unseen_next, all.left);
     let label = if more == 0 { "Let all go on".into() } else { format!("Let all go on with {} more", dollars(more)) };
     #[allow(clippy::cast_precision_loss)]
     let input = json!({ "budget": m.id, "dollars": more as f64 / 1e6 });
@@ -54,7 +56,16 @@ fn need(v: &View, all: &WaitingOut) -> Result<Need, Fault> {
         title: Some(title),
         place: m.place.clone(),
         kind: NeedKind::Request,
-        what: format!("{} of {} is spent. Choose what goes on.", dollars(m.spent), dollars(m.limit)),
+        what: format!(
+            "{} of {} is spent. {}",
+            dollars(m.spent),
+            dollars(m.limit),
+            if waits.is_empty() {
+                "Let it go on with more, or wait until the budget starts again."
+            } else {
+                "Choose what goes on."
+            }
+        ),
         said: None,
         said_by: None,
         part_of: vec![],

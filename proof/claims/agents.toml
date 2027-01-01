@@ -3077,3 +3077,12 @@ covers = "code"
 file = "web/e2e/money-runs-out.spec.ts"
 check = "whoever manages a team chooses what goes on when its money is used up"
 limits = "One story in one browser with three agents and a script in place of the model. The line about a program that waits on its machine is not tried here."
+
+[[claim]]
+supports = ["FAC-16", "FAC-31", "G16"]
+claim = "Whoever decides about the money of the organization hears how many pieces of work wait for it that they cannot see, such as people's own assistants, and the amount offered is enough for these too. Nothing else is said about them, and somebody who does not decide is not told."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/assistants.rs"
+check = "whoever_decides_about_money_hears_how_many_own_agents_wait_for_it"
+limits = "One story with two assistants that end right after they go on. What such work still needs beyond its next steps is not known to whoever decides. The line on the page was looked at by hand, and no browser script tries it."

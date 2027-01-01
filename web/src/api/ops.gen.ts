@@ -12734,6 +12734,10 @@ export interface Ops {
   can_decide: boolean;
   /** What goes first, and then what is urgent, what others wait for, and what needs the least. */
   work: (WaitsForMoney)[];
+  /** So many more wait that you cannot see, such as people's own assistants. Said only if you can decide. */
+  unseen?: number;
+  /** What has to be there for the next steps of those. */
+  unseen_next?: number;
 } };
   /** Adds a picture that everyone in the organization can use as an emoji. */
   "chat.add_emoji": { input: {
