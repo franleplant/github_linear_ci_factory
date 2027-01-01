@@ -270,3 +270,20 @@ fn only_those_who_can_write_say_what_brought_it() {
     let sees = s.l.ask(&out, "tickets.causes", json!({ "ticket": bug })).unwrap();
     assert_eq!(sees["went_out"], json!([]));
 }
+
+/// With many repositories, those where something merged last are looked at, whatever their place among all.
+#[test]
+fn what_merged_lately_is_found_among_many_repositories() {
+    let mut s = Shop::new();
+    let mut before = 0;
+    for n in 0.. {
+        let made = s.ok("code.create", json!({ "name": format!("other-{n}") }));
+        before += usize::from(made["id"].as_str().unwrap() < s.l.repo.as_str());
+        if before == 60 {
+            break;
+        }
+    }
+    let bug = s.bug("Card payments show the wrong total");
+    let found = s.causes(&bug);
+    assert_eq!(found["went_out"][0]["changes"][0]["pull"], format!("pull:{}", s.fee), "{found}");
+}
