@@ -5155,6 +5155,24 @@ export type MadeBy = {
   /** It ran again after a failure, within the limit of the policy, and included the failing case where one was recorded (MQ-5). */
   retry?: boolean;
 };
+/** One thing that an agent did, and what stands against taking it back. */
+export type MadeByAgent = {
+  /** The object, such as `pull:12`. */
+  about: string;
+  title: string;
+  how: TakenBackBy;
+  at: number;
+  /** Why it cannot be taken back here. Then it is not among what can be chosen. */
+  cannot?: string | null;
+  /** Later changes of others on the same lines, which is why it cannot be reverted by itself. */
+  built_on?: (string)[];
+  /** It goes only together with this later one. */
+  with?: string | null;
+  /** An open pull request takes it back already. */
+  taken_by?: string | null;
+  /** Who works on this ticket now. They stop, or are told. */
+  held_by?: string | null;
+};
 /** Something that a run made or changed. */
 export type MadeByRun = {
   run: string;
@@ -9146,6 +9164,8 @@ export type Taken = {
   why?: string | null;
   origin: Origin;
 };
+/** What takes it back. */
+export type TakenBackBy = "revert" | "close" | "cancel" | "reopen" | "go_back" | "put_away" | "retire" | "look";
 /** How soon some tickets must be answered or resolved (PLAN-12). */
 export type Target = {
   name: string;
@@ -18419,6 +18439,19 @@ export interface Ops {
   /** How many more such places there are that you cannot see. */
   asks_unseen: number;
 } };
+  /** What an agent made and changed since a time, as far as you can see it: merged and open pull requests, tickets it made, closed or edited, documents and saved facts. Says how each is taken back, and what stands against it, such as a later change of somebody else. Take some or all of it back with fleet.take_back. */
+  "fleet.made": { input: {
+  agent: string;
+  /** Milliseconds since 1970. The last 7 days if left out. */
+  since?: number | null;
+}; output: {
+  /** The latest first. */
+  things: (MadeByAgent)[];
+  /** So many messages and comments it wrote. They stay. */
+  messages: number;
+  /** It did more than was looked through. Ask for a shorter time. */
+  more: boolean;
+} };
   /** What an agent has open: tickets, pull requests, tasks, questions, and workflows it answers for, with what becomes of each if the agent is retired. */
   "fleet.open_work": { input: {
   agent: string;
@@ -18525,6 +18558,21 @@ export interface Ops {
   open: (SteeringOut)[];
   /** The latest that are over, newest first. */
   past: (SteeringOut)[];
+} };
+  /** Takes back what you choose of what an agent made and changed, for one reason. Merged changes get a pull request each that reverts them, open ones are closed, tickets it made are cancelled and those it closed are opened again, documents go back to their text from before, and saved facts are retired. All of it happens, or none. Nothing is erased. Only a person does this. Read fleet.made first. */
+  "fleet.take_back": { input: {
+  agent: string;
+  /** What goes, as `about` of fleet.made, such as `pull:12` or `ticket:k3f9`. At most 100. */
+  things: (string)[];
+  /** Why. It stands on everything that is taken back. */
+  reason: string;
+  /** As in fleet.made. */
+  since?: number | null;
+}; output: {
+  /** New pull requests that revert merged changes. The changes stay until these are merged. */
+  pulls: (string)[];
+  /** So many other things are taken back already. */
+  done: number;
 } };
   /** Lets a policy hold for an agent again, after its results took it out or its model, instructions or tools changed. Counting starts anew. The policy itself stays as it is. Only a person who manages the place can do this. */
   "freedom.give": { input: {
@@ -29140,6 +29188,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "flags.watched": { title: "What is watched for", about: "Which behavior of agents is flagged and which is not, how often each kind of flag was harmless, and who turned any of them off.", query: true, destructive: false, needs: [], fields: {} },
   "fleet.answer_steer": { title: "Agree to steering", about: "Agrees to steering the work of agents in a place that you manage, or does not. While a pause holds you can change your answer for your place.", query: false, destructive: false, needs: ["steering","place","agree"], fields: {"steering":"text","place":"text","agree":"flag"} },
   "fleet.covers": { title: "What it would cover", about: "Shows which work of agents pausing, stopping or reprioritizing a goal, project, team, repository or agent would cover, and for which of it someone else has to agree. Changes nothing.", query: true, destructive: false, needs: ["of","kind"], fields: {"of":"text","kind":"text"} },
+  "fleet.made": { title: "What an agent made and changed", about: "What an agent made and changed since a time, as far as you can see it: merged and open pull requests, tickets it made, closed or edited, documents and saved facts. Says how each is taken back, and what stands against it, such as a later change of somebody else. Take some or all of it back with fleet.take_back.", query: true, destructive: false, needs: ["agent"], fields: {"agent":"text","since":"json"} },
   "fleet.open_work": { title: "Open work", about: "What an agent has open: tickets, pull requests, tasks, questions, and workflows it answers for, with what becomes of each if the agent is retired.", query: true, destructive: false, needs: ["agent"], fields: {"agent":"text"} },
   "fleet.resume": { title: "Resume agent work", about: "Ends a pause of the work of many agents. Only what that pause stopped goes on. What a budget or someone else stopped stays as it is.", query: false, destructive: false, needs: ["steering"], fields: {"steering":"text"} },
   "fleet.retire": { title: "Retire agent", about: "Ends an agent for good. Its access and tokens end at once, its tasks are stopped, and its open work goes to whoever you name. What it did stays, and its name is not used again. Only a person can do it: whoever answers for the agent, or manages members.", query: false, destructive: true, needs: ["agent","why"], fields: {"agent":"text","why":"text","to":"text"} },
@@ -29147,6 +29196,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "fleet.steer": { title: "Steer agent work", about: "Pauses, stops or reprioritizes all agent work for a goal, project, team, repository or agent at once. It takes effect where you manage the place, for tasks you started, and for agents you answer for, and asks someone who manages the place for the rest. Machines of agents hold still with their files for up to two hours of a pause, and are free again after that. Work of people is left alone.", query: false, destructive: true, needs: ["of","kind","why"], fields: {"of":"text","kind":"text","why":"text","until":"json","priority":"json"} },
   "fleet.steering": { title: "Steering", about: "One action that steered the work of many agents: what it was, why, where it takes effect, and which agents have not said since where they stand.", query: true, destructive: false, needs: ["steering"], fields: {"steering":"text"} },
   "fleet.steerings": { title: "Steered work", about: "Pauses of the work of many agents that hold now, what waits for someone to agree, and what was done lately.", query: true, destructive: false, needs: [], fields: {"of":"text"} },
+  "fleet.take_back": { title: "Take back what an agent did", about: "Takes back what you choose of what an agent made and changed, for one reason. Merged changes get a pull request each that reverts them, open ones are closed, tickets it made are cancelled and those it closed are opened again, documents go back to their text from before, and saved facts are retired. All of it happens, or none. Nothing is erased. Only a person does this. Read fleet.made first.", query: false, destructive: false, needs: ["agent","things","reason"], fields: {"agent":"text","things":"texts","reason":"text","since":"json"} },
   "freedom.give": { title: "Let it work alone again", about: "Lets a policy hold for an agent again, after its results took it out or its model, instructions or tools changed. Counting starts anew. The policy itself stays as it is. Only a person who manages the place can do this.", query: false, destructive: true, needs: ["agent","policy","place","why"], fields: {"agent":"text","policy":"text","place":"text","why":"text"} },
   "freedom.show": { title: "What it may do alone", about: "How an agent's work turned out, by place, kind and risk, next to what it may do without a person, and whether the record speaks for more or less. Counts changes that merged and tickets that it closed, in places you can read.", query: true, destructive: false, needs: ["agent"], fields: {"agent":"text"} },
   "freedom.take": { title: "Have it work with a person", about: "Takes an agent out of a policy that lets its work go on without a person. The policy goes on for the others. Only a person can put the agent back.", query: false, destructive: false, needs: ["agent","policy","place","why"], fields: {"agent":"text","policy":"text","place":"text","why":"text"} },

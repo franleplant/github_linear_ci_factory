@@ -535,6 +535,10 @@
 .belief > label { min-block-size: 24px; align-content: center; }
 .belief > label > q, .belief-shows { display: block; }
 .belief > a { min-block-size: 24px; min-inline-size: 24px; align-content: center; }
+.take-back-since { padding-block-end: 0; }
+.take-back-left { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); overflow-wrap: anywhere; }
+.take-back-left li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.take-back-left a { white-space: normal; }
 .belief-came { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
 .belief-came li > :first-child { min-inline-size: 11rem; }
 .belief-came li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); min-block-size: 24px; }

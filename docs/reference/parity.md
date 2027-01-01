@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-868 views and actions. 808 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+870 views and actions. 810 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -578,6 +578,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 |---|---|---|---|
 | Agree to steering | everywhere | `fleet_answer_steer` | `plumbline fleet answer-steer` |
 | What it would cover | everywhere | `fleet_covers` | `plumbline fleet covers` |
+| What an agent made and changed | agents | `fleet_made` | `plumbline fleet made` |
 | Open work | agents | `fleet_open_work` | `plumbline fleet open-work` |
 | Resume agent work | everywhere | `fleet_resume` | `plumbline fleet resume` |
 | Retire agent | agents | `fleet_retire` | `plumbline fleet retire` |
@@ -585,6 +586,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Steer agent work | everywhere | `fleet_steer` | `plumbline fleet steer` |
 | Steering | agents | `fleet_steering` | `plumbline fleet steering` |
 | Steered work | everywhere | `fleet_steerings` | `plumbline fleet steerings` |
+| Take back what an agent did | agents | `fleet_take_back` | `plumbline fleet take-back` |
 
 ## freedom
 

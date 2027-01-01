@@ -239,6 +239,31 @@ impl Command for Restore {
     }
 }
 
+/// What one member wrote in a document since a time.
+pub struct Wrote {
+    /// The version before that, if nobody else wrote in between or later.
+    pub before: Option<u64>,
+}
+/// Nothing if they wrote nothing since, or the text is again as it was.
+pub fn wrote(v: &View, d: &Doc, member: &str, since: u64) -> Result<Option<Wrote>, Fault> {
+    let mut first = None;
+    let mut others = false;
+    let mut others_until_first = false;
+    for n in (1..=d.version).rev().take(FAR as usize) {
+        let Some(e) = v.get::<documents::DocEdit>(&(d.id.clone(), n))?.filter(|e| e.at >= since) else { break };
+        if e.by.member == member {
+            (first, others_until_first) = (Some(n), others);
+        } else {
+            others = true;
+        }
+    }
+    let Some(first) = first else { return Ok(None) };
+    if at(v, d, first - 1)? == d.text {
+        return Ok(None);
+    }
+    Ok(Some(Wrote { before: (!others_until_first).then_some(first - 1) }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

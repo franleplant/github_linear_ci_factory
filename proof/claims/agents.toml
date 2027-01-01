@@ -3086,3 +3086,21 @@ covers = "code"
 file = "crates/sim/tests/assistants.rs"
 check = "whoever_decides_about_money_hears_how_many_own_agents_wait_for_it"
 limits = "One story with two assistants that end right after they go on. What such work still needs beyond its next steps is not known to whoever decides. The line on the page was looked at by hand, and no browser script tries it."
+
+[[claim]]
+supports = ["FAC-36", "QUAL-11", "PR-16"]
+claim = "A person sees what one agent made and changed since a time, and takes back what they choose in one step and for one reason: merged changes, open pull requests, tickets, documents and saved facts. What others built on is named and left. Changes on the same lines go back one after the other. All of it happens, or none."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/take_back.rs"
+check = "a_person_takes_back_in_one_step_what_an_agent_did_since_a_time"
+limits = "One story. It looks through the last 2,000 things that the agent did. What a ticket said before is not kept, so changed tickets are only named. Messages stay, and so do labels, links, files and workflows that the agent changed, which are not named. A document in which others wrote since is not taken back."
+
+[[claim]]
+supports = ["FAC-36", "QUAL-11", "NAV-3"]
+claim = "From the page of an agent, a person takes back in one dialog what it did, sees what they have to look at themselves, and is led to the pull requests that still have to merge."
+level = "tested"
+covers = "code"
+file = "web/e2e/takes-it-back.spec.ts"
+check = "a person takes back what an agent did on a wrong idea"
+limits = "One story in one browser with an agent that works elsewhere. Taking back a hundred things is not tried."

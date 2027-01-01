@@ -28,6 +28,7 @@ import { Freedom, FreedomWarns } from "./Freedom";
 import { Quality } from "./Quality";
 import { Retire, WhyRetired } from "./Retire";
 import { AsksInShort, Steps } from "./Steps";
+import { TakeBack } from "./TakeBack";
 import { toolName } from "./tools";
 
 type AgentPage = Ops["agents.get"]["output"];
@@ -347,7 +348,7 @@ export function OneAgent() {
             {version === undefined && x.member.active && <WorkOf agent={id} />}
             {version === undefined && x.member.active && !x.paused && !jump && <WhyWithout agent={id} />}
             {version === undefined && known && (
-              <Section title={t("What came of its work")} actions={<AllOfIt agent={id} />}>
+              <Section title={t("What came of its work")} actions={<div className="actions">{known.last && <TakeBack agent={id} name={x.member.name} goesOn={!x.paused && x.member.active} mayPause={x.can_pause} />}<AllOfIt agent={id} /></div>}>
                 <Lately of={known} />
                 {d && <Quality agent={id} inside />}
               </Section>

@@ -235,6 +235,7 @@ const NOT_YET: &[(&str, &str)] = &[
     ("agents.tell_these", "needs an agent at work, and here it finishes at once"),
     ("agents.refuse_access", "needs an agent that asked for access"),
     ("chat.connect_channel", "needs a second organization, and guides have one"),
+    ("fleet.take_back", "needs an agent that did something, and guides act as a person"),
     ("holds.confirm", "needs a hold, which only an owner begins, with their own sign-in"),
     ("holds.end", "needs a hold, which only an owner begins, with their own sign-in"),
     ("access.follow_group", "needs a group that an identity provider told about"),
