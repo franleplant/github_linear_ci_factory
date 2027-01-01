@@ -335,6 +335,8 @@ export type AgentForTicket = {
   repositories?: (string)[];
   /** Of `needs`, what it is said to be able to do, although it gave up the last two tickets that need it. */
   gave_up?: (string)[];
+  /** So many other tickets it works on or is to begin, as far as you can see them. Said by `tickets.before_giving`. */
+  has?: number;
 };
 /** A file in a repository that says how to work there. */
 export type AgentGuide = {
@@ -973,6 +975,9 @@ export type BehindSponsor = {
   /** Questions and flags of these agents that have waited for more than a day. */
   waiting: (string)[];
 };
+/** What became of it since a person said what is right. */
+export type BeliefCame = "told" | "at_it" | "done" | "dropped";
+export type BeliefStage = "merged" | "open" | "at_work" | "remembered";
 /** Another change to know of before someone lets one go. */
 export type Beside = {
   how: BesideHow;
@@ -2060,6 +2065,8 @@ export type CorrectionOut = {
   untrusted: boolean;
   /** An earlier correction that says much the same, and holds. */
   again?: string | null;
+  /** What the agent had taken for granted and is wrong, in its words, if that is what was corrected. */
+  guess?: string | null;
   kept?: Kept | null;
   ended?: CorrectionEnded | null;
   state: CorrectionState;
@@ -4601,6 +4608,15 @@ export type Label = {
   /** When to use it. */
   about?: string;
 };
+/** What a ticket asks for and an agent does not have. */
+export type Lacks = {
+  /** Of what the ticket needs someone to be able to do, such as `rust`. */
+  needs?: (string)[];
+  /** Repositories of the ticket that it cannot change. */
+  repositories?: (string)[];
+  /** Of `needs`, what it is said to be able to do, although it gave up the last two tickets that need it. */
+  gave_up?: (string)[];
+};
 /** How a pull request merged, kept for good (PR-17). */
 export type Landed = {
   /** What the branch moved to. */
@@ -5935,6 +5951,8 @@ export type Note = {
   next: string;
   /** What was taken for granted because nobody had said. */
   assumed?: (string)[];
+  /** What of that a person said is wrong since. What holds instead stands among the acceptance criteria, or with why the ticket was opened again. */
+  wrong?: (string)[];
   origin: Origin;
 };
 /** What it is to whoever is told. */
@@ -7475,6 +7493,26 @@ export type RequestShown = {
 };
 /** What a finished ticket rests on. Those with most against them come first. */
 export type RestsOn = "shaken" | "left" | "unproven" | "guess" | "word" | "person" | "shown";
+export type RestsOnIt = {
+  /** Such as `pull:12`, `ticket:k3f9`, or `agent:k3f9` for what an agent remembers. */
+  about: string;
+  title: string;
+  /** Whose work it is. */
+  who: string;
+  stage: BeliefStage;
+  /** What was taken for granted there, in the words that it has there. */
+  said?: string | null;
+  /** More that was taken for granted there in other words, and is put right with it. */
+  also_said?: (string)[];
+  /** Only its agent said it, at the end, where not everyone can read it. Putting it right shows these words to everyone who can read the pull request. */
+  shows?: boolean;
+  /** You cannot put it right: you may not write there. */
+  cannot?: boolean;
+  /** Once a person said what is right there. */
+  came?: BeliefCame | null;
+  /** The ticket in which a merged change is repaired. */
+  ticket?: string | null;
+};
 export type Retired = {
   by: Author;
   at: number;
@@ -9032,6 +9070,8 @@ export type SuitsNone = {
   repositories?: (string)[];
   /** Of `needs`, what it is said to be able to do, although it gave up the last two tickets that need it. */
   gave_up?: (string)[];
+  /** Agents of the team that could do it, and are paused. Let one go on instead of looking for another. */
+  paused?: (string)[];
 };
 /** When the summary goes out, and what is in it. */
 export type SummaryTime = {
@@ -15092,7 +15132,7 @@ export interface Ops {
   before: (AskedElsewhere)[];
   said?: SaidAlready | null;
 } };
-  /** Gives a correction another text, also where it is kept. In the guidance of a repository that is another pull request. Needs the right to change that place, or to have proposed it if nobody agreed yet. */
+  /** Gives a correction another text, also where it is kept and in what was put right because of it. In the guidance of a repository that is another pull request. Needs the right to change that place, or to have proposed it if nobody agreed yet. */
   "corrections.change": { input: {
   correction: string;
   text: string;
@@ -15114,6 +15154,8 @@ export interface Ops {
   untrusted: boolean;
   /** An earlier correction that says much the same, and holds. */
   again?: string | null;
+  /** What the agent had taken for granted and is wrong, in its words, if that is what was corrected. */
+  guess?: string | null;
   kept?: Kept | null;
   ended?: CorrectionEnded | null;
   state: CorrectionState;
@@ -15167,6 +15209,8 @@ export interface Ops {
   untrusted: boolean;
   /** An earlier correction that says much the same, and holds. */
   again?: string | null;
+  /** What the agent had taken for granted and is wrong, in its words, if that is what was corrected. */
+  guess?: string | null;
   kept?: Kept | null;
   ended?: CorrectionEnded | null;
   state: CorrectionState;
@@ -15221,6 +15265,8 @@ export interface Ops {
   untrusted: boolean;
   /** An earlier correction that says much the same, and holds. */
   again?: string | null;
+  /** What the agent had taken for granted and is wrong, in its words, if that is what was corrected. */
+  guess?: string | null;
   kept?: Kept | null;
   ended?: CorrectionEnded | null;
   state: CorrectionState;
@@ -15285,6 +15331,8 @@ export interface Ops {
   untrusted: boolean;
   /** An earlier correction that says much the same, and holds. */
   again?: string | null;
+  /** What the agent had taken for granted and is wrong, in its words, if that is what was corrected. */
+  guess?: string | null;
   kept?: Kept | null;
   ended?: CorrectionEnded | null;
   state: CorrectionState;
@@ -15341,6 +15389,81 @@ export interface Ops {
   untrusted: boolean;
   /** An earlier correction that says much the same, and holds. */
   again?: string | null;
+  /** What the agent had taken for granted and is wrong, in its words, if that is what was corrected. */
+  guess?: string | null;
+  kept?: Kept | null;
+  ended?: CorrectionEnded | null;
+  state: CorrectionState;
+  /** Where it can be kept, the narrowest place first, and which agents it would reach there. */
+  choices: (CorrectionChoice)[];
+  /** Someone said much the same before, so that did not work. */
+  before?: Before | null;
+  /** Others that hold or are proposed for the same agent and seem to say the opposite. */
+  against: (string)[];
+  /** How many runs began with it, and the latest of them that you can read. */
+  given: number;
+  runs: (string)[];
+  /** If it is kept for a team or for everyone. */
+  reach?: Reach | null;
+  /** If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews or when they opened a ticket again. */
+  helped?: Helped | null;
+  /** How often people had to say much the same again since. */
+  again_since: number;
+} };
+  /** Everything you can see that takes the same for granted: merged changes, open pull requests, tickets that agents hold, and what agents remember. Ask with the work and its guess before you say what is right, or with the correction to see what came of each. */
+  "corrections.same_belief": { input: {
+  /** Where it was taken for granted, such as `pull:12`. Leave it out if you give a correction. */
+  about?: string | null;
+  /** What was taken for granted there, word for word. */
+  guess?: string | null;
+  /** Instead of both: a correction that says what is right. */
+  correction?: string | null;
+}; output: {
+  /** What you asked about first. For a correction, what was put right already has `came`. */
+  items: (RestsOnIt)[];
+  /** More rests on it, and you cannot see what. */
+  unseen: boolean;
+  /** Not everything was looked through. */
+  cut: boolean;
+  /** Where the correction can be kept for all that begins later. Empty if you asked with a correction. */
+  choices: (CorrectionChoice)[];
+} };
+  /** Says once what holds instead of something that agents took for granted. Of what you choose, merged changes are repaired by the agents that made them, open pull requests go back to their authors, tickets that agents hold ask for it, and agents remember it instead. It can be kept for all that begins later. Needs write access to each. */
+  "corrections.set_right": { input: {
+  /** Where it was taken for granted, such as `pull:12`. Leave it out if you give a correction. */
+  about?: string | null;
+  /** What was taken for granted there, word for word. */
+  guess?: string | null;
+  /** What holds instead, as you would tell an agent. With a correction, the text that you read there: it is refused if that says something else by now. */
+  text?: string | null;
+  /** Instead of `about` and `guess`: a correction that says it already. Then more is put right because of it. */
+  correction?: string | null;
+  /** What to put right, as `corrections.same_belief` names it. */
+  work: (string)[];
+  /** Where to keep it for all that begins later: one of the `choices`. If left out, it can be chosen afterwards. */
+  keep?: KeptAt | null;
+  /** The team of that choice, if it is for one. */
+  team?: string | null;
+}; output: {
+  id: string;
+  /** The agent that was corrected. */
+  agent: string;
+  /** What it was corrected about, such as `pull:12`, `run:k3f9`, `message:k3f9` or `flag:k3f9`. */
+  about: string;
+  /** Where that is. Only those who can read it see the correction. */
+  place: Scope;
+  /** The run that was corrected, if it is known. */
+  run?: string | null;
+  /** What should hold from now on, exactly as the agent will read it. */
+  text: string;
+  by: Author;
+  at: number;
+  /** Whoever said it cannot change anything there, so it is only a proposal from outside. */
+  untrusted: boolean;
+  /** An earlier correction that says much the same, and holds. */
+  again?: string | null;
+  /** What the agent had taken for granted and is wrong, in its words, if that is what was corrected. */
+  guess?: string | null;
   kept?: Kept | null;
   ended?: CorrectionEnded | null;
   state: CorrectionState;
@@ -25571,6 +25694,23 @@ export interface Ops {
   /** The identifiers of the tickets that were given a name. */
   names: Record<string, string>;
 } };
+  /** What stands against giving a ticket to an agent now: that it is only a title, that someone already has one that asks for the same, or that no agent can do it and why. And the agents of the team, with what each lacks for it and how many tickets each has already. */
+  "tickets.before_giving": { input: {
+  ticket: string;
+}; output: {
+  /** It has nothing but a title: no description, no criteria, no ticket above it and no answered question. An agent would have to guess what is meant. Comments do not count. */
+  only_title: boolean;
+  /** Another open ticket that someone has and that has nearly the same title. If this is given too, the same is done twice. Link the two if both are needed, or close one as a duplicate. */
+  same_as?: SameAs | null;
+  /** There is such a ticket in a place that you cannot see. */
+  same_unseen?: boolean;
+  /** What keeps every agent of the team that is not paused from doing it, if none can. */
+  nobody?: Lacks | null;
+  /** Agents of the team that could do it and are paused, if no other can. Let one go on instead of looking for another. */
+  paused?: (string)[];
+  /** The agents that take tickets of the team: first those that lack nothing, and of those first whoever has the least to do. */
+  agents: (AgentForTicket)[];
+} };
   /** The tickets whose cause is this merged pull request, as someone said or because taking it back closes them. Also names the other changes that rest on the same guess. */
   "tickets.brought_by": { input: {
   /** The number of a pull request. */
@@ -25580,7 +25720,7 @@ export interface Ops {
   tickets: (string)[];
   /** Once something speaks against it, because it brought one of these or is being taken back: the other changes whose author assumed the same. They may be wrong in the same way. */
   same_guess?: (SameGuess)[];
-  /** There are more of those that you cannot see. */
+  /** There are more of those that you cannot see. Nothing says so of what is in a private place. */
   same_guess_unseen?: boolean;
 } };
   /** Adds to what an agent can do, or takes something away, in the words that tickets have in `needs`. Where Plumbline chooses which agent gets a ticket, only one that can do all that the ticket needs gets it. The agent itself, whoever answers for it, and whoever manages the organization can say so. */
@@ -26454,6 +26594,8 @@ export interface Ops {
   next: string;
   /** What was taken for granted because nobody had said. */
   assumed?: (string)[];
+  /** What of that a person said is wrong since. What holds instead stands among the acceptance criteria, or with why the ticket was opened again. */
+  wrong?: (string)[];
   origin: Origin;
 } };
   /** The notes on a ticket, latest first. The first says where the work stands now. */
@@ -28776,7 +28918,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "connections.services": { title: "Services to connect", about: "The outside services that can be connected, what each needs, and which tools agents then have.", query: true, destructive: false, needs: [], fields: {} },
   "connections.try_again": { title: "Try it now", about: "Lets one of the tasks that wait for a connected service try it now. If it works, all of them go on.", query: false, destructive: false, needs: ["connection"], fields: {"connection":"text"} },
   "corrections.asked_before": { title: "What you asked for before", about: "Whether you asked for much the same in your reviews of other changes by agents, or when you opened tickets of theirs again, and whether a correction says it already. To say it once for all of them, use corrections.propose. It goes by the words, so it can miss some and be wrong.", query: true, destructive: false, needs: ["about"], fields: {"about":"text"} },
-  "corrections.change": { title: "Change a correction", about: "Gives a correction another text, also where it is kept. In the guidance of a repository that is another pull request. Needs the right to change that place, or to have proposed it if nobody agreed yet.", query: false, destructive: false, needs: ["correction","text"], fields: {"correction":"text","text":"text"} },
+  "corrections.change": { title: "Change a correction", about: "Gives a correction another text, also where it is kept and in what was put right because of it. In the guidance of a repository that is another pull request. Needs the right to change that place, or to have proposed it if nobody agreed yet.", query: false, destructive: false, needs: ["correction","text"], fields: {"correction":"text","text":"text"} },
   "corrections.earlier": { title: "Finished before a correction", about: "Tickets that agents finished and pull requests of theirs that merged in the 28 days before they heard a correction, and that name what it is about, so they may have the same fault. It goes by words: in the title, in what the agent said, and in the lines that a pull request added and that are still there. So it can miss some and be wrong. Have those that are wrong done again with corrections.redo.", query: true, destructive: false, needs: ["correction"], fields: {"correction":"text"} },
   "corrections.get": { title: "Correction", about: "One correction: its exact text, where it can be kept and which agents it would reach there, or where it is kept and which runs were given it.", query: true, destructive: false, needs: ["correction"], fields: {"correction":"text"} },
   "corrections.heard": { title: "Say which corrections you read", about: "Says that you read these corrections of `corrections.mine`, so that people see whom they reached. With MCP this happens by itself.", query: false, destructive: false, needs: ["corrections"], fields: {"corrections":"texts"} },
@@ -28786,6 +28928,8 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "corrections.propose": { title: "Correct an agent for good", about: "Says what an agent should do from now on, because of something it did. Answers with where that can be kept and which agents it would reach there. Nothing changes until someone who may change that place agrees with corrections.keep.", query: false, destructive: false, needs: ["about","text"], fields: {"about":"text","text":"text"} },
   "corrections.redo": { title: "Have it done again", about: "Has the agents that did this work do it again, with the text of a correction as the reason. A finished ticket is opened again, and so is the ticket that a merged pull request was made for. For pull requests without one, each agent gets one new ticket in a repository. Answers with what is left of corrections.earlier. Needs write access to each ticket, or to a team of the agent.", query: false, destructive: false, needs: ["correction","work"], fields: {"correction":"text","work":"texts"} },
   "corrections.retire": { title: "Retire a correction", about: "Ends a correction, with a reason, and takes it out where it is kept. In the guidance of a repository that is a pull request. Also declines one that nobody agreed to yet. It stays on record.", query: false, destructive: false, needs: ["correction","why"], fields: {"correction":"text","why":"text"} },
+  "corrections.same_belief": { title: "What rests on the same guess", about: "Everything you can see that takes the same for granted: merged changes, open pull requests, tickets that agents hold, and what agents remember. Ask with the work and its guess before you say what is right, or with the correction to see what came of each.", query: true, destructive: false, needs: [], fields: {"about":"text","guess":"text","correction":"text"} },
+  "corrections.set_right": { title: "Say what is right, everywhere", about: "Says once what holds instead of something that agents took for granted. Of what you choose, merged changes are repaired by the agents that made them, open pull requests go back to their authors, tickets that agents hold ask for it, and agents remember it instead. It can be kept for all that begins later. Needs write access to each.", query: false, destructive: false, needs: ["work"], fields: {"about":"text","guess":"text","text":"text","correction":"text","work":"texts","keep":"json","team":"text"} },
   "customers.ask": { title: "Record a request", about: "Records what a customer asks for, how much it matters to them and where they said it, and links it to tickets and goals. Those show how many customers want them.", query: false, destructive: false, needs: ["customer","text","matters","said_in"], fields: {"request":"text","customer":"text","text":"text","matters":"text","said_in":"text","link":"text","about":"texts"} },
   "customers.create_ticket": { title: "New ticket for a request", about: "Creates a ticket for what a customer asks for, and links the request to it, so whoever is in touch with them hears when it is done. In a team where you cannot write it waits in triage.", query: false, destructive: false, needs: ["request","team","title"], fields: {"request":"text","team":"text","title":"text","description":"text"} },
   "customers.get": { title: "Customer", about: "Everything a customer asked for, what it is about, and the messages to them.", query: true, destructive: false, needs: ["customer"], fields: {"customer":"text"} },
@@ -29245,6 +29389,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.abilities": { title: "What an agent can do", about: "What an agent is said to be able to do, and the services that it can use. Tickets that need anything else do not go to it by themselves.", query: true, destructive: false, needs: ["member"], fields: {"member":"text"} },
   "tickets.accept": { title: "Accept text", about: "Says that a ticket's text, exactly as it is now, can be relied on, although it came from outside. Runs that read it may then use secrets. Takes a person with write access.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
   "tickets.apply": { title: "Change many tickets", about: "Creates, edits and links up to 500 tickets in one request. Either all of it happens or none of it. Give a new ticket a name to link others to it, as $name.", query: false, destructive: false, needs: ["changes"], fields: {"team":"text","changes":"json"} },
+  "tickets.before_giving": { title: "Before you give it", about: "What stands against giving a ticket to an agent now: that it is only a title, that someone already has one that asks for the same, or that no agent can do it and why. And the agents of the team, with what each lacks for it and how many tickets each has already.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
   "tickets.brought_by": { title: "What a change brought", about: "The tickets whose cause is this merged pull request, as someone said or because taking it back closes them. Also names the other changes that rest on the same guess.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "tickets.can_do": { title: "Say what an agent can do", about: "Adds to what an agent can do, or takes something away, in the words that tickets have in `needs`. Where Plumbline chooses which agent gets a ticket, only one that can do all that the ticket needs gets it. The agent itself, whoever answers for it, and whoever manages the organization can say so.", query: false, destructive: false, needs: ["member"], fields: {"member":"text","add":"texts","remove":"texts"} },
   "tickets.cancel": { title: "Cancel ticket", about: "Closes a ticket without doing it. Whoever waits on it is told. An agent that works on it stops, and what it wrote down and pushed stays.", query: false, destructive: false, needs: ["ticket","reason"], fields: {"ticket":"text","reason":"text","epoch":"json"} },

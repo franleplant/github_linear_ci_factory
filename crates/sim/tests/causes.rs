@@ -203,6 +203,36 @@ fn what_merged_lately_counts_where_nobody_says_what_went_out_and_the_same_guess_
         rests.as_array().unwrap().iter().map(|g| (g["pull"].as_str().unwrap(), g["merged"] == true)).collect();
     assert_eq!(rests, [(of(3).as_str(), false), (of(1).as_str(), true)]);
 
+    // The same agent does the same elsewhere. Whoever cannot see that hears that there is more, unless it is private.
+    let gus = s.ok("access.add_member", json!({ "name": "Gus", "kind": "person", "role": "guest" }));
+    let guest = Actor::member(gus["id"].as_str().unwrap(), "api");
+    for place in [format!("repo:{repo}"), "team:core".into()] {
+        s.ok("access.give", json!({ "place": place, "to": { "member": gus["id"] }, "level": "read" }));
+    }
+    let other = s.ok("code.create", json!({ "name": "books" }))["id"].as_str().unwrap().to_owned();
+    let write = json!({ "place": format!("repo:{other}"), "to": { "member": ada.member }, "level": "write" });
+    s.ok("access.give", write);
+    let add = |path: &str| json!([{ "do": "add", "path": path, "text": "One\n" }]);
+    let first = json!({ "repo": other, "message": "Begin", "changes": add("README.md") });
+    let base = s.ok("code.edit", first)["commit"].clone();
+    let new = json!({ "repo": other, "from": base, "new_branch": "sums", "message": "Sums", "changes": add("sums") });
+    s.l.ask(&ada, "code.edit", new).unwrap();
+    let unsure = json!({ "assumed": ["Prices are whole pesos, so the cents can go."] });
+    let new =
+        json!({ "repo": other, "branch": "sums", "title": "Add up the books", "description": "D", "unsure": unsure });
+    s.l.ask(&ada, "pulls.create", new).unwrap();
+    let to_guest = |s: &mut Shop| {
+        let of = json!({ "pull": made[0] });
+        let b = s.l.ask(&guest, "tickets.brought_by", of).unwrap();
+        (b["same_guess"].as_array().map_or(0, Vec::len), b.get("same_guess_unseen").is_some())
+    };
+    assert_eq!(brought(&mut s)["same_guess"].as_array().unwrap().len(), 3);
+    s.ok("code.set_visibility", json!({ "repo": other, "visibility": "organization", "confirm": "books" }));
+    assert_eq!(to_guest(&mut s), (2, true));
+    s.ok("code.set_visibility", json!({ "repo": other, "visibility": "private", "confirm": "books" }));
+    assert_eq!(to_guest(&mut s), (2, false));
+    s.ok("pulls.close", json!({ "pull": made[3] + 1 }));
+
     // What a person confirmed is no guess any more, and what was taken back needs no second look.
     s.ok("pulls.settle_assumption", json!({ "pull": made[3], "n": 1 }));
     let back = s.ok("pulls.revert", json!({ "pull": made[1], "reason": "The same." }))["pull"].clone();

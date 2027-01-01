@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-863 views and actions. 803 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+866 views and actions. 806 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -21,7 +21,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Delete organization | access | `access_delete_organization` | `plumbline access delete-organization` |
 | Why can they do this? | access | `access_explain` | `plumbline access explain` |
 | Follow a group | access | `access_follow_group` | `plumbline access follow-group` |
-| Give access | access, everywhere | `access_give` | `plumbline access give` |
+| Give access | access, everywhere, tickets | `access_give` | `plumbline access give` |
 | Groups of the identity provider | access | `access_groups` | `plumbline access groups` |
 | Hand over agents | access | `access_hand_over` | `plumbline access hand-over` |
 | What is held up | access | `access_held_up` | `plumbline access held-up` |
@@ -377,6 +377,8 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Correct an agent for good | agents | `corrections_propose` | `plumbline corrections propose` |
 | Have it done again | agents | `corrections_redo` | `plumbline corrections redo` |
 | Retire a correction | agents | `corrections_retire` | `plumbline corrections retire` |
+| What rests on the same guess | agents | `corrections_same_belief` | `plumbline corrections same-belief` |
+| Say what is right, everywhere | agents | `corrections_set_right` | `plumbline corrections set-right` |
 
 ## customers
 
@@ -892,7 +894,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Set review aside | pulls | `pulls_set_aside_review` | `plumbline pulls set-aside-review` |
 | Share reviews in a team | pulls | `pulls_set_team_reviews` | `plumbline pulls set-team-reviews` |
 | Set policy for merging without a person | agents, code | `pulls_set_unattended` | `plumbline pulls set-unattended` |
-| Settle assumption | pulls | `pulls_settle_assumption` | `plumbline pulls settle-assumption` |
+| Settle assumption | agents, pulls | `pulls_settle_assumption` | `plumbline pulls settle-assumption` |
 | Settle conflicts | pulls | `pulls_settle_conflicts` | `plumbline pulls settle-conflicts` |
 | Stack | pulls | `pulls_stack` | `plumbline pulls stack` |
 | Suggest reviewers | pulls | `pulls_suggest_reviewers` | `plumbline pulls suggest-reviewers` |
@@ -1101,6 +1103,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | What an agent can do | agents | `tickets_abilities` | `plumbline tickets abilities` |
 | Accept text | tickets | `tickets_accept` | `plumbline tickets accept` |
 | Change many tickets | tickets | `tickets_apply` | `plumbline tickets apply` |
+| Before you give it | tickets | `tickets_before_giving` | `plumbline tickets before-giving` |
 | What a change brought | pulls | `tickets_brought_by` | `plumbline tickets brought-by` |
 | Say what an agent can do | agents | `tickets_can_do` | `plumbline tickets can-do` |
 | Cancel ticket | tickets | `tickets_cancel` | `plumbline tickets cancel` |
@@ -1146,7 +1149,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Take over | tickets | `tickets_take_over` | `plumbline tickets take-over` |
 | Remove link | tickets | `tickets_unlink` | `plumbline tickets unlink` |
 | Edit ticket | agents, tickets | `tickets_update` | `plumbline tickets update` |
-| Who can do it | agents, tickets | `tickets_who_can` | `plumbline tickets who-can` |
+| Who can do it | agents | `tickets_who_can` | `plumbline tickets who-can` |
 | Why not ready | tickets | `tickets_why` | `plumbline tickets why` |
 
 ## trace
@@ -1289,9 +1292,10 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Remove branch rule. Ends a rule, with a reason. The branches it covered can then change without it. What it said stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`.
 - Set branch rule. Adds a rule for branches, or changes one, with a reason. All rules that cover a branch apply together. Only a person can do this. Anyone else can propose it with `rules.propose`.
 - Take over repository. Brings a repository here from another organization, with the code that someone who manages it there gave you. You manage it, and only those you invite see it. Its workflows start only once someone accepts them. Look at code.arrivals to see when it is here.
-- Change a correction. Gives a correction another text, also where it is kept. In the guidance of a repository that is another pull request. Needs the right to change that place, or to have proposed it if nobody agreed yet.
+- Change a correction. Gives a correction another text, also where it is kept and in what was put right because of it. In the guidance of a repository that is another pull request. Needs the right to change that place, or to have proposed it if nobody agreed yet.
 - Keep a correction. Agrees to exactly this text and puts it where you say: what the agent remembers, its instructions, for every agent of a team or of the organization, or the guidance of a repository, which opens a pull request. Needs the right to change that place.
 - Retire a correction. Ends a correction, with a reason, and takes it out where it is kept. In the guidance of a repository that is a pull request. Also declines one that nobody agreed to yet. It stays on record.
+- Say what is right, everywhere. Says once what holds instead of something that agents took for granted. Of what you choose, merged changes are repaired by the agents that made them, open pull requests go back to their authors, tickets that agents hold ask for it, and agents remember it instead. It can be kept for all that begins later. Needs write access to each.
 - Let a workflow write to customers. Allows a workflow to send messages to customers without a person looking at each, or no longer. Everything it sends is on the customer's page.
 - Set a standing answer. Says yes in advance to a kind of question, within limits: which action, where, how much, and until when. Questions that would do exactly that are then settled without asking anyone, each one is recorded, and the run that asked is held to the limits. Changing one ends what it let runs do so far. An agent that works from outside has no run to hold, so its questions go to a person.
 - Approve deployment. Approves or refuses exactly this deployment: its version, its target, and the parts it goes out in.

@@ -1,3 +1,4 @@
+use crate::belief::{PutRight, Resting, RestsOnIt};
 use crate::earlier::{Found, Look};
 use kernel::record::index;
 use kernel::*;
@@ -60,6 +61,9 @@ pub struct Correction {
     pub untrusted: bool,
     /// An earlier correction that says much the same, and holds.
     pub again: Option<String>,
+    /// What the agent had taken for granted and is wrong, in its words, if that is what was corrected.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guess: Option<String>,
     pub kept: Option<Kept>,
     pub ended: Option<Ended>,
 }
@@ -248,4 +252,17 @@ pub struct Places {
     pub tell: fn(&mut Tx, agent: &str, text: &str) -> Result<bool, Fault>,
     /// The run that began with this event, if it did.
     pub start: fn(&View, &Event) -> Result<Option<Start>, Fault>,
+    /// What was taken for granted in this work, as far as the actor may know it.
+    pub believed: fn(&View, about: &str) -> Result<Vec<String>, Fault>,
+    /// What takes the same for granted and nobody put right yet, this work first.
+    pub resting: fn(&View, about: &str, guess: &str) -> Result<Resting, Fault>,
+    /// Has all of this put right, each where it is, as the actor, whose rights there decide. Gives
+    /// the ticket of each merged change.
+    pub put_right: fn(&mut Tx, &Correction, &[RestsOnIt]) -> Tickets,
+    /// Gives what was put right the new text in place of the old one, where the actor may write.
+    pub reword: fn(&mut Tx, &Correction, &PutRight, new: &str) -> Result<(), Fault>,
+    /// What became of it, if the actor can see it.
+    pub came: fn(&View, &Correction, &PutRight) -> Result<Option<RestsOnIt>, Fault>,
+    /// Whether the actor may be told that there is something here, without what.
+    pub may_know_of: fn(&View, about: &str) -> Result<bool, Fault>,
 }

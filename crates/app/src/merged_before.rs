@@ -122,7 +122,7 @@ pub fn merged(v: &View, c: &Correction, who: &BTreeSet<String>, since: u64, look
         }
         // The title is shown anyway.
         let said = said.filter(|s| line.is_none() && *s != p.title).map(|s| chat::text::excerpt(s, 160));
-        let way = way(v, c, &p)?;
+        let way = way(v, team_of(c), &p)?;
         if matches!(way, Some(Way::Open { .. })) {
             continue;
         }
@@ -143,8 +143,16 @@ enum Way {
     /// It was made for none, so there is a new one in this team.
     New { team: String, agent: Option<String> },
 }
+/// The team that it is for, where a new ticket belongs.
+fn team_of(c: &Correction) -> Option<String> {
+    c.kept.as_ref().filter(|k| k.at == KeptAt::Team).and_then(|k| k.team.clone())
+}
+/// Whether this person can have this merged change repaired.
+pub fn can_repair(v: &View, p: &Pull) -> Result<bool, Fault> {
+    Ok(crate::exchanges::is_agent(v, &p.author.member)? && way(v, None, p)?.is_some())
+}
 /// How this person can have it done again. `None` if there is no team where they and the agent both work.
-fn way(v: &View, c: &Correction, p: &Pull) -> Result<Option<Way>, Fault> {
+fn way(v: &View, kept: Option<String>, p: &Pull) -> Result<Option<Way>, Fault> {
     let agent = &p.author.member;
     let active = v.as_system("only whether the agent is still there", |v| {
         Ok(v.get::<Member>(agent)?.is_some_and(|m| m.active))
@@ -163,7 +171,6 @@ fn way(v: &View, c: &Correction, p: &Pull) -> Result<Option<Way>, Fault> {
             return Ok(Some(Way::Again { ticket: t.id, same_agent }));
         }
     }
-    let kept = c.kept.as_ref().filter(|k| k.at == KeptAt::Team).and_then(|k| k.team.clone());
     for team in kept.into_iter().chain(v.teams_of(agent)?) {
         let does = v.as_system("whether the agent can work on tickets of this team", |v| {
             Ok(v.level_for(&Actor::member(agent, "run"), &Scope::team(&team))? >= Level::Write)
@@ -192,7 +199,7 @@ pub fn repair(tx: &mut Tx, c: &Correction, work: &[&str]) -> Result<Vec<(String,
         let Some(p) = p.filter(|_| is_agents) else {
             return Err(Fault::not_found("merged pull request of an agent with that name. Give one such as pull:12"));
         };
-        match way(tx, c, &p)? {
+        match way(tx, team_of(c), &p)? {
             Some(Way::Open { ticket }) => given.push((p.subject(), ticket)),
             Some(Way::Again { ticket, same_agent }) => {
                 let why = Some(c.text.clone());

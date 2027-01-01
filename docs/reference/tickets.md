@@ -138,6 +138,41 @@ It answers:
 plumbline tickets apply '[{"create": {"name": "form", "title": "Change the form"}}, {"create": {"title": "Announce it", "blocked_by": ["$form"]}}]' --team core
 ```
 
+## Before you give it
+
+What stands against giving a ticket to an agent now: that it is only a title, that someone already has one that asks for the same, or that no agent can do it and why. And the agents of the team, with what each lacks for it and how many tickets each has already.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `tickets_before_giving` |
+| Command line | `plumbline tickets before-giving` |
+| API | `POST /api/v1/ORGANIZATION/tickets.before_giving` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `only_title` | yes or no | It has nothing but a title: no description, no criteria, no ticket above it and no answered question. An agent would have to guess what is meant. Comments do not count. |
+| `same_as` | {ticket, title, with} | Optional. Another open ticket that someone has and that has nearly the same title. If this is given too, the same is done twice. Link the two if both are needed, or close one as a duplicate. |
+| `same_unseen` | yes or no | Optional. There is such a ticket in a place that you cannot see. |
+| `nobody` | {needs, repositories, gave_up} | Optional. What keeps every agent of the team that is not paused from doing it, if none can. |
+| `paused` | list of text | Optional. Agents of the team that could do it and are paused, if no other can. Let one go on instead of looking for another. |
+| `agents` | list of {agent, needs, repositories, gave_up, has} | The agents that take tickets of the team: first those that lack nothing, and of those first whoever has the least to do. |
+
+```sh
+plumbline tickets before-giving $SIGN
+```
+
 ## What a change brought
 
 The tickets whose cause is this merged pull request, as someone said or because taking it back closes them. Also names the other changes that rest on the same guess.
@@ -164,7 +199,7 @@ It answers:
 |---|---|---|
 | `tickets` | list of text | Such as `ticket:k3f9`, as far as you may see them. |
 | `same_guess` | list of {pull, title, by, assumed, merged} | Optional. Once something speaks against it, because it brought one of these or is being taken back: the other changes whose author assumed the same. They may be wrong in the same way. |
-| `same_guess_unseen` | yes or no | Optional. There are more of those that you cannot see. |
+| `same_guess_unseen` | yes or no | Optional. There are more of those that you cannot see. Nothing says so of what is in a private place. |
 
 ```sh
 plumbline tickets brought-by $PULL
@@ -780,7 +815,7 @@ It answers:
 | `pulls` | list of {id, scope, title, branch, state, needs_work, counts, closes, after, waiting_since, given_back_at, merged} | Pull requests that close it. |
 | `branches` | list of {repo, branch, by, at} | Optional. Branches named after it that were pushed, and that nobody has opened a pull request for. |
 | `steps` | list of {parent, team, ticket, title, category, outcome, removed_at} | What is left of temporary tickets that were removed. |
-| `note` | {ticket, team, seq, at, author, progress, findings, next, assumed, origin} | Optional. The latest note for whoever works on it next. |
+| `note` | {ticket, team, seq, at, author, progress, findings, next, assumed, wrong, origin} | Optional. The latest note for whoever works on it next. |
 | `compact` | yes or no | It was closed long ago, and only its summary is here. Ask with `full` for the original. |
 | `done_without_support` | yes or no | Done, although not all of its criteria are supported by evidence. |
 | `word` | {by, left, shown, on_word, last} | Optional. An agent finished it. What it said at the end, and what there is of its work. |
@@ -832,7 +867,7 @@ It answers:
 | `pulls` | list of {id, scope, title, branch, state, needs_work, counts, closes, after, waiting_since, given_back_at, merged} | Pull requests that close it. |
 | `branches` | list of {repo, branch, by, at} | Optional. Branches named after it that were pushed, and that nobody has opened a pull request for. |
 | `steps` | list of {parent, team, ticket, title, category, outcome, removed_at} | What is left of temporary tickets that were removed. |
-| `note` | {ticket, team, seq, at, author, progress, findings, next, assumed, origin} | Optional. The latest note for whoever works on it next. |
+| `note` | {ticket, team, seq, at, author, progress, findings, next, assumed, wrong, origin} | Optional. The latest note for whoever works on it next. |
 | `compact` | yes or no | It was closed long ago, and only its summary is here. Ask with `full` for the original. |
 | `done_without_support` | yes or no | Done, although not all of its criteria are supported by evidence. |
 | `word` | {by, left, shown, on_word, last} | Optional. An agent finished it. What it said at the end, and what there is of its work. |
@@ -1323,6 +1358,7 @@ It answers:
 | `findings` | text | What was learned, including what did not work. |
 | `next` | text | What to do next. |
 | `assumed` | list of text | Optional. What was taken for granted because nobody had said. |
+| `wrong` | list of text | Optional. What of that a person said is wrong since. What holds instead stands among the acceptance criteria, or with why the ticket was opened again. |
 | `origin` | {hash, untrusted} |  |
 
 ```sh
@@ -1352,7 +1388,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {ticket, team, seq, at, author, progress, findings, next, assumed, origin} |  |
+| `items` | list of {ticket, team, seq, at, author, progress, findings, next, assumed, wrong, origin} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh

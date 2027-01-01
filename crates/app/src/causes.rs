@@ -1,8 +1,9 @@
 //! Which versions reached people before something was reported, and which change in them is the likely
 //! cause. See `tickets::cause`.
 
+use crate::beliefs::{self, assumed};
 use ::code::releases::Release;
-use ::pulls::doubts::{self, DoubtKind};
+use ::pulls::doubts;
 use ::pulls::{Pull, State};
 use kernel::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -21,8 +22,6 @@ const REPOSITORIES: usize = 50;
 /// What merged so long before counts where nobody says when people got it, and so many changes of a repository.
 const RECENT: u64 = 14 * 24 * 3_600_000;
 const MERGED: usize = 50;
-/// So many changes of a repository, and of an author, are looked through for the same guess, the open and the closed.
-const LOOKED_AT: usize = 100;
 
 pub fn causes() -> Causes {
     Causes { went_out, change, taken_back, same_guess, settled }
@@ -31,7 +30,7 @@ pub fn causes() -> Causes {
 fn number(subject: &str) -> Option<u64> {
     subject.strip_prefix("pull:")?.parse().ok()
 }
-fn reverts(v: &View, pull: u64) -> Result<Vec<Pull>, Fault> {
+pub(crate) fn reverts(v: &View, pull: u64) -> Result<Vec<Pull>, Fault> {
     let mut all = v.by::<Pull>("reverts", &(pull,), None, 100)?.items;
     all.retain(|r| r.state != State::Closed);
     Ok(all)
@@ -72,48 +71,26 @@ fn settled(v: &View, pull: u64) -> Result<Vec<String>, Fault> {
     Ok(all.flat_map(|r| r.closes).collect())
 }
 
-/// What its author assumed and nobody confirmed or corrected, as far as the reader may know it.
-fn assumed(v: &View, p: &Pull) -> Result<Vec<String>, Fault> {
-    let known = doubts::all(v, p.id)?;
-    let end = doubts::at_end(v, p, &known)?;
-    let open = known.into_iter().filter(|d| d.kind == DoubtKind::Assumed && d.settled.is_none());
-    Ok(open.map(|d| d.text).chain(end.assumed).collect())
-}
 fn same_guess(v: &View, pull: u64) -> Result<Alike, Fault> {
     let Some(p) = v.get::<Pull>(&pull)? else { return Ok(Alike::default()) };
-    let guesses = assumed(v, &p)?;
+    let mut guesses = assumed(v, &p)?;
+    // What a person said is wrong here may still be assumed elsewhere.
+    let wrong = |d: &doubts::Doubt| d.settled.as_ref().is_some_and(|s| s.correction.is_some()) && d.about.is_none();
+    guesses.extend(doubts::all(v, p.id)?.into_iter().filter(wrong).map(|d| d.text));
     if guesses.is_empty() {
         return Ok(Alike::default());
     }
-    let seen = resting_on(v, &p, &guesses)?;
-    let all = v.as_system("only whether there are more", |v| Ok(resting_on(v, &p, &guesses)?.len()))?;
-    Ok(Alike { more: all > seen.len(), seen })
-}
-fn resting_on(v: &View, p: &Pull, guesses: &[String]) -> Result<Vec<SameGuess>, Fault> {
-    let of = |text: &str| tickets::memory::words(text);
-    let guesses: Vec<BTreeSet<String>> = guesses.iter().map(|g| of(g)).collect();
-    let same = |text: &str| {
-        let words = of(text);
-        let b: Vec<&str> = words.iter().map(String::as_str).collect();
-        guesses.iter().any(|g| rules::fleet::alike(&g.iter().map(String::as_str).collect::<Vec<_>>(), &b))
+    let same = beliefs::Alike::to(&guesses);
+    let (seen, _) = beliefs::changes(v, &p, &same, assumed)?;
+    // What an agent said where the reader may know nothing of its run stays there, so only what stands on the other
+    // change itself counts.
+    let (all, _) =
+        v.as_system("only whether there are more", |v| beliefs::changes(v, &p, &same, beliefs::assumed_on_it))?;
+    let one = |(o, text): (Pull, String)| {
+        let (pull, merged) = (o.subject(), o.landed.is_some());
+        SameGuess { pull, title: o.title, by: o.author, assumed: text, merged }
     };
-    let mut near: BTreeMap<u64, Pull> = BTreeMap::new();
-    for closed in [false, true] {
-        let here = v.by::<Pull>("repo", &(&p.repo, closed), None, LOOKED_AT)?.items;
-        let theirs = v.by::<Pull>("author", &(&p.author.member, closed), None, LOOKED_AT)?.items;
-        near.extend(here.into_iter().chain(theirs).map(|o| (o.id, o)));
-    }
-    let mut found = Vec::new();
-    for o in near.into_values().rev().filter(|o| o.id != p.id && o.state != State::Closed && o.reverts.is_none()) {
-        let Some(text) = assumed(v, &o)?.into_iter().find(|a| same(a)) else { continue };
-        // What is taken back already needs no second look.
-        if reverts(v, o.id)?.iter().any(|r| r.landed.is_some()) {
-            continue;
-        }
-        let merged = o.landed.is_some();
-        found.push(SameGuess { pull: o.subject(), title: o.title, by: o.author, assumed: text, merged });
-    }
-    Ok(found)
+    Ok(Alike { more: beliefs::any_unseen(v, &all)?, seen: seen.into_iter().map(one).collect() })
 }
 
 /// Words that say nothing about what a text is about.

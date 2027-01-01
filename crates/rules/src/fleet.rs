@@ -14,6 +14,25 @@ pub fn costs_much(cost: u64, results: u64, usual: u64) -> bool {
     usual > 0 && cost > usual.saturating_mul(MUCH).saturating_mul(if results == 0 { 1 } else { results })
 }
 
+/// For two texts with nearly the same words, which leave out "not": only one of them says it, or they name different
+/// numbers. Then they do not mean the same.
+#[must_use]
+pub fn differs(a: &str, b: &str) -> bool {
+    // A number that only one of them names is mostly an example.
+    let (m, n) = (numbers(a), numbers(b));
+    says_no(a) != says_no(b) || (!m.is_empty() && !n.is_empty() && m != n)
+}
+fn says_no(t: &str) -> bool {
+    const NO: [&str; 9] = ["not", "never", "no", "nobody", "none", "without", "avoid", "stop", "cannot"];
+    let t = t.to_lowercase().replace('\u{2019}', "'");
+    let mut all = t.split(|c: char| !c.is_alphabetic() && c != '\'');
+    all.any(|w| NO.contains(&w) || w.ends_with("n't"))
+}
+fn numbers(t: &str) -> std::collections::BTreeSet<String> {
+    let all = t.split(|c: char| !c.is_ascii_digit() && c != '.');
+    all.map(|n| n.trim_matches('.').to_owned()).filter(|n| !n.is_empty()).collect()
+}
+
 /// Whether two lists of words, each sorted and without repetition, are nearly the same: at least
 /// four of five words in either are in both. Short ones have to be equal.
 #[must_use]

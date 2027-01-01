@@ -6086,6 +6086,104 @@ fn tickets_that_need_a_look_are_named_before_they_are_given_out() {
     assert!([&next, &bare, &checked, &menu].into_iter().all(|t| !left(t)), "{}", team(12 + HOUR));
 }
 
+/// The same for one ticket, before it is given: what stands against it, and what each agent lacks and has already.
+#[test]
+fn what_stands_against_giving_a_ticket_is_said_before() {
+    let o = Org::new().with_a_model();
+    let rosa = o.person("Rosa", Some("manage"));
+    let save = |name: &str| {
+        let text = format!("name = '{name}'\ninstructions = 'Help.'\n{TOOLS}");
+        o.ok(&o.owner, "agents.save", json!({ "text": text }))["agent"]["id"].as_str().unwrap().to_owned()
+    };
+    let (ann, bob) = (save("Ann"), save("Bob"));
+    let new = |title: &str, more: Value| {
+        let mut t = json!({ "team": "core", "title": title, "unrelated": true });
+        t.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        o.at(10, &rosa, "tickets.create", t).unwrap()["id"].as_str().unwrap().to_owned()
+    };
+    let before = |who: &str, t: &str| o.at(20, who, "tickets.before_giving", json!({ "ticket": t })).unwrap();
+    let says = |text: &str| json!({ "description": text });
+    let menu = new("Translate the menu", says("For the tourists."));
+    let bare = new("Fix the website", json!({}));
+    let again = new("Translate the menu", says("Into English."));
+    let sign = new("Draw the sign", json!({ "description": "In blue.", "needs": ["design"] }));
+    // Nobody has the first yet, so nothing stands against either.
+    assert!(before(&rosa, &again)["same_as"].is_null());
+    o.at(11, &rosa, "tickets.give", json!({ "ticket": menu, "agent": ann })).unwrap();
+
+    let x = before(&rosa, &bare);
+    assert_eq!((&x["only_title"], &x["same_as"], &x["nobody"]), (&json!(true), &Value::Null, &Value::Null), "{x}");
+    // Whoever has less to do comes first.
+    let agents: Vec<_> =
+        x["agents"].as_array().unwrap().iter().map(|a| (a["agent"].clone(), a["has"].clone())).collect();
+    let at = |id: &str| agents.iter().position(|a| a.0 == *id).unwrap();
+    assert!(at(&bob) < at(&ann), "{x}");
+    assert_eq!((&agents[at(&bob)].1, &agents[at(&ann)].1), (&Value::Null, &json!(1)));
+
+    let x = before(&rosa, &again);
+    assert_eq!(
+        (&x["only_title"], &x["same_as"]["ticket"], &x["same_as"]["with"]),
+        (&json!(false), &json!(menu), &json!(ann))
+    );
+    assert_eq!(before(&rosa, &sign)["nobody"]["needs"], json!(["design"]));
+    o.at(21, &o.owner, "tickets.can_do", json!({ "member": bob, "add": ["design"] })).unwrap();
+    let x = before(&rosa, &sign);
+    assert_eq!((&x["nobody"], &x["agents"][0]["agent"]), (&Value::Null, &json!(bob)), "{x}");
+    // The only one that can do it is paused. That is said, instead of only that nobody can.
+    o.at(21, &o.owner, "agents.pause", json!({ "agent": bob, "why": "It rests." })).unwrap();
+    let x = before(&rosa, &sign);
+    assert_eq!((&x["nobody"]["needs"], &x["paused"]), (&json!(["design"]), &json!([bob])), "{x}");
+    let free = o.at(21, &rosa, "tickets.free_agents", json!({})).unwrap();
+    let none = free["teams"].as_array().unwrap().iter().flat_map(|t| t["suits_none"].as_array().unwrap().clone());
+    let none: Vec<_> = none.filter(|n| n["ticket"]["id"] == *sign).collect();
+    assert!(none.iter().all(|n| n["paused"] == json!([bob])), "{none:?}");
+    assert!(before(&rosa, &bare).get("paused").is_none(), "another can do that one");
+    o.here(21, &o.owner, "agents.resume", json!({ "agent": bob })).unwrap();
+    assert!(before(&rosa, &sign).get("paused").is_none());
+    // The opposite has nearly the same words.
+    let not = new("Do not translate the menu", says("It is a surprise."));
+    assert!(before(&rosa, &not)["same_as"].is_null());
+    // The ticket itself is not counted among what its agent has.
+    assert!(before(&rosa, &menu)["agents"].as_array().unwrap().iter().all(|a| a.get("has").is_none()));
+
+    // Whoever cannot see the other one is told that there is one, unless that place is private.
+    for (handle, visibility, told) in [("yard", "organization", json!(true)), ("vault", "private", Value::Null)] {
+        o.ok(&o.owner, "access.create_team", json!({ "handle": handle, "name": handle, "visibility": visibility }));
+        let title = format!("Count the spoons of the {handle}");
+        let there = json!({ "team": handle, "title": title, "description": "All.", "unrelated": true });
+        let there = o.at(12, &o.owner, "tickets.create", there).unwrap()["id"].clone();
+        o.at(12, &o.owner, "tickets.claim", json!({ "ticket": there })).unwrap();
+        let here = new(&title, says("All of them."));
+        let x = before(&rosa, &here);
+        let known = x["same_as"]["ticket"] == there;
+        assert!(known || x["same_unseen"] == told, "{handle}: {x}");
+        assert!(!known || handle == "yard", "{x}");
+    }
+
+    // A private one does not keep the other from being mentioned, whichever comes first.
+    let gil = o.ok(&o.owner, "access.add_member", json!({ "name": "Gil", "kind": "person", "role": "guest" }));
+    let gil = gil["id"].as_str().unwrap().to_owned();
+    o.ok(&o.owner, "access.give", json!({ "place": "team:core", "to": { "member": gil }, "level": "write" }));
+    for (title, places) in [
+        ("Polish the forks", vec!["vault", "yard"]),
+        ("Sharpen the knives", vec!["yard", "vault"]),
+        ("Wash the plates", vec!["vault"]),
+    ] {
+        for place in &places {
+            let there = json!({ "team": place, "title": title, "description": "All.", "unrelated": true });
+            let there = o.at(12, &o.owner, "tickets.create", there).unwrap()["id"].clone();
+            o.at(12, &o.owner, "tickets.claim", json!({ "ticket": there })).unwrap();
+        }
+        let x = before(&gil, &new(title, says("All of them.")));
+        let told = if places.contains(&"yard") { json!(true) } else { Value::Null };
+        assert_eq!((&x["same_as"], &x["same_unseen"]), (&Value::Null, &told), "{title}: {x}");
+    }
+
+    // Both are needed: linked, it is not said again.
+    o.at(22, &rosa, "tickets.link", json!({ "ticket": again, "kind": "related_to", "other": menu })).unwrap();
+    assert!(before(&rosa, &again)["same_as"].is_null());
+}
+
 /// A person changes their mind while agents work. Each agent hears of it where it works, or stops, and the person is
 /// not asked about what they did themselves.
 #[test]
@@ -6348,6 +6446,10 @@ fn what_an_agent_left_or_guessed_stands_on_its_pull_request_before_anyone_merges
     // What it said on the pull request itself is there already.
     let page = o.ok(&o.owner, "pulls.get", json!({ "pull": 1 }));
     assert_eq!(page["at_end"], json!({ "left": ["The emails."], "assumed": ["Dots for thousands."] }), "{page}");
+    // Calling it wrong puts these words on the pull request, which is said before.
+    let ask = json!({ "about": "pull:1", "guess": "Dots for thousands." });
+    let rests = o.ok(&o.owner, "corrections.same_belief", ask);
+    assert_eq!((&rests["items"][0]["about"], &rests["items"][0]["shows"]), (&json!("pull:1"), &json!(true)), "{rests}");
     // Only what it really said can be settled, and then the ticket says so and it is asked no more.
     let settle = |said: &str| json!({ "pull": 1, "said": said });
     assert!(o.here(10, &o.owner, "pulls.settle_assumption", settle("Commas.")).is_err());

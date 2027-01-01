@@ -20,6 +20,7 @@ macro_rules! operation {
 
 mod against;
 mod asked;
+mod belief;
 mod earlier;
 mod model;
 mod ops;
@@ -27,6 +28,7 @@ mod told;
 
 pub use against::says_the_same;
 pub use asked::*;
+pub use belief::*;
 pub use earlier::*;
 pub use model::*;
 pub use ops::*;
@@ -46,6 +48,8 @@ pub fn register(r: Registry) -> Registry {
         .query::<AskedAlready>()
         .query::<FinishedBefore>()
         .command::<Redo>()
+        .query::<Same>()
+        .command::<SetRight>()
         .event::<CorrectionChanged>()
         .event::<CorrectionHeard>()
         .follower("corrections", ops::wants, ops::hear)

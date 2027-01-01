@@ -249,7 +249,8 @@ fn side(v: &View, subject: &str) -> Result<Option<Side>, Fault> {
         }),
     })
 }
-fn is_private(v: &View, place: &Scope) -> Result<bool, Fault> {
+/// Whether not even that something is there may be said to those who cannot see it (TKT-25).
+pub fn is_private(v: &View, place: &Scope) -> Result<bool, Fault> {
     v.as_system(WHY, |v| Ok(v.get::<Place>(&place.0)?.is_none_or(|p| p.visibility != Visibility::Organization)))
 }
 
@@ -384,6 +385,7 @@ pub(crate) fn asks(tx: &mut Tx, t: &Ticket) -> Result<(), Fault> {
         let mut alike = BTreeMap::new();
         if t.category.is_held() {
             for a in triage::alike_in_progress(tx, &t.title, &t.id, 10)? {
+                // Also those of which one says "not": then the two that work on them have even more to talk about.
                 if a.percent >= SAME && !belongs(tx, t, &a.ticket.id)? {
                     alike.insert(subject(&a.ticket.id), a.percent);
                 }
@@ -432,22 +434,37 @@ pub fn same_as(
     known: &triage::Known,
     counts: impl Fn(&Ticket) -> bool,
 ) -> Result<Option<Ticket>, Fault> {
+    Ok(all_same_as(v, t, known, counts, 1)?.pop())
+}
+/// The first `most` of them.
+pub(crate) fn all_same_as(
+    v: &View,
+    t: &Ticket,
+    known: &triage::Known,
+    counts: impl Fn(&Ticket) -> bool,
+    most: usize,
+) -> Result<Vec<Ticket>, Fault> {
     const LOOK: usize = 10;
+    let mut out: Vec<Ticket> = Vec::new();
     let mut all = triage::alike_to(v, &t.team, &t.title, &t.id, LOOK, known)?;
     let elsewhere = "which there are, and each is then read as the reader";
     all.extend(v.as_system(elsewhere, |v| triage::alike_in_progress(v, &t.title, &t.id, LOOK))?);
-    for a in all.into_iter().filter(|a| a.percent >= TWICE) {
+    let same = |a: &triage::Alike| a.percent >= TWICE && !rules::fleet::differs(&t.title, &a.ticket.title);
+    for a in all.into_iter().filter(same) {
         let Some(o) = v.get::<Ticket>(&a.ticket.id)?.map(|o| o.at(v.now())) else { continue };
         if o.category.is_closed() || !counts(&o) || belongs(v, t, &o.id)? {
             continue;
         }
         let id = id_of(&t.subject(), &o.subject());
         let settled = v.as_system(WHY, |v| Ok(v.get::<Overlap>(&id)?.is_some_and(|o| o.settled.is_some())))?;
-        if !settled {
-            return Ok(Some(o));
+        if !settled && out.iter().all(|x| x.id != o.id) {
+            out.push(o);
+        }
+        if out.len() == most {
+            break;
         }
     }
-    Ok(None)
+    Ok(out)
 }
 /// Someone has it.
 pub fn is_taken(t: &Ticket) -> bool {

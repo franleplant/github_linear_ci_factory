@@ -6,6 +6,7 @@ mod asks;
 mod assistant;
 mod at_limit;
 mod away;
+mod beliefs;
 mod bridges;
 mod built_on;
 mod by_agents;

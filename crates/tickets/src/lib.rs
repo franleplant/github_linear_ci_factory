@@ -5,6 +5,7 @@
 //! by the rules in `crates/rules`. `outside` is what other areas report. The rest are operations.
 
 pub mod arrive;
+pub mod before;
 pub mod bulk;
 pub mod cause;
 pub mod compact;
@@ -222,6 +223,7 @@ pub fn register(r: Registry) -> Registry {
         .query::<projects::GetInitiative>()
         .query::<projects::Roadmap>()
         .query::<free::Free>()
+        .query::<before::Before>()
         .command::<given::GiveOut>()
         .command::<keeps_on::KeepOn>()
         .command::<keeps_on::Stop>()

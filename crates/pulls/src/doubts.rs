@@ -345,6 +345,33 @@ fn fresh(tx: &Tx, p: &Pull, n: u64, u: Unaddressed) -> Result<Doubt, Fault> {
         settled: None,
     })
 }
+/// Something that a merged change took for granted turned out wrong, which whoever reads it later has to know. The
+/// caller made sure that the actor may have it repaired.
+pub fn proved_wrong(
+    tx: &mut Tx,
+    p: &Pull,
+    wrong: impl Fn(&str) -> bool,
+    right: &str,
+    ticket: Option<&str>,
+) -> Result<(), Fault> {
+    let waits = |d: &Doubt| d.kind == DoubtKind::Assumed && d.settled.is_none() && wrong(&d.text);
+    let mut known = all(tx, p.id)?;
+    let end = at_end(tx, p, &known)?;
+    let mut n = known.last().map_or(0, |d| d.n);
+    for text in end.assumed.into_iter().filter(|a| wrong(a)) {
+        n += 1;
+        known.push(from_end(tx, p, n, text, end.untrusted)?);
+    }
+    for mut d in known.into_iter().filter(waits) {
+        let origin = tx.origin(&p.scope(), &[right], None)?;
+        let (by, at, correction) = (tx.actor().author(), tx.now(), Some(line(right)?));
+        d.settled = Some(SettledDoubt { by, at, head: p.head, correction, ticket: ticket.map(str::to_owned), origin });
+        let e = AssumptionSettled { pull: p.id, repo: p.repo.clone(), assumption: d.n, corrected: true };
+        tx.as_system("whoever may have it repaired says why", |tx| tx.put(&d))?;
+        tx.emit(&p.scope(), &p.subject(), &e)?;
+    }
+    Ok(())
+}
 /// What its agent said at the end is its own word, whoever answers it.
 fn from_end(tx: &mut Tx, p: &Pull, n: u64, text: String, untrusted: bool) -> Result<Doubt, Fault> {
     let origin = |tx: &mut Tx| tx.origin(&p.scope(), &[&text], None);

@@ -1,0 +1,86 @@
+//! What someone should know before they give a ticket to an agent (TKT-11, TKT-25, FAC-21). Giving out several says
+//! the same in `tickets.free_agents`. Nothing here is refused: whoever gives it decides.
+
+use crate::free::{SameAs, agents_of, only_title};
+use crate::model::*;
+use crate::ops::Which;
+use crate::overlap::{self, is_taken, same_as};
+use crate::suits::{ForTicket, Lacks, able, nobody};
+use crate::{operation, triage};
+use kernel::*;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+pub struct BeforeGiving {
+    /// It has nothing but a title: no description, no criteria, no ticket above it and no answered question. An agent
+    /// would have to guess what is meant. Comments do not count.
+    pub only_title: bool,
+    /// Another open ticket that someone has and that has nearly the same title. If this is given too, the same is
+    /// done twice. Link the two if both are needed, or close one as a duplicate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub same_as: Option<SameAs>,
+    /// There is such a ticket in a place that you cannot see.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub same_unseen: bool,
+    /// What keeps every agent of the team that is not paused from doing it, if none can.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nobody: Option<Lacks>,
+    /// Agents of the team that could do it and are paused, if no other can. Let one go on instead of looking for
+    /// another.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub paused: Vec<String>,
+    /// The agents that take tickets of the team: first those that lack nothing, and of those first whoever has the
+    /// least to do.
+    pub agents: Vec<ForTicket>,
+}
+operation!(Before: Which => BeforeGiving, "tickets.before_giving", "Before you give it", "What stands against giving a ticket to an agent now: that it is only a title, that someone already has one that asks for the same, or that no agent can do it and why. And the agents of the team, with what each lacks for it and how many tickets each has already.");
+impl Query for Before {
+    fn run(v: &View, i: Which) -> Result<BeforeGiving, Fault> {
+        let t = v.get::<Ticket>(&i.ticket)?.ok_or_else(|| Fault::not_found("such ticket"))?.at(v.now());
+        let same = same_as(v, &t, &triage::Known::default(), is_taken)?;
+        let mut same_unseen = false;
+        if same.is_none() {
+            let all = |v: &View| overlap::all_same_as(v, &t, &triage::Known::default(), is_taken, usize::MAX);
+            for o in v.as_system("only that there is one", all)? {
+                // A private one is not mentioned, and does not keep another from being mentioned.
+                same_unseen |= v.get::<Ticket>(&o.id)?.is_none() && !overlap::is_private(v, &o.scope())?;
+            }
+        }
+        let (mut agents, mut all) = (Vec::new(), Vec::new());
+        let (here, resting) = agents_of(v, &t.team)?;
+        for agent in here {
+            let can = able(v, &agent)?;
+            agents.push(ForTicket { lacks: can.lacks(v, &t)?, has: has(v, &agent, &t.id)?, agent });
+            all.push(can);
+        }
+        // Those that come in a tie stay in the order of their names.
+        agents.sort_by_key(|f| (f.lacks.needs.len() + f.lacks.repositories.len(), f.has));
+        let nobody = nobody(v, &all.iter().collect::<Vec<_>>(), &t)?;
+        let mut paused = Vec::new();
+        for agent in resting.into_iter().filter(|_| nobody.is_some() || all.is_empty()) {
+            if able(v, &agent)?.suits(v, &t)? {
+                paused.push(agent);
+            }
+        }
+        Ok(BeforeGiving {
+            only_title: only_title(v, &t)?,
+            same_as: same.map(SameAs::from),
+            same_unseen,
+            nobody,
+            paused,
+            agents,
+        })
+    }
+}
+/// Other tickets that it works on or is to begin, as far as the reader can see them. What waits for a look does not
+/// keep it busy.
+fn has(v: &View, agent: &str, except: &str) -> Result<u32, Fault> {
+    const MOST: usize = 50;
+    let held = v.by::<Ticket>("holder", &(agent,), None, MOST)?.items;
+    let given = v.by::<Ticket>("assignee", &(agent, false), None, MOST)?.items;
+    let busy = held.into_iter().chain(given).map(|t| t.at(v.now())).filter(|t| {
+        t.id != except && t.hidden.is_none() && matches!(t.category, Category::NotStarted | Category::InProgress)
+    });
+    Ok(busy.map(|t| t.id).collect::<std::collections::BTreeSet<_>>().len() as u32)
+}

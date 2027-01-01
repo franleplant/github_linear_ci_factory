@@ -10,6 +10,7 @@ import { AskedBefore, CorrectForGood } from "../agents/Corrections";
 import { SpotCheck } from "../agents/SpotChecks";
 import { Moderate, Order } from "../moderation/parts";
 import { CameBefore } from "./Before";
+import { BeforeGiving } from "./BeforeGiving";
 import { WhatBroughtIt } from "./Cause";
 import { CancelTicket, GiveInstead, HearsOfIt } from "./Change";
 import { ConflictsOf } from "./Conflicts";
@@ -149,6 +150,7 @@ function LatestNote(p: { detail: Detail; mine: number | undefined }) {
     [t("Learned"), note?.findings],
     // Once it is done, that stands with what is behind it.
     [t("It took this for granted"), word ? undefined : note?.assumed?.join("\n\n")],
+    [t("It took this for granted, and it is wrong"), note?.wrong?.join("\n\n")],
     [t("Next"), isPast ? undefined : note?.next],
   ];
   const mine = p.mine;
@@ -630,7 +632,7 @@ function Actions(p: { detail: Detail; mine: number | undefined }) {
     return (
       <>
         {!(given && !d.ready) && <Act op="tickets.claim" input={{ ticket: x.id }} primary={offered.length === 0 && !given && (!x.assignee || x.assignee === me)} now={canClaim ? moved("in_progress", { holder: me, epoch: COMING }) : undefined} />}
-        <GiveTo ticket={x.id} agents={offered} plain={x.needs.length + x.repositories.length === 0} />
+        <GiveTo ticket={x.id} agents={offered} />
       </>
     );
   }
@@ -796,6 +798,7 @@ export function One() {
               x.category === "not_started" && (
                 <>
                   <Given detail={d} />
+                  {writes && !x.hold && !x.assignee && <BeforeGiving ticket={x.id} />}
                   {!d.ready && <WhyNot ticket={x} given={isGiven(d)} />}
                 </>
               )

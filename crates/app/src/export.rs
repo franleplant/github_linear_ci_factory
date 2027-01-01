@@ -294,6 +294,7 @@ fn automation() -> Vec<Kind> {
         "agent-corrections" corrections::Correction, "by", "What people told agents to do differently from then on.";
         "agent-corrections-given" corrections::Given, "", "Which run was told which correction.";
         "agent-corrections-told" corrections::Told, "", "Which agent was told a correction for its team, and when.";
+        "agent-corrections-put-right" corrections::PutRight, "by", "What was put right because it took for granted what a correction says is wrong.";
         "agent-corrections-repaired" corrections::Repaired, "by", "Which work is done again because of a correction, and in which ticket.";
         "agent-trouble" trouble::Trouble, "", "Where agents got in each other's way.";
         "agent-freedom" freedom::Standing, "", "Which agents lost or got back what they may do without a person, and why.";
