@@ -1204,6 +1204,11 @@ fn pull(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
                 "request_changes" => {
                     let n = asks(h, Kind::Request, "Changes were asked for in this pull request.", "changes");
                     tell(tx, h, &author, Why::Yours, &n)?;
+                    for up in ::pulls::stack::all_above(tx, &p)?.into_iter().filter(|up| up.author.member != author) {
+                        let n = notice(h, Kind::Outcome, crate::overlap::BELOW);
+                        let n = Notice { about: up.subject(), place: up.scope(), ..n };
+                        tell(tx, h, &up.author.member, Why::Yours, &n)?;
+                    }
                     "Changes were asked for in this pull request."
                 }
                 "approve" => "This pull request was approved.",

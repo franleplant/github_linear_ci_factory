@@ -69,6 +69,26 @@ pub struct Chat {
     pub change: fn(&mut Tx, &str, &str) -> Result<(), Fault>,
 }
 
+/// Another change to know of before someone lets one go.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Beside {
+    pub how: BesideHow,
+    /// The number of the other one.
+    pub pull: u64,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum BesideHow {
+    /// It builds on the other one, and changes were asked for there.
+    SentBack,
+    /// Both change the same lines, and nobody has said which goes first.
+    SameLines,
+    /// Their tickets have nearly the same title, so they may do the same twice, each in its own way.
+    SameWish,
+    /// Their titles are only somewhat alike. Most such pairs are two of a kind.
+    SomewhatAlike,
+}
+
 /// A change that waits for a person whom nobody asked.
 pub struct Unasked {
     pub pull: Pull,
@@ -110,6 +130,8 @@ pub struct Others {
     pub unaddressed: fn(&View, &Pull) -> Result<Vec<Unaddressed>, Fault>,
     /// What the agent that made it said when its work was over. Read as whoever looks.
     pub at_end: fn(&View, &Pull) -> Result<AtEnd, Fault>,
+    /// Another change that it does not go together with, or that seems to do the same. Read as whoever looks.
+    pub beside: fn(&View, &Pull) -> Result<Option<Beside>, Fault>,
     /// Whether the agent that made it is not done yet, so that it may still say more.
     pub at_work: fn(&View, &Pull) -> Result<bool, Fault>,
     /// Changes that wait for a person whom nobody asked, made by agents that whoever looks answers for.
@@ -135,6 +157,7 @@ impl Default for Others {
             outside: |_, _, _| Ok(None),
             unaddressed: |_, _| Ok(vec![]),
             at_end: |_, _| Ok(AtEnd::default()),
+            beside: |_, _| Ok(None),
             at_work: |_, _| Ok(false),
             unasked: |_| Ok(vec![]),
             answered: |_, _| Ok(()),

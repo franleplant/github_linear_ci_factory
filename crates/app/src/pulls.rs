@@ -66,6 +66,7 @@ pub fn others() -> Others {
         stands,
         unaddressed: crate::evidence::unaddressed,
         at_end: crate::last_words::on_pull,
+        beside: crate::overlap::beside,
         at_work: crate::last_words::at_work,
         unasked: crate::home::unasked,
         answered,
@@ -356,6 +357,15 @@ fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             if e.kind == "pull.created" || (e.kind == "pull.moved" && e.data["from"] == "closed") {
                 for up in ::pulls::stack::above(tx, &p)? {
                     tell(tx, &up, None)?;
+                }
+            }
+            Ok(())
+        }
+        "pull.reviewed" if e.data["verdict"] == "request_changes" => {
+            let Some(p) = tx.get::<Pull>(&pull())? else { return Ok(()) };
+            for up in ::pulls::stack::all_above(tx, &p)? {
+                for t in &up.closes {
+                    crate::overlap::at_work(tx, &format!("ticket:{t}"), crate::overlap::BELOW)?;
                 }
             }
             Ok(())

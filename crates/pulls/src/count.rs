@@ -65,6 +65,11 @@ pub fn latest(all: &[Review]) -> Vec<&Review> {
     out.reverse();
     out
 }
+/// Somebody asked for changes, and its author has neither answered nor pushed since.
+pub fn sent_back(v: &View, p: &Pull) -> Result<bool, Fault> {
+    let all = reviews(v, p.id)?;
+    Ok(latest(&all).iter().any(|r| r.verdict == Verdict::RequestChanges && !r.answered && r.head == p.head))
+}
 
 fn member(v: &View, id: &str) -> Result<Option<Member>, Fault> {
     v.get::<Member>(&id.to_owned())

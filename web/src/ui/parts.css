@@ -636,6 +636,8 @@ html:has(.overlay .dialog) { scroll-padding-block: 0; }
   .pull-rows.aged .row > .pull-by { grid-column-end: 5; }
   .pull-rows .row > .pull-repo { grid-column: 2; grid-row: 2; max-inline-size: 14ch; }
   .pull-rows.few.plain-state:not(.aged) .row > .pull-by { grid-column: 3 / -1; grid-row: 2; }
+  .few .pull-title:not(:has(> :nth-child(3))) { flex-wrap: wrap; }
+  .few .pull-title:not(:has(> :nth-child(3))) > .row-main { flex: 1 1 auto; }
   .few .pull-title:not(:has(> :nth-child(3))) > :not(.row-main) { min-inline-size: 0; }
   /* What waits for the reader says no state, so its number stands beside whose it is. */
   .pull-rows.few.aged .row > .mono:first-child { grid-row: 3; }

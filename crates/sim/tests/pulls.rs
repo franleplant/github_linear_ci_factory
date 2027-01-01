@@ -2345,6 +2345,14 @@ fn of_two_changes_to_the_same_lines_one_can_be_told_to_wait() {
     let eve = o.add("Eve", "person", Some("write"));
     assert!(need(&eve).is_none());
 
+    // Whoever is asked to look at one reads in the list that it meets the other, until somebody says what goes first.
+    o.ok(&ben, "pulls.ask_review", json!({ "pull": pulls[1], "who": [{ "member": eve.member }] }));
+    let beside = |who: &Actor| {
+        let all = o.ok(who, "pulls.list", json!({ "waiting": true }))["items"].as_array().unwrap().clone();
+        all.into_iter().find(|x| x["pull"]["id"] == json!(pulls[1])).unwrap()["beside"].clone()
+    };
+    assert_eq!(beside(&eve), json!({ "how": "same_lines", "pull": pulls[0] }));
+
     // An agent lets its own work wait, and not that of another.
     let actions = seen["actions"].as_array().unwrap();
     let input = |n: usize| actions[n]["input"].clone();
@@ -2355,6 +2363,7 @@ fn of_two_changes_to_the_same_lines_one_can_be_told_to_wait() {
     settle();
     assert_eq!((waits(pulls[1]), waits(pulls[0])), (json!([pulls[0]]), json!([])));
     assert!(need(&o.boss).is_none() && need(&ben).is_none());
+    assert_eq!(beside(&eve), Value::Null);
     assert!(told(&ben, "it goes in first. This cannot merge before that") && told(&ada, "this goes in first"));
     let context = o.ok(&ben, "tickets.context", json!({ "ticket": tickets[1] })).to_string();
     assert!(context.contains("This waits for it."), "{context}");
@@ -2383,6 +2392,48 @@ fn of_two_changes_to_the_same_lines_one_can_be_told_to_wait() {
     // What someone else had wait the other way is no circle, but a refusal.
     o.ok(&ada, "pulls.edit", json!({ "pull": pulls[0], "after": [pulls[1]] }));
     o.no(&o.boss, "overlaps.settle", input(0));
+}
+
+/// PR-12: whoever builds on a change that was sent back hears of it, however high the stack is, and whoever is asked
+/// to look at theirs reads it in the list.
+#[test]
+fn whoever_builds_on_what_was_sent_back_is_told() {
+    let o = Org::new();
+    let all = ["Ada", "Ben", "Cat"].map(|n| o.add(n, "agent", Some("write")));
+    let eve = o.add("Eve", "person", Some("write"));
+    let (mut into, mut from, mut pulls) = ("main".to_owned(), o.main, vec![]);
+    for (n, who) in all.iter().enumerate() {
+        let branch = format!("part{n}");
+        let files: Vec<(String, String)> = (0..=n).map(|i| (format!("f{i}"), "x".into())).collect();
+        let files: Vec<(&str, &str)> = files.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+        from = o.push(who, &branch, None, &[from], &files);
+        let new = json!({ "repo": o.repo, "branch": branch, "into": into, "title": branch, "description": "D", "unsure": {} });
+        let p = o.ok(who, "pulls.create", new)["pull"]["id"].as_u64().unwrap();
+        o.ok(who, "pulls.ask_review", json!({ "pull": p, "who": [{ "member": eve.member }] }));
+        (into, pulls) = (branch, [pulls, vec![(p, from)]].concat());
+    }
+    let beside = || {
+        let all = o.ok(&eve, "pulls.list", json!({ "waiting": true }))["items"].as_array().unwrap().clone();
+        all.iter().map(|x| (x["pull"]["id"].as_u64().unwrap(), x["beside"].clone())).collect::<Vec<_>>()
+    };
+    assert_eq!(beside(), [0, 1, 2].map(|n| (pulls[n].0, Value::Null)));
+    let (low, head) = pulls[0];
+    o.ok(&eve, "pulls.request_changes", json!({ "pull": low, "head": head, "text": "Not like this." }));
+    while world::follow(&o.engine, "r", 10).unwrap() {}
+    let told = |who: &Actor| {
+        o.ok(who, "inbox.list", json!({})).to_string().contains("asked for in the pull request that this builds on")
+    };
+    assert_eq!(all.each_ref().map(told), [false, true, true]);
+    assert_eq!(
+        beside(),
+        [(pulls[1].0, json!({ "how": "sent_back", "pull": low })), (pulls[2].0, Value::Null)],
+        "the one in the middle builds on it"
+    );
+    let verdict = || o.get(pulls[1].0)["verdict"].as_str().unwrap().to_owned();
+    assert!(verdict().ends_with("Changes were asked for there."), "{}", verdict());
+    // Once its author pushed again it is somebody else's turn.
+    o.push(&all[0], "part0", Some(head), &[head], &[("f0", "y")]);
+    assert!(!verdict().contains("Changes were asked for there."), "{}", verdict());
 }
 
 /// TKT-25: whoever goes on with what another has just finished hears of it.

@@ -529,11 +529,12 @@ pub fn standing(v: &View, p: &Pull, asking: &Asking) -> Result<Standing, Fault> 
     }
     let below = below(v, p)?;
     if let Some(b) = below.filter(|b| !p.after.contains(&b.id)) {
+        let also = if count::sent_back(v, &b)? { " Changes were asked for there." } else { "" };
         items.push(
             item(
                 What::Before,
                 Waits::Others,
-                format!("This builds on pull request {}, which has to merge first.", b.id),
+                format!("This builds on pull request {}, which has to merge first.{also}", b.id),
             )
             .about(vec![b.subject()]),
         );

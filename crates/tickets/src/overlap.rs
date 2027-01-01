@@ -158,7 +158,7 @@ const CODE: &str = "code";
 const ASKS: &str = "asks";
 /// From here on two titles say the same in other words. Below it they often name two of a kind, such as
 /// one page and the next, which those at work can tell apart by themselves.
-const TWICE: u32 = 90;
+pub const TWICE: u32 = 90;
 fn sealed() -> Scope {
     Scope("overlap".into())
 }

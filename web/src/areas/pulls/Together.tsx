@@ -7,7 +7,7 @@ import type { Changed, EvidenceBrief, Listed, Merges } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
 import { Act, ChangedLines, Counts, Dialog, FormButton, Keys, Loaded, Notice, Page, Repeated, Said, SeenEnd, Shows, type Mark, StatusMark, type Tone, Tag, TextField, Who, toast, useCommand, useInView } from "../../ui";
 import { AskedBefore } from "../agents/Corrections";
-import { piles, sawCode, useSitting } from "./Sitting";
+import { BesideOther, piles, sawCode, useSitting } from "./Sitting";
 import { NextReview } from "./Yours";
 import { home, verdicts } from "./state";
 
@@ -122,6 +122,7 @@ function One(p: { of: Listed; /** Said where there are several. */ repo: boolean
           {size && <Counts added={size.added} removed={size.removed} />}
           {p.brief && p.brief.claims > 0 && <Shows brief={p.brief} />}
           {pull.auto && <Tag tone="active">{t("Merges when ready")}</Tag>}
+          <BesideOther of={p.of} />
         </p>
       </header>
       <Says text={pull.description} />
@@ -163,7 +164,7 @@ function Settled(p: { of: Listed; how: Decided | undefined; waits: boolean }) {
     <>
       <p className="together-settled">
         <StatusMark mark={how?.mark ?? (p.waits ? "warn" : "empty")} {...(how?.tone ? { tone: how.tone } : p.waits ? { tone: "wait" as const } : {})}>
-          {how?.name ?? (p.waits ? t("It changed, and needs a closer look now") : t("No longer waits for you"))}
+          {how?.name ?? (p.waits ? t("It needs a closer look now") : t("No longer waits for you"))}
         </StatusMark>
         <Link to={home(pull.id)} dir="auto">
           {pull.title}
@@ -361,7 +362,7 @@ function Going(p: { sitting: Sitting; back: string; onMore: () => void }) {
           <LetGo seen={read} onDecided={decide} onProblem={(id, why) => setProblems((x) => ({ ...x, [id]: why }))} />
         </div>
       ) : (
-        <Notice title={t("You decided about all of these")}>
+        <Notice title={now.some((x) => x.waits && !decided[x.of.pull.id]) ? t("No small ones are left here") : t("You decided about all of these")}>
           <p role="status">
             {(count("approve") > 0 || merged === 0) && plural(count("approve"), { one: "You approved {n}.", other: "You approved {n}." })} {merged > 0 && plural(merged, { one: "You let {n} merge.", other: "You let {n} merge." })} {count("request_changes") > 0 && plural(count("request_changes"), { one: "You asked for changes on {n}.", other: "You asked for changes on {n}." })}{" "}
             {p.sitting.all.length === 0 && t("Nothing else waits for your review.")}
