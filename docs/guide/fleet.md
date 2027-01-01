@@ -24,6 +24,23 @@ plumbline fleet open-work $SCOUT
 plumbline fleet retire $SCOUT "There are no bugs left"   # refused
 ```
 
+## Take back what one did
+
+An agent can work on a wrong idea for days before someone notices. `fleet made` lists what it made and changed since a time: merged and open pull requests, tickets that it made, closed or edited, documents and saved facts. Each says how it is taken back, and `cannot` says what stands against it, such as a later change of somebody else on the same lines.
+
+```sh
+plumbline fleet made $SCOUT
+```
+
+Pause the agent first, if it would do the same again. Then take back what you choose, all for one reason:
+
+```sh
+TEST=$(plumbline access add-member Tester agent --about "Tries things out" --only id)
+plumbline fleet take-back $TEST ticket:none "We do not sell in dollars"   # refused
+```
+
+Merged changes get a pull request each that reverts them, and stay until these merge. If two of them are on the same lines, the later one goes first. Open pull requests are closed, tickets that it made are cancelled, those that it closed are opened again, documents say again what they said before, and saved facts are retired. All of it happens, or none, and nothing is erased. Messages stay. Only a person does this.
+
 ## Steer many at once
 
 When a goal changes or something goes wrong, you can pause, stop or reprioritize all agent work for it in one action. It works for a goal (`initiative:ID`), a project, a team with those inside it, a repository, or one agent (`agent:ID`). Look first at what that covers:

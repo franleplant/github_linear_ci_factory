@@ -70,6 +70,39 @@ plumbline fleet covers agent:$ROVER pause
 plumbline fleet covers team:core pause
 ```
 
+## What an agent made and changed
+
+What an agent made and changed since a time, as far as you can see it: merged and open pull requests, tickets it made, closed or edited, documents and saved facts. Says how each is taken back, and what stands against it, such as a later change of somebody else. Take some or all of it back with fleet.take_back.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `fleet_made` |
+| Command line | `plumbline fleet made` |
+| API | `POST /api/v1/ORGANIZATION/fleet.made` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text |  |
+| `since` | number | Optional. Milliseconds since 1970. The last 7 days if left out. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `things` | list of {about, title, how, at, cannot, built_on, with, taken_by, held_by} | The latest first. |
+| `messages` | number | So many messages and comments it wrote. They stay. |
+| `more` | yes or no | It did more than was looked through. Ask for a shorter time. |
+
+```sh
+plumbline fleet made $SCOUT
+```
+
 ## Open work
 
 What an agent has open: tickets, pull requests, tasks, questions, and workflows it answers for, with what becomes of each if the agent is retired.
@@ -297,4 +330,36 @@ It answers:
 
 ```sh
 plumbline fleet steerings
+```
+
+## Take back what an agent did
+
+Takes back what you choose of what an agent made and changed, for one reason. Merged changes get a pull request each that reverts them, open ones are closed, tickets it made are cancelled and those it closed are opened again, documents go back to their text from before, and saved facts are retired. All of it happens, or none. Nothing is erased. Only a person does this. Read fleet.made first.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `fleet_take_back` |
+| Command line | `plumbline fleet take-back` |
+| API | `POST /api/v1/ORGANIZATION/fleet.take_back` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text |  |
+| `things` | list of text | What goes, as `about` of fleet.made, such as `pull:12` or `ticket:k3f9`. At most 100. |
+| `reason` | text | Why. It stands on everything that is taken back. |
+| `since` | number | Optional. As in fleet.made. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `pulls` | list of text | New pull requests that revert merged changes. The changes stay until these are merged. |
+| `done` | number | So many other things are taken back already. |
+
+```sh
+plumbline fleet take-back $TEST ticket:none "We do not sell in dollars"   # refused
 ```

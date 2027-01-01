@@ -28,11 +28,14 @@ macro_rules! operation {
 }
 pub mod retire;
 pub mod steer;
+pub mod take_back;
 
 pub fn register(r: Registry) -> Registry {
     r.query::<Roster>()
         .query::<retire::OpenWork>()
         .command::<retire::Retire>()
+        .query::<take_back::Made>()
+        .command::<take_back::TakeBack>()
         .query::<steer::Cover>()
         .query::<steer::Get>()
         .query::<steer::List>()

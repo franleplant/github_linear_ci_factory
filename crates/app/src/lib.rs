@@ -54,6 +54,7 @@ mod sizes;
 mod spotchecks;
 mod steering;
 mod subjects;
+mod take_back;
 mod template;
 mod trace;
 mod trouble;
@@ -149,6 +150,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(moderation::contents())
         .with(sample::look())
         .with(fleet::areas())
+        .with(take_back::undoing())
         .with(steering::areas())
         .with(::tickets::life::Pauses(steering::ticket_paused))
         .with(::tickets::standing::ByAgents(by_agents::for_goals))

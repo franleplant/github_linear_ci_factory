@@ -81,7 +81,7 @@ crate::events! {
     AcceptedFact "memory.accepted" "A person said that a fact from outside can be relied on." { fact: String }
 }
 impl Fact {
-    fn subject(&self) -> String {
+    pub fn subject(&self) -> String {
         format!("memory:{}", self.id)
     }
     /// In one sentence, also where nothing else says that it explains a word.

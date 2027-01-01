@@ -57,7 +57,7 @@ impl Query for OpenWork {
         Ok(OpenWorkOut { unseen: all.map(|a| a.len().saturating_sub(work.len())), work, may_retire })
     }
 }
-fn agent(v: &View, id: &str) -> Result<Member, Fault> {
+pub(crate) fn agent(v: &View, id: &str) -> Result<Member, Fault> {
     v.get::<Member>(&id.to_owned())?.filter(Member::is_agent).ok_or_else(|| Fault::not_found("such agent"))
 }
 
