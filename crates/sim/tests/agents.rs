@@ -6235,3 +6235,73 @@ fn agents_hear_of_a_change_of_mind_while_they_work() {
     steps(101, 4);
     assert_eq!(get(&card)["ticket"]["hold"]["holder"], json!(nils));
 }
+
+/// PR-19, FAC-11: what an agent says at the end of its work stands on its pull request and in the inbox of whoever
+/// merges it, who settles each guess there. Where nobody could see it before the merge, its ticket says so.
+#[test]
+fn what_an_agent_left_or_guessed_stands_on_its_pull_request_before_anyone_merges_it() {
+    let o = Org::new().with_a_model();
+    let shop = o.ok(&o.owner, "code.create", json!({ "name": "shop" }))["id"].as_str().unwrap().to_owned();
+    let add = |path: &str, text: &str| json!([{ "do": "add", "path": path, "text": text }]);
+    let input = json!({ "repo": shop, "message": "Begin", "changes": add("README.md", "Shop") });
+    let base = o.ok(&o.owner, "code.edit", input)["commit"].clone();
+    let more = format!(
+        "tools = ['code.*', 'pulls.*', 'evidence.*', 'tickets.*']\nmay = {{ write = ['team:core', 'repo:{shop}'] }}"
+    );
+    let helper = o.agent(&o.owner, &more).unwrap()["agent"]["id"].as_str().unwrap().to_owned();
+    let does = |operation: &str, input: Value| ("use", json!({ "operation": operation, "input": input }));
+    let work = |title: &str, n: u64, auto: bool| {
+        let t = o.ok(&o.owner, "tickets.create", json!({ "team": "core", "title": title, "unrelated": true }));
+        let t = t["id"].as_str().unwrap().to_owned();
+        let branch = format!("{t}-it");
+        let edit = json!({ "repo": shop, "from": base, "new_branch": branch, "message": title, "changes": add(&format!("{n}.md"), "x") });
+        let head = o.ok(&o.owner, "code.edit", edit)["commit"].clone();
+        let pull = json!({ "repo": shop, "branch": branch, "title": title, "description": "As asked.", "unsure": { "assumed": ["Known here."] }, "closes": [t] });
+        let claim = json!({ "on": format!("pull:{n}"), "text": "It is there." });
+        let why = json!({ "on": format!("pull:{n}"), "why": "No browser." });
+        let end = json!({ "outcome": "done", "summary": "Done.", "not_done": ["The emails."], "assumed": ["Known here.", "Dots for thousands."] });
+        let mut all = vec![vec![does("pulls.create", pull)]];
+        if auto {
+            all.push(vec![does("pulls.merge", json!({ "pull": n, "head": head }))]);
+        }
+        all.push(vec![does("evidence.add_claim", claim), does("evidence.not_shown", why)]);
+        all.push(vec![("finish", end)]);
+        // It says the last thing as often as it has to.
+        o.script.answers(move |r| all[(r.turns.len() / 2).min(all.len() - 1)].clone());
+        o.ok(&o.owner, "tickets.give", json!({ "ticket": t, "agent": helper }));
+        o.settle();
+        t
+    };
+    let need = |about: String| {
+        let all = o.ok(&o.owner, "home.show", json!({}))["needs"].as_array().unwrap().clone();
+        all.into_iter().find(|n| n["about"] == json!(about))
+    };
+
+    let one = work("Prices", 1, false);
+    let n = need("pull:1".into()).unwrap();
+    assert!(n["what"].as_str().unwrap().contains("its agent says that something is left"), "{n}");
+    assert_eq!(n["handed_in"]["left"], json!(["The emails."]), "{n}");
+    // What it said on the pull request itself is there already.
+    let page = o.ok(&o.owner, "pulls.get", json!({ "pull": 1 }));
+    assert_eq!(page["at_end"], json!({ "left": ["The emails."], "assumed": ["Dots for thousands."] }), "{page}");
+    // Only what it really said can be settled, and then the ticket says so and it is asked no more.
+    let settle = |said: &str| json!({ "pull": 1, "said": said });
+    assert!(o.here(10, &o.owner, "pulls.settle_assumption", settle("Commas.")).is_err());
+    let after = o.here(10, &o.owner, "pulls.settle_assumption", settle("Dots for thousands.")).unwrap();
+    assert!(after["at_end"]["assumed"].is_null(), "{after}");
+    let doubt = after["unsure"].as_array().unwrap().iter().find(|d| d["text"] == "Dots for thousands.").unwrap();
+    assert_eq!((&doubt["by"]["member"], doubt["settled"].is_object()), (&json!(helper), true));
+    let t = o.ok(&o.owner, "tickets.get", json!({ "ticket": one }));
+    assert!(t["ticket"]["description"].as_str().unwrap().contains("Dots for thousands."), "{t}");
+    // Whoever merges it has read it, so nobody is asked again.
+    o.ok(&o.owner, "pulls.merge", json!({ "pull": 1, "head": after["pull"]["head"] }));
+    o.settle();
+    let t = o.ok(&o.owner, "tickets.get", json!({ "ticket": one }));
+    assert_eq!((&t["ticket"]["category"], &t["word"]), (&json!("done"), &Value::Null), "{t}");
+
+    // The agent merges the next one itself before it says what is left.
+    let two = work("Colors", 2, true);
+    let t = o.ok(&o.owner, "tickets.get", json!({ "ticket": two }));
+    assert_eq!((&t["ticket"]["category"], &t["word"]["left"]), (&json!("done"), &json!(true)), "{t}");
+    assert!(need(format!("ticket:{two}")).is_some());
+}

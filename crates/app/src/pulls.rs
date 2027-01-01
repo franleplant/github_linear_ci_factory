@@ -65,6 +65,7 @@ pub fn others() -> Others {
         flagged,
         stands,
         unaddressed: crate::evidence::unaddressed,
+        at_end: crate::last_words::on_pull,
         answered,
         started_by,
         evidence: crate::evidence::lacks,
@@ -88,7 +89,7 @@ fn change(tx: &mut Tx, message: &str, text: &str) -> Result<(), Fault> {
 }
 
 /// How its evidence stands, from what is kept, so that lists do not judge it again.
-fn stands(v: &View, p: &Pull) -> Result<Option<InShort>, Fault> {
+pub(crate) fn stands(v: &View, p: &Pull) -> Result<Option<InShort>, Fault> {
     let kept = ::evidence::position::of(v, &p.subject())?;
     Ok(kept.map(|k| InShort { good: k.good && k.disputed == 0, summary: k.summary }))
 }

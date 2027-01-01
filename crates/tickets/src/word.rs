@@ -184,6 +184,17 @@ pub fn ended(tx: &mut Tx, run: &str, agent: &str, left: bool) -> Result<(), Faul
     Ok(())
 }
 
+/// A change finished it that nobody saw with what its agent said is left or guessed. Call as the system.
+pub fn merged(tx: &mut Tx, mut t: Ticket, by: Author, left: bool, guessed: bool) -> Result<(), Fault> {
+    if t.category != Category::Done || t.word.is_some() {
+        return Ok(());
+    }
+    let tells = tells(tx, &t, &by.member)?;
+    t.word = Some(Word { by, left, guessed, shown: true, tells });
+    tx.put(&t)?;
+    tell(tx, &t)
+}
+
 /// Finished tickets of which something is left or that rest on a guess, and that this person hears of. The latest
 /// first.
 pub fn left_for(v: &View, member: &str, most: usize) -> Result<Vec<Ticket>, Fault> {

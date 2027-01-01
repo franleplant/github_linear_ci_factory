@@ -3,7 +3,7 @@
 use crate::change;
 use crate::comments::{LineComment, SayIn};
 use crate::count;
-use crate::doubts::{self, Doubt, Unaddressed, Unsure};
+use crate::doubts::{self, AtEnd, Doubt, Unaddressed, Unsure};
 use crate::kept;
 use crate::life::{self, act, save};
 use crate::model::*;
@@ -153,6 +153,9 @@ pub struct Detail {
     pub unsure: Vec<Doubt>,
     /// Criteria of its tickets that no evidence addresses, and that the author did not mention.
     pub unaddressed: Vec<Unaddressed>,
+    /// What the agent that made it said when its work was over, and did not say here.
+    #[serde(default, skip_serializing_if = "AtEnd::is_empty")]
+    pub at_end: AtEnd,
     /// The commits come from outside and nobody has accepted them.
     pub untrusted: bool,
     /// What you may do here: `read`, `write` or `manage`.
@@ -191,6 +194,7 @@ pub fn show(v: &View, p: Pull) -> Result<Detail, Fault> {
         reviews,
         description_is_old: p.description_is_old(),
         unaddressed: doubts::unaddressed(v, &p, &unsure)?,
+        at_end: doubts::at_end(v, &p, &unsure)?,
         unsure,
         untrusted: !v.is_trusted(&p.scope(), &p.content)?,
         access: v.level(&p.scope())?.into(),

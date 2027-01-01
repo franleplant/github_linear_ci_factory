@@ -217,6 +217,7 @@ pub fn registry() -> Registry {
         .reaction(waits::on_must_wait)
         .reaction(waits::on_work)
         .reaction(last_words::on_end)
+        .reaction(last_words::on_merge)
         .reaction(waits::on_over)
         .reaction(waits::on_decision)
         .reaction(waits::on_message)
