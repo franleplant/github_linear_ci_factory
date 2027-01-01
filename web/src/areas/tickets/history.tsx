@@ -38,8 +38,12 @@ export function sentence(h: Happened, ticket: string): ReactNode | undefined {
       return rich("{who} took it", { who: h.actor.member === d.holder ? by : <Who id={String(d.holder)} /> });
     case "ticket.taken_over":
       return rich("{who} took it over from {holder}", { who: by, holder: <Who id={String(d.from)} /> });
+    case "ticket.given_to_another":
+      return rich("{who} took it from {holder}, for another agent to do", { who: by, holder: <Who id={String(d.from)} /> });
     case "ticket.released":
       // Nobody did it if the run of whoever held it ended.
+      // Somebody else ended it, which the next line says.
+      if (by && h.actor.member !== d.holder) return undefined;
       return by ? rich("{who} gave it back", { who: by }) : rich("{who} stopped, and let go of it", { who: <Who id={String(d.holder)} /> });
     case "ticket.hold_expired":
       return rich("The hold of {who} ran out", { who: <Who id={String(d.holder)} /> });

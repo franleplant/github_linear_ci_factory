@@ -771,6 +771,7 @@ pub mod said {
         Unlinked "ticket.unlinked" "A link of a ticket was removed." { ticket: String, other: String, kind: String }
         Claimed "ticket.claimed" "Someone claimed a ticket and holds it." { ticket: String, holder: String, epoch: u64 }
         TakenOver "ticket.taken_over" "Someone with manage access took a ticket over from its holder." { ticket: String, from: String, holder: String, epoch: u64 }
+        GivenToAnother "ticket.given_to_another" "Someone with manage access took a ticket from whoever held it and gave it to an agent." { ticket: String, from: String, to: String }
         Released "ticket.released" "The holder gave a ticket back." { ticket: String, holder: String }
         Expired "ticket.hold_expired" "A hold on a ticket ran out, so others can take it." { ticket: String, holder: String }
         Noted "ticket.noted" "The holder wrote down where the work stands." { ticket: String }

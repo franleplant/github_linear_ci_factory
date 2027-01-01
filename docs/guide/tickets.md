@@ -149,6 +149,17 @@ plumbline tickets claim $OTHER
 EPOCH=$(plumbline tickets take-over $OTHER "It is needed today" --only hold.epoch)
 ```
 
+They can also give it to another agent in one step, and say why:
+
+```sh
+SWAP=$(plumbline tickets create core "Redraw the diagram" --only id)
+plumbline tickets claim $SWAP
+plumbline tickets give $SWAP $IDLE   # refused
+plumbline tickets give $SWAP $IDLE --why "It knows the diagrams"
+```
+
+An agent hears of it when a person changes their mind while it works. If the title, the description or the acceptance criteria change, it is told to read the ticket again. If the ticket is cancelled, or goes to someone else, its run ends. What it wrote down and pushed stays for whoever goes on. An agent that works elsewhere is told with its next answer.
+
 ## Finish
 
 ```sh

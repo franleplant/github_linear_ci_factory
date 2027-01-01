@@ -204,7 +204,7 @@ plumbline tickets can-do $IDLE --add design
 
 ## Cancel ticket
 
-Closes a ticket without doing it. Whoever waits on it is told.
+Closes a ticket without doing it. Whoever waits on it is told. An agent that works on it stops, and what it wrote down and pushed stays.
 
 | Through | Call |
 |---|---|
@@ -383,9 +383,9 @@ It answers:
 | `hidden` | {by, at, why} | Optional. Someone who manages the place hid what it says. |
 
 ```sh
+plumbline tickets claim $SWAP
 plumbline tickets claim $OTHER
 EPOCH=$(plumbline tickets claim $OTHER --minutes 60 --only hold.epoch)
-plumbline tickets claim $TICKET
 ```
 
 ## Take next ticket
@@ -607,8 +607,8 @@ It answers:
 
 ```sh
 plumbline --offline tickets create core "Explain the retry in the documentation" --blocked-by $FIRST
+SWAP=$(plumbline tickets create core "Redraw the diagram" --only id)
 SIGN=$(plumbline tickets create core "Draw the new sign" --needs design --only id)
-MORE=$(plumbline tickets create core "Check the links on the front page" --only id)
 ```
 
 ## Finish
@@ -798,7 +798,7 @@ VERSION=$(plumbline tickets get $ID --only version)
 
 ## Give to an agent
 
-Assigns a ticket to an agent, which starts on it by itself: at once, or as soon as nothing holds the ticket up. An agent that runs elsewhere is told that it has the ticket. Give it again to have the agent start once more, and say in `why` what was missing.
+Assigns a ticket to an agent, which starts on it by itself: at once, or as soon as nothing holds the ticket up. An agent that runs elsewhere is told that it has the ticket. Give it again to have the agent start once more, and say in `why` what was missing. With manage access you can also give it to another agent than the one that holds it: that one stops, and what it wrote down and pushed stays.
 
 | Through | Call |
 |---|---|
@@ -813,7 +813,7 @@ It takes:
 | `ticket` | text |  |
 | `agent` | text | The agent that should do it. |
 | `more` | list of text | Optional. Other tickets to give to it along with this one. Those that someone holds by now, or that are closed, are left as they are. |
-| `why` | text | Optional. What is wrong or missing, if it comes back. Whoever goes on with it reads this first. At most 2000 characters. Only for work that an agent said is done, or that it stopped. |
+| `why` | text | Optional. What is wrong or missing, if it comes back. Whoever goes on with it reads this first. At most 2000 characters. Only for work that an agent said is done or stopped, or to take the ticket from whoever holds it: then it says why, and is needed. |
 
 It answers:
 
@@ -843,6 +843,8 @@ It answers:
 | `version` | number | Pass as `expect` when changing the ticket, to be refused if it changed in between. |
 
 ```sh
+plumbline tickets give $SWAP $IDLE --why "It knows the diagrams"
+plumbline tickets give $SWAP $IDLE   # refused
 plumbline tickets give $GIVEN $HELPER
 ```
 
