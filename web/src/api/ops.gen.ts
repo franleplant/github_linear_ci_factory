@@ -2886,6 +2886,8 @@ export type DoorState = "open" | "closed" | "starting" | "stopping";
 /** Where the record says something else than a person did. */
 export type Doubt = "work_is_left" | "is_worked_on" | "is_stuck" | "is_late" | "is_finished";
 export type DoubtKind = "assumed" | "least_sure" | "tried";
+/** Why a change is not to be let go without reading it. The most serious one is named. */
+export type Doubtful = "failed" | "left" | "hidden" | "guessed";
 /** Something not sent yet, on every device of whoever wrote it. */
 export type Draft = {
   member: string;
@@ -4808,6 +4810,10 @@ export type Listed = {
   weight?: PullWeight | null;
   /** With `waiting`: since when it waits for your review, in milliseconds since 1970. */
   asked_at?: number | null;
+  /** With `waiting`: nobody was asked to look at it, nothing is missing, and it merges once you merge it. This says how. */
+  merges?: Merges | null;
+  /** With `waiting`: what its agent or its checks say against letting it go unread. What exactly is in `pulls.get`. */
+  doubtful?: Doubtful | null;
 };
 /** A way of looking at tickets that someone keeps. */
 export type ListedView = {
@@ -5248,6 +5254,8 @@ export type MergeTrial = {
   /** Files that both sides changed in ways that do not go together. */
   conflicts: (string)[];
 };
+/** How a change gets into its branch. */
+export type Merges = "at_once" | "through_queue";
 export type Message = {
   id: string;
   /** `channel:…`, `thread:…`, or the object it is about. */
@@ -21813,7 +21821,7 @@ export interface Ops {
   author?: string | null;
   /** Only those this member or team was asked to review. */
   reviewer?: Subject | null;
-  /** Only those that wait for your own review: asked of you, or of a team you are in while nobody in it has answered. They come all at once, the one that waited longest first. */
+  /** Only those that wait for your own review: asked of you, or of a team you are in while nobody in it has answered. Those of agents that you answer for are there too if they wait for a person and nobody was asked. They come all at once, the one that waited longest first. */
   waiting?: boolean;
   /** Merged and closed ones instead of open ones. */
   finished?: boolean;

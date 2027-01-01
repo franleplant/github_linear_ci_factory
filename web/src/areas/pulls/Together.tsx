@@ -1,11 +1,11 @@
 // The small and routine reviews one below the other, each with its lines, to decide about them there.
-// Nothing is approved with the others that was not on screen to its end.
+// Nothing is approved or merged with the others that was not on screen to its end.
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { type Refused, useRead, useStart } from "../../api/client";
-import type { Changed, EvidenceBrief, Listed, Verdict } from "../../api/ops.gen";
+import type { Changed, EvidenceBrief, Listed, Merges } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
-import { Act, ChangedLines, Counts, Dialog, FormButton, Keys, Loaded, Notice, Page, Repeated, Said, SeenEnd, Shows, StatusMark, Tag, TextField, Who, toast, useCommand, useInView } from "../../ui";
+import { Act, ChangedLines, Counts, Dialog, FormButton, Keys, Loaded, Notice, Page, Repeated, Said, SeenEnd, Shows, type Mark, StatusMark, type Tone, Tag, TextField, Who, toast, useCommand, useInView } from "../../ui";
 import { AskedBefore } from "../agents/Corrections";
 import { piles, sawCode, useSitting } from "./Sitting";
 import { NextReview } from "./Yours";
@@ -13,6 +13,17 @@ import { home, verdicts } from "./state";
 
 /** As many as someone reads in one go. The next ones come after them. */
 const MOST = 20;
+/** What someone decided: to let it go, by an approval or by merging it where nothing else is missing, or not. */
+type Decided = "approve" | "request_changes" | Merges;
+/** How each is let go. */
+const goes = (of: Listed): Exclude<Decided, "request_changes"> => of.merges ?? "approve";
+const settled: Record<Decided, { mark: Mark; tone?: Tone; name: string }> = {
+  approve: verdicts.approve,
+  request_changes: verdicts.request_changes,
+  at_once: { mark: "done", tone: "good", name: t("Merged") },
+  through_queue: { mark: "done", tone: "good", name: t("In the merge queue") },
+};
+const ops = { approve: "pulls.approve", at_once: "pulls.merge", through_queue: "queue.add" } as const;
 function OneFile(p: { pull: number; file: Changed; onShown: () => void }) {
   const { file } = p;
   const read = useRead("pulls.diff", { pull: p.pull, path: file.path });
@@ -88,7 +99,7 @@ function Says(p: { text: string }) {
   );
 }
 
-function One(p: { of: Listed; /** Said where there are several. */ repo: boolean; brief: EvidenceBrief | undefined; seen: boolean; problem: string | undefined; onSeen: (head: string) => void; onDecided: (v: Verdict) => void }) {
+function One(p: { of: Listed; /** Said where there are several. */ repo: boolean; brief: EvidenceBrief | undefined; seen: boolean; problem: string | undefined; onSeen: (head: string) => void; onDecided: (v: Decided) => void }) {
   const { pull, size, repo_name } = p.of;
   const box = useRef<HTMLElement>(null);
   const near = useInView(box, 800);
@@ -119,7 +130,11 @@ function One(p: { of: Listed; /** Said where there are several. */ repo: boolean
           {(head) => (
             <Repeated value={true}>
               <div className="actions">
-                <Act op="pulls.approve" input={{ pull: pull.id, head, text: "" }} of={pull.title} onDone={() => p.onDecided("approve")} />
+                {goes(p.of) === "approve" ? (
+                  <Act op="pulls.approve" input={{ pull: pull.id, head, text: "" }} of={pull.title} onDone={() => p.onDecided("approve")} />
+                ) : (
+                  <Act op={goes(p.of) === "at_once" ? "pulls.merge" : "queue.add"} input={{ pull: pull.id, head }} of={pull.title} onDone={() => p.onDecided(goes(p.of))} />
+                )}
                 <FormButton op="pulls.request_changes" input={(form) => ({ pull: pull.id, head, text: String(form.get("text")) })} onDone={() => p.onDecided("request_changes")}>
                   <TextField name="text" label={t("What has to change")} required autoFocus rows={4} />
                 </FormButton>
@@ -141,9 +156,9 @@ function One(p: { of: Listed; /** Said where there are several. */ repo: boolean
 }
 
 /** One that needs nothing more on this page. */
-function Settled(p: { of: Listed; how: Verdict | undefined; waits: boolean }) {
+function Settled(p: { of: Listed; how: Decided | undefined; waits: boolean }) {
   const { pull } = p.of;
-  const how = p.how && verdicts[p.how];
+  const how = p.how && settled[p.how];
   return (
     <>
       <p className="together-settled">
@@ -159,12 +174,23 @@ function Settled(p: { of: Listed; how: Verdict | undefined; waits: boolean }) {
   );
 }
 
-/** Approves those that were seen, one after another, once their names were read. */
-function ApproveSeen(p: { seen: { of: Listed; head: string }[]; onDecided: (pull: number) => void; onProblem: (pull: number, why: string) => void }) {
+/** What a press does with these, and with how many. */
+function lets(them: { of: Listed }[]): string {
+  const merge = them.filter((x) => x.of.merges).length;
+  const approve = them.length - merge;
+  if (merge === 0) return plural(approve, { one: "Approve this {n}", other: "Approve these {n}" });
+  if (approve === 0) return plural(merge, { one: "Merge this {n}", other: "Merge these {n}" });
+  return t("Approve {approve} and merge {merge}", { approve, merge });
+}
+
+/** Lets those go that were seen, one after another, once their names were read. */
+function LetGo(p: { seen: { of: Listed; head: string }[]; onDecided: (pull: number, how: Decided) => void; onProblem: (pull: number, why: string) => void }) {
   const { seen } = p;
   const start = useStart();
   const [asking, setAsking] = useState<typeof seen>();
   const [busy, setBusy] = useState(false);
+  const now = asking ?? [];
+  const [approve, merge] = [now.filter((x) => !x.of.merges), now.filter((x) => x.of.merges)];
   const merging = asking?.filter((x) => x.of.pull.auto).length ?? 0;
   const go = async () => {
     if (!asking || busy) return;
@@ -172,8 +198,10 @@ function ApproveSeen(p: { seen: { of: Listed; head: string }[]; onDecided: (pull
     let failed = 0;
     for (const { of, head } of asking) {
       try {
-        await start("pulls.approve", { pull: of.pull.id, head, text: "" });
-        p.onDecided(of.pull.id);
+        const how = goes(of);
+        if (how === "approve") await start(ops[how], { pull: of.pull.id, head, text: "" });
+        else await start(ops[how], { pull: of.pull.id, head });
+        p.onDecided(of.pull.id, how);
       } catch (e) {
         failed++;
         p.onProblem(of.pull.id, (e as Refused).refusal.message);
@@ -181,22 +209,32 @@ function ApproveSeen(p: { seen: { of: Listed; head: string }[]; onDecided: (pull
     }
     setBusy(false);
     setAsking(undefined);
-    if (failed > 0) toast({ text: plural(failed, { one: "{n} was not approved. Beside it stands why.", other: "{n} were not approved. Beside each stands why." }), problem: true });
+    if (failed > 0) toast({ text: plural(failed, { one: "{n} did not go. Beside it stands why.", other: "{n} did not go. Beside each stands why." }), problem: true });
   };
   return (
     <>
       <button type="button" className="button primary" aria-disabled={seen.length === 0} aria-haspopup="dialog" onClick={() => seen.length > 0 && setAsking(seen)}>
-        {seen.length === 0 ? t("Approve those you have seen") : plural(seen.length, { one: "Approve this {n}", other: "Approve these {n}" })}
+        {seen.length === 0 ? t("Approve those you have seen") : lets(seen)}
       </button>
-      <Dialog open={asking !== undefined} label={plural(asking?.length ?? 0, { one: "Approve {n} pull request?", other: "Approve {n} pull requests?" })} onClose={() => !busy && setAsking(undefined)} alert>
+      <Dialog open={asking !== undefined} label={plural(now.length, { one: "Let {n} pull request go?", other: "Let {n} pull requests go?" })} onClose={() => !busy && setAsking(undefined)} alert>
         <div className="dialog-body">
-          <ul className="together-names">
-            {asking?.map(({ of }) => (
-              <li key={of.pull.id}>
-                <span className="mono muted">#{of.pull.id}</span> <bdi>{of.pull.title}</bdi>
-              </li>
-            ))}
-          </ul>
+          {[approve, merge].map(
+            (them, i) =>
+              them.length > 0 && (
+                <section key={i}>
+                  {/* One kind is named on the button. */}
+                  {approve.length > 0 && merge.length > 0 && <h3>{i === 0 ? t("Approve") : t("Merge")}</h3>}
+                  <ul className="together-names">
+                    {them.map(({ of }) => (
+                      <li key={of.pull.id}>
+                        <span className="mono muted">#{of.pull.id}</span> <bdi>{of.pull.title}</bdi>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ),
+          )}
+          {merge.length > 0 && <p>{t("Nobody else has to look at those that merge. Each can be taken back later with Revert.")}</p>}
           {merging > 0 && <p>{plural(merging, { one: "{n} of them merges by itself as soon as nothing else is missing.", other: "{n} of them merge by themselves as soon as nothing else is missing." })}</p>}
         </div>
         <footer className="end">
@@ -204,7 +242,7 @@ function ApproveSeen(p: { seen: { of: Listed; head: string }[]; onDecided: (pull
             {t("Cancel")}
           </button>
           <button type="button" className="button primary" autoFocus aria-disabled={busy} aria-busy={busy} onClick={() => void go()}>
-            {t("Approve")}
+            {lets(now)}
           </button>
         </footer>
       </Dialog>
@@ -244,7 +282,7 @@ function useKeys() {
   };
   useCommand({ id: "together-next", name: t("Next change"), keys: "j", run: () => move(1) });
   useCommand({ id: "together-before", name: t("Previous change"), keys: "k", run: () => move(-1) });
-  useCommand({ id: "together-approve", name: t("Approve this one"), keys: "p", run: () => press(".act .button") });
+  useCommand({ id: "together-approve", name: t("Approve or merge this one"), keys: "p", run: () => press(".act .button") });
   useCommand({ id: "together-changes", name: t("Request changes on this one"), keys: "r", run: () => press('.actions > [aria-haspopup="dialog"]') });
   /** Where to go on once this one is folded away. */
   const after = (pull: number) => {
@@ -275,7 +313,7 @@ function Going(p: { sitting: Sitting; back: string; onMore: () => void }) {
   const { by, all, brief } = p.sitting;
   // They stay where they are, whatever comes and goes meanwhile.
   const [first] = useState(() => by.small.slice(0, MOST));
-  const [decided, setDecided] = useState<Record<number, Verdict>>({});
+  const [decided, setDecided] = useState<Record<number, Decided>>({});
   const [seen, setSeen] = useState<Record<number, string>>({});
   const [problems, setProblems] = useState<Record<number, string>>({});
   const { box, after } = useKeys();
@@ -283,14 +321,15 @@ function Going(p: { sitting: Sitting; back: string; onMore: () => void }) {
   const left = now.filter((x) => x.small && !decided[x.of.pull.id]);
   const read = left.flatMap(({ of }) => (seen[of.pull.id] === of.pull.head ? [{ of, head: of.pull.head }] : []));
   const more = by.small.filter((x) => !first.some((y) => y.pull.id === x.pull.id)).length;
-  const count = (v: Verdict) => Object.values(decided).filter((x) => x === v).length;
-  const decide = (id: number, v: Verdict) => setDecided((d) => ({ ...d, [id]: v }));
+  const count = (v: Decided) => Object.values(decided).filter((x) => x === v).length;
+  const merged = count("at_once") + count("through_queue");
+  const decide = (id: number, v: Decided) => setDecided((d) => ({ ...d, [id]: v }));
   return (
     <div className="together" ref={box}>
       {left.length > 0 && (
         <p className="muted small together-about">
           {t("Little changes, only in documents and tests or with evidence that holds up. None touches critical code.")}{" "}
-          <span className="together-keys">{rich("{next} and {before} go from one to another, {approve} approves, {changes} asks for changes.", { next: <Keys key="j" keys="j" seen />, before: <Keys key="k" keys="k" seen />, approve: <Keys key="p" keys="p" seen />, changes: <Keys key="r" keys="r" seen /> })}</span>
+          <span className="together-keys">{rich("{next} and {before} go from one to another, {approve} lets one go, {changes} asks for changes.", { next: <Keys key="j" keys="j" seen />, before: <Keys key="k" keys="k" seen />, approve: <Keys key="p" keys="p" seen />, changes: <Keys key="r" keys="r" seen /> })}</span>
         </p>
       )}
       {now.map(({ of, waits }) => {
@@ -319,12 +358,12 @@ function Going(p: { sitting: Sitting; back: string; onMore: () => void }) {
       {left.length > 0 ? (
         <div role="region" className="bulk" aria-label={t("All of these")}>
           <strong role="status">{t("{n} of {all} seen", { n: read.length, all: left.length })}</strong>
-          <ApproveSeen seen={read} onDecided={(id) => decide(id, "approve")} onProblem={(id, why) => setProblems((x) => ({ ...x, [id]: why }))} />
+          <LetGo seen={read} onDecided={decide} onProblem={(id, why) => setProblems((x) => ({ ...x, [id]: why }))} />
         </div>
       ) : (
         <Notice title={t("You decided about all of these")}>
           <p role="status">
-            {plural(count("approve"), { one: "You approved {n}.", other: "You approved {n}." })} {count("request_changes") > 0 && plural(count("request_changes"), { one: "You asked for changes on {n}.", other: "You asked for changes on {n}." })}{" "}
+            {(count("approve") > 0 || merged === 0) && plural(count("approve"), { one: "You approved {n}.", other: "You approved {n}." })} {merged > 0 && plural(merged, { one: "You let {n} merge.", other: "You let {n} merge." })} {count("request_changes") > 0 && plural(count("request_changes"), { one: "You asked for changes on {n}.", other: "You asked for changes on {n}." })}{" "}
             {p.sitting.all.length === 0 && t("Nothing else waits for your review.")}
           </p>
           <div className="actions">

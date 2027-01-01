@@ -16,7 +16,7 @@ import "./pulls.css";
 type Asked = Ops["pulls.list"]["input"];
 const views = {
   open: { name: t("Open"), empty: t("Nobody has proposed a change that is still open. Push a branch, then open a pull request for it.") },
-  review: { name: t("For you to review"), empty: t("Nobody waits for your review. Those who ask you for one appear here.") },
+  review: { name: t("For you to review"), empty: t("Nothing waits for you. Changes that someone asks you to review appear here, and those of your agents that only a person can let go.") },
   yours: { name: t("Yours"), empty: t("You have no open pull requests. Push a branch, then open one for it.") },
   finished: { name: t("Finished"), empty: t("Nothing has merged or been closed yet.") },
 };

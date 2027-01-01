@@ -69,6 +69,24 @@ pub struct Chat {
     pub change: fn(&mut Tx, &str, &str) -> Result<(), Fault>,
 }
 
+/// A change that waits for a person whom nobody asked.
+pub struct Unasked {
+    pub pull: Pull,
+    /// Nothing is missing, so it merges once somebody merges it.
+    pub merges: Option<Merges>,
+    /// A check failed that no rule asks for.
+    pub failed: bool,
+}
+/// How a change gets into its branch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Merges {
+    /// With `pulls.merge`.
+    AtOnce,
+    /// With `queue.add`.
+    ThroughQueue,
+}
+
 type Enqueue = fn(&mut Tx, &Pull, &Actor) -> Result<(), Fault>;
 #[derive(Clone, Copy)]
 pub struct Others {
@@ -94,6 +112,8 @@ pub struct Others {
     pub unaddressed: fn(&View, &Pull) -> Result<Vec<Unaddressed>, Fault>,
     /// What the agent that made it said when its work was over. Read as whoever looks.
     pub at_end: fn(&View, &Pull) -> Result<AtEnd, Fault>,
+    /// Changes that wait for a person whom nobody asked, made by agents that whoever looks answers for.
+    pub unasked: fn(&View) -> Result<Vec<Unasked>, Fault>,
     /// Has the ticket say what a person said about an assumption. Acts as that person.
     pub answered: fn(&mut Tx, &Answer) -> Result<(), Fault>,
     /// The run that started a run, if one did.
@@ -115,6 +135,7 @@ impl Default for Others {
             outside: |_, _, _| Ok(None),
             unaddressed: |_, _| Ok(vec![]),
             at_end: |_, _| Ok(AtEnd::default()),
+            unasked: |_| Ok(vec![]),
             answered: |_, _| Ok(()),
             started_by: |_, _| Ok(None),
             enqueue: None,

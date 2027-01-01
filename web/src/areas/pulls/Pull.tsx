@@ -1,6 +1,6 @@
 // The page of one pull request. What shows that it is right comes first, and its code later.
 import { CircleDashed, CircleX, MessageSquare, Pencil, RefreshCw } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 import { Link, Navigate, useLocation, useParams } from "react-router";
 import { plainly, useRead } from "../../api/client";
 import type { OpName, Ops, PullRequest } from "../../api/ops.gen";
@@ -195,8 +195,16 @@ function Actions(p: { detail: Detail; me: string | undefined; reading: boolean }
   const { detail: d, me } = p;
   const x = d.pull;
   const mine = x.author.member === me || writes(d);
+  // Whoever was here while it still waited goes on to the next once it merged.
+  const here = useRef(false);
+  if (!isFinished(x)) here.current = true;
   if (x.state === "merged")
-    return writes(d) && d.reverted_by.length === 0 ? <Revert pull={x.id} /> : null;
+    return (
+      <>
+        {here.current && <NextReview after={x.id} primary />}
+        {writes(d) && d.reverted_by.length === 0 && <Revert pull={x.id} />}
+      </>
+    );
   if (x.state === "closed") return mine ? <Act op="pulls.reopen" input={{ pull: x.id }} /> : null;
   if (x.state === "draft") return mine ? <Act op="pulls.ready" input={{ pull: x.id }} primary /> : null;
   const next = leads(d, me, p.reading);

@@ -573,7 +573,7 @@ function MoreReviews() {
   return (
     <p className="home-reviews">
       <Link className="button" to="/pulls/review">
-        {plural(all.length, { one: "Go through all {n} reviews", other: "Go through all {n} reviews" })}
+        {plural(all.length, { one: "Go through all {n} changes", other: "Go through all {n} changes" })}
       </Link>
       {by.careful.length > 0 && (
         <StatusMark mark="warn" tone="wait">
@@ -727,7 +727,12 @@ function Shown(p: { home: Screen }) {
   const name = useRead("access.organization", {}).data?.name;
   const wanted = useBeside("need");
   // Many reviews have a page of their own, which says how careful a look each needs.
-  const beyond = home.needs.filter((n) => n.kind === "review").slice(REVIEWS);
+  // Those that leave something or rest on a guess are the ones to see here.
+  const open = (n: Need) => (n.handed_in && (n.handed_in.left.length > 0 || (n.handed_in.assumed ?? []).length > 0) ? 0 : 1);
+  const beyond = home.needs
+    .filter((n) => n.kind === "review")
+    .sort((a, b) => open(a) - open(b))
+    .slice(REVIEWS);
   const groups = useGroups(gather(beyond.length > 1 ? home.needs.filter((n) => keyOf(n) === wanted || !beyond.includes(n)) : home.needs));
   const all = groups.flatMap((g) => g.needs);
   // Theirs, for as long as they are new.
