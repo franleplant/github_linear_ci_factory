@@ -780,7 +780,7 @@ It answers:
 | `pulls` | list of {id, scope, title, branch, state, needs_work, counts, closes, after, waiting_since, given_back_at, merged} | Pull requests that close it. |
 | `branches` | list of {repo, branch, by, at} | Optional. Branches named after it that were pushed, and that nobody has opened a pull request for. |
 | `steps` | list of {parent, team, ticket, title, category, outcome, removed_at} | What is left of temporary tickets that were removed. |
-| `note` | {ticket, team, seq, at, author, progress, findings, next, assumed, origin} | Optional. The latest note for whoever works on it next. |
+| `note` | {ticket, team, seq, at, author, progress, findings, next, assumed, wrong, origin} | Optional. The latest note for whoever works on it next. |
 | `compact` | yes or no | It was closed long ago, and only its summary is here. Ask with `full` for the original. |
 | `done_without_support` | yes or no | Done, although not all of its criteria are supported by evidence. |
 | `word` | {by, left, shown, on_word, last} | Optional. An agent finished it. What it said at the end, and what there is of its work. |
@@ -832,7 +832,7 @@ It answers:
 | `pulls` | list of {id, scope, title, branch, state, needs_work, counts, closes, after, waiting_since, given_back_at, merged} | Pull requests that close it. |
 | `branches` | list of {repo, branch, by, at} | Optional. Branches named after it that were pushed, and that nobody has opened a pull request for. |
 | `steps` | list of {parent, team, ticket, title, category, outcome, removed_at} | What is left of temporary tickets that were removed. |
-| `note` | {ticket, team, seq, at, author, progress, findings, next, assumed, origin} | Optional. The latest note for whoever works on it next. |
+| `note` | {ticket, team, seq, at, author, progress, findings, next, assumed, wrong, origin} | Optional. The latest note for whoever works on it next. |
 | `compact` | yes or no | It was closed long ago, and only its summary is here. Ask with `full` for the original. |
 | `done_without_support` | yes or no | Done, although not all of its criteria are supported by evidence. |
 | `word` | {by, left, shown, on_word, last} | Optional. An agent finished it. What it said at the end, and what there is of its work. |
@@ -1323,6 +1323,7 @@ It answers:
 | `findings` | text | What was learned, including what did not work. |
 | `next` | text | What to do next. |
 | `assumed` | list of text | Optional. What was taken for granted because nobody had said. |
+| `wrong` | list of text | Optional. What of that a person said is wrong since. What holds instead stands among the acceptance criteria, or with why the ticket was opened again. |
 | `origin` | {hash, untrusted} |  |
 
 ```sh
@@ -1352,7 +1353,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {ticket, team, seq, at, author, progress, findings, next, assumed, origin} |  |
+| `items` | list of {ticket, team, seq, at, author, progress, findings, next, assumed, wrong, origin} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh

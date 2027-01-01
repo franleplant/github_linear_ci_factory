@@ -37,7 +37,7 @@ plumbline corrections asked-before pull:12
 
 ## Change a correction
 
-Gives a correction another text, also where it is kept. In the guidance of a repository that is another pull request. Needs the right to change that place, or to have proposed it if nobody agreed yet.
+Gives a correction another text, also where it is kept and in what was put right because of it. In the guidance of a repository that is another pull request. Needs the right to change that place, or to have proposed it if nobody agreed yet.
 
 A person has to confirm it with their own sign-in.
 
@@ -68,6 +68,7 @@ It answers:
 | `at` | number |  |
 | `untrusted` | yes or no | Whoever said it cannot change anything there, so it is only a proposal from outside. |
 | `again` | text | Optional. An earlier correction that says much the same, and holds. |
+| `guess` | text | Optional. What the agent had taken for granted and is wrong, in its words, if that is what was corrected. |
 | `kept` | {at, team, by, when, through} | Optional. |
 | `ended` | {by, at, why} | Optional. |
 | `state` | holds\|proposed\|waits\|gone\|retired |  |
@@ -149,6 +150,7 @@ It answers:
 | `at` | number |  |
 | `untrusted` | yes or no | Whoever said it cannot change anything there, so it is only a proposal from outside. |
 | `again` | text | Optional. An earlier correction that says much the same, and holds. |
+| `guess` | text | Optional. What the agent had taken for granted and is wrong, in its words, if that is what was corrected. |
 | `kept` | {at, team, by, when, through} | Optional. |
 | `ended` | {by, at, why} | Optional. |
 | `state` | holds\|proposed\|waits\|gone\|retired |  |
@@ -226,6 +228,7 @@ It answers:
 | `at` | number |  |
 | `untrusted` | yes or no | Whoever said it cannot change anything there, so it is only a proposal from outside. |
 | `again` | text | Optional. An earlier correction that says much the same, and holds. |
+| `guess` | text | Optional. What the agent had taken for granted and is wrong, in its words, if that is what was corrected. |
 | `kept` | {at, team, by, when, through} | Optional. |
 | `ended` | {by, at, why} | Optional. |
 | `state` | holds\|proposed\|waits\|gone\|retired |  |
@@ -267,7 +270,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, agent, about, place, run, text, by, at, untrusted, again, kept, ended, state, choices, before, against, given, runs, reach, helped, again_since} | The latest first. |
+| `items` | list of {id, agent, about, place, run, text, by, at, untrusted, again, guess, kept, ended, state, choices, before, against, given, runs, reach, helped, again_since} | The latest first. |
 | `cut` | yes or no | There are more than these. |
 
 ```sh
@@ -327,6 +330,7 @@ It answers:
 | `at` | number |  |
 | `untrusted` | yes or no | Whoever said it cannot change anything there, so it is only a proposal from outside. |
 | `again` | text | Optional. An earlier correction that says much the same, and holds. |
+| `guess` | text | Optional. What the agent had taken for granted and is wrong, in its words, if that is what was corrected. |
 | `kept` | {at, team, by, when, through} | Optional. |
 | `ended` | {by, at, why} | Optional. |
 | `state` | holds\|proposed\|waits\|gone\|retired |  |
@@ -408,6 +412,7 @@ It answers:
 | `at` | number |  |
 | `untrusted` | yes or no | Whoever said it cannot change anything there, so it is only a proposal from outside. |
 | `again` | text | Optional. An earlier correction that says much the same, and holds. |
+| `guess` | text | Optional. What the agent had taken for granted and is wrong, in its words, if that is what was corrected. |
 | `kept` | {at, team, by, when, through} | Optional. |
 | `ended` | {by, at, why} | Optional. |
 | `state` | holds\|proposed\|waits\|gone\|retired |  |
@@ -422,4 +427,96 @@ It answers:
 
 ```sh
 plumbline corrections retire CORRECTION 'The till does it now.'   # refused
+```
+
+## What rests on the same guess
+
+Everything you can see that takes the same for granted: merged changes, open pull requests, tickets that agents hold, and what agents remember. Ask with the work and its guess before you say what is right, or with the correction to see what came of each.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `corrections_same_belief` |
+| Command line | `plumbline corrections same-belief` |
+| API | `POST /api/v1/ORGANIZATION/corrections.same_belief` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `about` | text | Optional. Where it was taken for granted, such as `pull:12`. Leave it out if you give a correction. |
+| `guess` | text | Optional. What was taken for granted there, word for word. |
+| `correction` | text | Optional. Instead of both: a correction that says what is right. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {about, title, who, stage, said, cannot, came, ticket} | What you asked about first. For a correction, what was put right already has `came`. |
+| `unseen` | yes or no | More rests on it, and you cannot see what. |
+| `cut` | yes or no | Not everything was looked through. |
+| `choices` | list of {at, team, reaches, may} | Where the correction can be kept for all that begins later. Empty if you asked with a correction. |
+
+```sh
+plumbline corrections same-belief --about pull:12 --guess 'Prices are whole pesos.'   # refused, as there is none yet
+```
+
+## Say what is right, everywhere
+
+Says once what holds instead of something that agents took for granted. Of what you choose, merged changes are repaired by the agents that made them, open pull requests go back to their authors, tickets that agents hold ask for it, and agents remember it instead. It can be kept for all that begins later. Needs write access to each.
+
+A person has to confirm it with their own sign-in.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `corrections_set_right` |
+| Command line | `plumbline corrections set-right` |
+| API | `POST /api/v1/ORGANIZATION/corrections.set_right` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `about` | text | Optional. Where it was taken for granted, such as `pull:12`. Leave it out if you give a correction. |
+| `guess` | text | Optional. What was taken for granted there, word for word. |
+| `text` | text | Optional. What holds instead, as you would tell an agent. |
+| `correction` | text | Optional. Instead of these three: a correction that says it already. Then more is put right because of it. |
+| `work` | list of text | What to put right, as `corrections.same_belief` names it. |
+| `keep` | memory\|instructions\|{guidance}\|team\|everyone\|{rule} | Optional. Where to keep it for all that begins later: one of the `choices`. If left out, it can be chosen afterwards. |
+| `team` | text | Optional. The team of that choice, if it is for one. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `agent` | text | The agent that was corrected. |
+| `about` | text | What it was corrected about, such as `pull:12`, `run:k3f9`, `message:k3f9` or `flag:k3f9`. |
+| `place` | text | Where that is. Only those who can read it see the correction. |
+| `run` | text | Optional. The run that was corrected, if it is known. |
+| `text` | text | What should hold from now on, exactly as the agent will read it. |
+| `by` | {member, client, run} |  |
+| `at` | number |  |
+| `untrusted` | yes or no | Whoever said it cannot change anything there, so it is only a proposal from outside. |
+| `again` | text | Optional. An earlier correction that says much the same, and holds. |
+| `guess` | text | Optional. What the agent had taken for granted and is wrong, in its words, if that is what was corrected. |
+| `kept` | {at, team, by, when, through} | Optional. |
+| `ended` | {by, at, why} | Optional. |
+| `state` | holds\|proposed\|waits\|gone\|retired |  |
+| `choices` | list of {at, team, reaches, may} | Where it can be kept, the narrowest place first, and which agents it would reach there. |
+| `before` | {correction, given} | Optional. Someone said much the same before, so that did not work. |
+| `against` | list of text | Others that hold or are proposed for the same agent and seem to say the opposite. |
+| `given` | number | How many runs began with it, and the latest of them that you can read. |
+| `runs` | list of text |  |
+| `reach` | {told, waiting} | Optional. If it is kept for a team or for everyone. |
+| `helped` | {before, since} | Optional. If Plumbline watches for what was corrected, such as odd behavior, or people asked for it in reviews or when they opened a ticket again. |
+| `again_since` | number | How often people had to say much the same again since. |
+
+```sh
+plumbline corrections set-right '["pull:12", "ticket:k3f9"]' --about pull:12 --guess 'Prices are whole pesos.' --text 'Prices have cents.'   # refused
 ```

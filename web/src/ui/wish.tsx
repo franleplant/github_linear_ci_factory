@@ -50,7 +50,15 @@ function Step(p: { step: WishStep; here: boolean }) {
 /** What is wrong comes before everything else beside it, because it is why someone was sent here. */
 export function WishTrouble(p: { subject: string }) {
   const { data } = useRead("wish.show", { of: p.subject });
+  const astray = useRead("wish.astray", {}, data?.trouble === "changed").data;
   if (!data?.trouble) return null;
+  // Whoever changed it knows what they want, and whoever works on it knows too.
+  if (astray?.items.some((i) => i.about === p.subject && i.told))
+    return (
+      <Side title={troubles().changed}>
+        <p className="muted">{t("Its agent was told of it while it works.")}</p>
+      </Side>
+    );
   return (
     <Side title={troubles()[data.trouble]}>
       <div className="wish-trouble">

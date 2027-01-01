@@ -149,6 +149,7 @@ function LatestNote(p: { detail: Detail; mine: number | undefined }) {
     [t("Learned"), note?.findings],
     // Once it is done, that stands with what is behind it.
     [t("It took this for granted"), word ? undefined : note?.assumed?.join("\n\n")],
+    [t("It took this for granted, and it is wrong"), note?.wrong?.join("\n\n")],
     [t("Next"), isPast ? undefined : note?.next],
   ];
   const mine = p.mine;

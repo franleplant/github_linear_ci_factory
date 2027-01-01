@@ -33,6 +33,24 @@ plumbline corrections keep CORRECTION '"memory"' 'Always round prices to whole c
 
 A correction from someone who cannot change the place is marked as untrusted. It is only a proposal.
 
+## What rests on the same guess
+
+An agent says what it took for granted where nobody had said. If that is wrong, other agents may have taken the same for granted. Press "Correct it" beside the guess, also on a pull request that merged. The form lists what else rests on it, as far as you can see it: merged changes, open pull requests, tickets that agents are on, and what agents remember. Say once what holds instead. For what you choose:
+
+- A merged change is repaired by the agent that made it, in its ticket.
+- An open pull request goes back to its author, and its ticket asks for what is right.
+- A ticket that an agent is on asks for it from then on. The agent is told, and cannot finish before it wrote down that it read that.
+- An agent remembers what you said instead.
+
+You can also choose where to keep it, so that nobody begins on the old guess. The page of the correction then says what came of each, and names what takes the same for granted later. If you change its text, all of these ask for the new one. Retiring it takes none of this back. In a program:
+
+```sh
+plumbline corrections same-belief --about pull:12 --guess 'Prices are whole pesos.'   # refused, as there is none yet
+plumbline corrections set-right '["pull:12", "ticket:k3f9"]' --about pull:12 --guess 'Prices are whole pesos.' --text 'Prices have cents.'   # refused
+```
+
+The same guess is found by its words, so one that is said quite differently is missed. The latest 100 open and 100 finished pull requests of the repository and of the agent are looked through.
+
 ## What was finished before it
 
 Work that agents finished before they heard a correction may have the same fault. The page of the correction lists the tickets that name what it is about, with what their agents said at the end, and the merged pull requests, with the line that names it. If you corrected a merged pull request, others are listed for the same words in a line. What was repaired since is left out. Choose those that are wrong, and have them done again: each goes back to its agent, with the correction as the reason. A pull request that was made for no ticket gets a new one, together with the others of that agent in the repository. In a program:

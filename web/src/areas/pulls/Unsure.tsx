@@ -6,6 +6,7 @@ import type { AuthorDoubt } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
 import { useRead } from "../../api/client";
 import { Act, Anchored, By, FormButton, Reference, Said, SelectField, StatusMark, TextField, toast, useMembers } from "../../ui";
+import { SetRight } from "../agents/Beliefs";
 import { isFinished } from "./state";
 import type { Detail } from "./types";
 
@@ -17,7 +18,11 @@ type Named = { n: number } | { said: string } | { about: { ticket: string; crite
 export function Settle(p: { detail: Detail; what: Named; text: string; again?: "right" | "wrong"; children?: ReactNode }) {
   const { pull: x, access } = p.detail;
   const open = "about" in p.what;
-  if (isFinished(x) || access === "read") return null;
+  const agent = useMembers().get(x.author.member)?.kind === "agent";
+  if (access === "read") return null;
+  // What merged can still turn out wrong, and then the agent that made it repairs it.
+  const alone = "about" in p.what || p.again || !agent ? null : <SetRight about={`pull:${x.id}`} pull={x.id} open={!isFinished(x)} guess={p.text} what={p.what} />;
+  if (isFinished(x)) return x.state === "merged" && alone ? <div className="actions">{alone}</div> : null;
   const several = !open && !p.again && x.closes.length > 1;
   const ticket = several && <SelectField name="ticket" label={t("The ticket that is to say so")} options={x.closes.map((c) => ({ value: c, name: `#${c}` }))} />;
   const chosen = (form: FormData) => (several ? { ticket: String(form.get("ticket")) } : {});
@@ -32,7 +37,7 @@ export function Settle(p: { detail: Detail; what: Named; text: string; again?: "
         ) : (
           <Act op="pulls.settle_assumption" label={right} input={{ pull: x.id, ...p.what }} />
         ))}
-      {p.again !== "wrong" && (
+      {alone && !several ? alone : p.again !== "wrong" && (
         <FormButton
           op="pulls.settle_assumption"
           label={open ? t("It has to be shown") : t("Correct it")}
@@ -47,22 +52,26 @@ export function Settle(p: { detail: Detail; what: Named; text: string; again?: "
   );
 }
 
+/** It was merged when someone said that it is wrong. */
+const late = (x: Detail["pull"], d: AuthorDoubt) => d.settled?.correction != null && x.landed != null && d.settled.at >= x.landed.at;
+
 function Settled(p: { detail: Detail; doubt: AuthorDoubt }) {
   const { doubt: d, detail } = p;
   const s = d.settled;
   if (!s) return null;
   const wrong = s.correction != null;
+  const lateOne = late(detail.pull, d);
   const waits = wrong && s.head === detail.pull.head && !isFinished(detail.pull);
   return (
     <Anchored subject={`pull:${detail.pull.id}`} part={`assumption-${d.n}`} label={t("assumption")}>
       <p dir="auto">{wrong ? <s>{d.text}</s> : d.text}</p>
       {wrong && <p dir="auto">{s.correction}</p>}
       <p className="pulls-byline small">
-        <StatusMark mark={wrong ? (waits ? "paused" : "done") : "done"} {...(waits ? { tone: "wait" as const } : { tone: "good" as const })}>
-          {wrong ? (waits ? t("Corrected, and waits on its author") : t("Corrected, and new commits came since")) : d.about ? t("May stay open") : t("Right")}
+        <StatusMark mark={lateOne ? "warn" : waits ? "paused" : "done"} tone={lateOne || waits ? "wait" : "good"}>
+          {wrong ? (lateOne ? t("Turned out wrong after it merged") : waits ? t("Corrected, and waits on its author") : t("Corrected, and new commits came since")) : d.about ? t("May stay open") : t("Right")}
         </StatusMark>
         <By of={s.by} />
-        {s.ticket && <Reference subject={`ticket:${s.ticket}`} plain />}
+        {s.ticket && <Reference subject={`ticket:${s.ticket}`} plain={!lateOne} />}
       </p>
       <Settle detail={detail} what={{ n: d.n }} text={d.text} again={wrong ? "wrong" : "right"} />
     </Anchored>
@@ -78,7 +87,7 @@ export function Unsure(p: { detail: Detail }) {
   const assumed = unsure.filter((d) => d.kind === "assumed");
   const open = assumed.filter((d) => !d.settled);
   // A correction that waits is what to look at. The rest is settled and folds away.
-  const waits = (d: AuthorDoubt) => d.settled?.correction != null && d.settled.head === x.head && !isFinished(x);
+  const waits = (d: AuthorDoubt) => d.settled?.correction != null && (late(x, d) || (d.settled.head === x.head && !isFinished(x)));
   const settled = assumed.filter((d) => d.settled && !waits(d));
   const least = unsure.filter((d) => d.kind === "least_sure");
   const tried = unsure.filter((d) => d.kind === "tried");
@@ -120,7 +129,7 @@ export function Unsure(p: { detail: Detail }) {
               <li key={text}>
                 <p dir="auto">{text}</p>
                 <Settle detail={p.detail} what={{ said: text }} text={text} />
-                {!isFinished(x) && p.detail.access !== "read" && <p className="muted small">{t("Answering shows this to everyone who can read the pull request.")}</p>}
+                {x.state !== "closed" && p.detail.access !== "read" && <p className="muted small">{t("Answering shows this to everyone who can read the pull request.")}</p>}
               </li>
             ))}
             {unaddressed.map((u) => (

@@ -253,6 +253,7 @@ const NOT_YET: &[(&str, &str)] = &[
     ("corrections.get", "needs the work of an agent that somebody corrected"),
     ("corrections.propose", "needs the work of an agent to correct"),
     ("corrections.earlier", "needs a correction, and so the work of an agent"),
+    ("corrections.same_belief", "needs the work of an agent that took something for granted"),
     ("corrections.redo", "needs a correction, and so the work of an agent"),
     ("spotchecks.get", "needs work of an agent that nobody looked at"),
     ("freedom.give", "needs a policy that an agent fell out of, which takes many merged changes"),

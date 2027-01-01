@@ -621,7 +621,15 @@ fn what_the_author_assumed_is_confirmed_or_corrected_and_the_ticket_says_so() {
     let slices = json!({ "pull": p, "n": whole, "correction": "Cakes are sold by the slice" });
     let d = o.at(30, &o.boss, settle, slices).unwrap();
     assert_eq!(texts(), ["Cakes have a price", "Cakes are sold by the slice"]);
-    assert!(astray(), "a correction asks for something else");
+    assert!(!astray(), "the pull request says itself that it was corrected, and whoever did that is not asked again");
+    // Another one for the same ticket was not corrected, and no longer fits what the ticket asks for.
+    o.push(&maker, "cakes-too", None, &[o.main], &[("a", "1"), ("cakes", "16")]);
+    let too =
+        json!({ "repo": o.repo, "branch": "cakes-too", "title": "Sell cakes too", "closes": [ticket], "unsure": {} });
+    o.ok(&o.boss, "access.give", json!({ "place": "team:core", "to": { "member": maker.member }, "level": "write" }));
+    let too = o.ok(&maker, "pulls.create", too)["pull"]["id"].clone();
+    assert!(astray());
+    o.ok(&maker, "pulls.close", json!({ "pull": too }));
     assert_eq!((o.needs(p), &d["needed"][0]["waits"]), (vec!["corrected".into()], &json!("author")));
     assert_eq!((&d["unaddressed"], &o.get(p)["pull"]["needs_work"]), (&json!([]), &json!(true)));
     assert!(o.merge(&o.boss, p, head).is_err());

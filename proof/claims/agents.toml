@@ -1266,6 +1266,33 @@ check = "a mistake that several agents repeat is corrected once for their team, 
 limits = "One team of four agents, which are scripts and no models."
 
 [[claim]]
+supports = ["FAC-32", "PR-19", "FAC-7"]
+claim = "A person who finds out that something an agent took for granted is wrong, also once it merged, sees what else rests on the same guess: merged changes, open pull requests and tickets that agents are on. They say once what holds instead. Each that they choose is repaired, goes back or asks for it from then on, an agent at work cannot finish before it wrote a note after that, and the correction says what came of each and what rests on the guess later. An agent cannot do this, and neither can someone who may only read."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/beliefs.rs"
+check = "what_is_wrong_is_said_once_and_each_hears_it_where_it_stands"
+limits = "Two agents from elsewhere with five changes and one ticket. Guesses are compared by their words, so the same guess in other words is missed. It looks at the last 100 open and 100 closed changes of the repository and of the author, and at five tickets for each of up to 300 agents. Whether an agent that wrote a note changed its work is not known."
+
+[[claim]]
+supports = ["FAC-32", "FAC-18"]
+claim = "Agents that remember the same guess are named too, to those who can read what it came from, and remember what is right instead once a person who may decide that says so. Nothing else that they remember changes."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/beliefs.rs"
+check = "an_agent_remembers_what_is_right_instead"
+limits = "One agent with two memories, which were written directly and not by a run. The latest 50 memories of up to 50 agents are looked at."
+
+[[claim]]
+supports = ["FAC-32", "PR-19", "NAV-15"]
+claim = "In the browser, someone corrects a guess beside a change that merged, in one form that lists what else rests on it. The page of the correction says what came of each, offers what was left out, and says so when the agent at work has heard it. Nobody is asked whether what they just said is still wanted."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/wrong-belief.spec.ts"
+check = "a wrong guess is corrected once, for all that rests on it"
+limits = "Two agents, which are scripts and no models, in Chromium. The repair itself is not made there."
+
+[[claim]]
 supports = ["FAC-32"]
 claim = "Whoever asks for changes in a review learns where they asked other agents for much the same in the last 28 days, and whether a correction says it already. Nobody else learns that. A correction about a pull request says how often people asked its agents for the same in the week before and since."
 level = "tested"
