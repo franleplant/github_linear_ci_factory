@@ -95,6 +95,9 @@ pub struct Work {
     /// Nothing was heard from the agent for hours, although it holds this.
     #[serde(default)]
     pub silent: bool,
+    /// It cannot go on until something outside it is settled, such as money that is used up.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub held: bool,
     /// Milliseconds since 1970.
     pub since: u64,
 }
@@ -337,6 +340,7 @@ fn state(paused: bool, outside: bool, work: &[Work], last: Option<&Last>, now: u
     match last {
         _ if paused => RosterState::Paused,
         _ if work.iter().any(|w| w.goes_on) => RosterState::Working,
+        _ if work.iter().any(|w| w.held) => RosterState::Waiting,
         // Unless that was to ask or hand in what it now waits for.
         Some(l) if l.at.saturating_add(JUST_NOW) > now && !work.iter().any(|w| w.about == l.about) => {
             RosterState::Working

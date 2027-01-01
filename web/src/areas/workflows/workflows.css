@@ -234,6 +234,13 @@
 .workflows-readers > li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s2) var(--s4); }
 .secret > div:first-child, .budgets > li > div:first-child { display: grid; gap: 2px; min-inline-size: 0; flex: 1 1 240px; }
 .budgets .money { flex: 1 1 200px; }
+.budgets .short { flex: 1 1 100%; }
+.short-work { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s3); }
+.short-work > li { display: flex; align-items: flex-start; gap: var(--s3); min-inline-size: 0; }
+.short { max-inline-size: 42rem; display: grid; gap: var(--s4); }
+.short-work > li > input { margin-block-start: 5px; }
+.short-what { display: grid; gap: 2px; min-inline-size: 0; overflow-wrap: anywhere; }
+.short-name, .short-stands { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); }
 
 @media (max-width: 900px) {
   .write-text, .workflows-versions { grid-template-columns: minmax(0, 1fr); }

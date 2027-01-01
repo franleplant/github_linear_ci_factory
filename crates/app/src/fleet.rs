@@ -56,6 +56,7 @@ fn known(v: &View, m: &Member, from: u64) -> Result<Known, Fault> {
                 && w.quiet_since.is_none()
                 && !asked.iter().any(|(_, about)| about.contains(&w.about)),
             silent: w.quiet_since.is_some(),
+            held: w.needs.is_some() || w.what == home::PAUSED,
             about: w.about,
             title: w.title,
             what: w.what,
@@ -209,14 +210,18 @@ fn tasks(v: &View, agent: &str, last: &mut Vec<Last>) -> Result<Vec<Work>, Fault
             StepState::Unknown => "Nobody knows whether something this task did was done.",
             _ => continue,
         };
+        // Its step stays where it is while the run is paused, or while its program waits for money or its model.
+        let held = r.state == RunState::Paused || r.stands.is_some();
+        let what = if held { "This task waits." } else { what };
         let may_see = v.allow(Action::ViewTranscript, &r.place).is_ok() && v.may_know_run(&r.id)?;
         let at = s.plan.iter().find(|m| !m.done).map(|m| m.text.clone()).filter(|_| may_see);
         work.push(Work {
             about,
             title: Some(at.unwrap_or(r.name)),
             what: what.into(),
-            goes_on: step.state == StepState::Running,
+            goes_on: step.state == StepState::Running && !held,
             silent: false,
+            held,
             since: s.started_at,
         });
     }
@@ -236,6 +241,7 @@ fn questions(v: &View, agent: &str) -> Result<Vec<(Work, Vec<String>)>, Fault> {
                 what: "It asked this, and waits for an answer.".into(),
                 goes_on: false,
                 silent: false,
+                held: false,
                 since: d.asked_at,
             };
             (work, d.about.into_iter().collect())

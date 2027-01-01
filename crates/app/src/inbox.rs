@@ -263,12 +263,8 @@ fn budget(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
     let id = text(h, "budget");
     let Some(m) = tx.get::<workflows::model::Money>(&id)? else { return Ok(()) };
     let about = &h.event.subject;
-    if h.event.kind == "budget.set" {
-        return if m.told == workflows::model::Told::Little {
-            settled(tx, about, None, |w| w == "budget")
-        } else {
-            Ok(())
-        };
+    if h.event.kind != "budget.low" {
+        return if m.told != workflows::model::Told::Up { settled(tx, about, None, |w| w == "budget") } else { Ok(()) };
     }
     let n = match text(h, "used").as_str() {
         "most" => notice(h, Kind::Outcome, "Four fifths of this budget are spent."),

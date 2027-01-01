@@ -54,6 +54,7 @@ export const said: Record<string, string | null> = {
   "branch_rule.would_refuse": t("A rule that only reports would have refused a change"),
   "budget.low": t("Most of the budget is spent, or something did not fit in it any more"),
   "budget.set": t("{who} changed how much may be spent"),
+  "budget.shared": t("{who} let work go on that waited for money"),
   "channel.changed": t("{who} changed its settings"),
   "channel.connected": t("{who} connected it with another organization"),
   "channel.created": t("{who} opened it"),

@@ -81,12 +81,17 @@ pub fn whoever_carried_it(answer: &Value) -> Value {
                     |k: &str| DIFFERS.contains(&k) || (of_talk && k == "holds_up") || (of_document && k == "stands");
                 o.into_iter().filter(|(k, _)| !differs(k)).map(|(k, v)| (k, without(v))).collect()
             }
-            Value::Array(a) => a.into_iter().map(without).collect(),
+            Value::Array(a) => a.into_iter().filter(|x| !is_for_a_program(x)).map(without).collect(),
             Value::String(s) => Value::String(who_took_it(s)),
             other => other,
         }
     }
     without(sim::inputs::whatever_the_route(answer))
+}
+
+/// The end of a goal is asked about in the inbox if only a program said it, and not if a person did in a browser.
+pub fn is_for_a_program(need: &Value) -> bool {
+    need["what"].as_str().is_some_and(|w| w.ends_with(", and no person has said so."))
 }
 
 /// A refusal says who took access away and with which program, "Owner, through First sign-in, took

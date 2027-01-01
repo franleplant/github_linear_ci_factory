@@ -44,6 +44,20 @@ impl Budget {
     pub fn with_limit(self, limit: u64) -> Self {
         Budget { limit: limit.max(self.spent.saturating_add(self.aside)), ..self }
     }
+
+    /// It starts again from nothing, without the `extra` that was only for the time that is over. What is still
+    /// set aside is promised, so as much of the extra stays as that takes. Answers with what stays of it.
+    #[must_use]
+    pub fn begin_again(self, extra: u64) -> (Self, u64) {
+        let usual = self.limit.saturating_sub(extra);
+        let limit = usual.max(self.aside);
+        (Budget { limit, spent: 0, aside: self.aside }, limit - usual)
+    }
+}
+
+/// Whether work may spend from a budget now. While someone chose what goes first, nothing else does.
+pub fn may_draw(some_goes_first: bool, goes_first: bool) -> bool {
+    !some_goes_first || goes_first
 }
 
 /// How far a budget is used up, for telling those who look after it.
@@ -178,6 +192,19 @@ mod proofs {
         }
         assert!(b.settle(most, cost).is_sound());
         assert!(b.with_limit(most).is_sound());
+    }
+
+    /// G16, FAC-16. All cases: what was added for one period is gone after it, but for what is still promised,
+    /// and no promise is broken.
+    #[kani::proof]
+    fn extra_money_is_only_for_one_period() {
+        let b = sound();
+        let extra: u64 = kani::any();
+        kani::assume(extra <= b.limit);
+        let (after, stays) = b.begin_again(extra);
+        assert!(after.is_sound() && after.aside == b.aside && after.spent == 0);
+        assert!(stays <= extra && after.limit - stays == b.limit - extra);
+        assert!(stays == 0 || after.left() == 0);
     }
 
     /// G16. All cases of one step: what was set aside comes back, less what it cost.

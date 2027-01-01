@@ -2973,14 +2973,8 @@ fn work_waits_for_a_model_that_does_not_answer_and_goes_on_by_itself() {
     settle(now);
     assert_eq!(states(now).iter().filter(|s| *s == "paused").count(), 3);
     settle(now + 73 * 60 * MINUTE);
-    // The budgets are still used up, and Rosa can raise them because she answers for the agents.
-    let still = [
-        "3 agents stopped before 6 tickets were finished",
-        "The budget of Ann",
-        "The budget of Bob",
-        "The budget of Cid",
-    ];
-    assert_eq!(titles(now + 73 * 60 * MINUTE, &rosa), still);
+    // The budgets are still used up, but nothing waits for them any more.
+    assert_eq!(titles(now + 73 * 60 * MINUTE, &rosa), ["3 agents stopped before 6 tickets were finished"]);
 }
 
 const MINUTE: u64 = 60_000;
@@ -3861,6 +3855,108 @@ fn work_that_lacks_a_shared_budget_waits_for_those_who_manage_it() {
     );
     assert_eq!((&of(&ana)["for_you"], s.needs(&ana).len()), (&Value::Null, 0));
     assert!(s.o.no(&ana, "agents.give_more", json!({ "runs": [run] })).contains("such task"));
+}
+
+/// FAC-16, ADM-3: when the money of a team is used up, a person sees what waits and how far it is, and chooses what
+/// goes on first with more money for this period. The rest waits until that is over, or until the budget starts again.
+#[test]
+fn a_person_chooses_what_goes_on_when_the_money_of_a_team_is_used_up() {
+    const DAY: u64 = 86_400_000;
+    let o = Org::new().with_a_model();
+    let steps = |now: u64, n: usize| {
+        let e = &o.engine;
+        for _ in 0..n {
+            for kind in e.registry().timers.keys() {
+                e.ring("r", kind, now).unwrap();
+            }
+            for work in e.registry().workers.values() {
+                work(e, "r", now).unwrap();
+            }
+        }
+    };
+    let rosa = o.person("Rosa", Some("manage"));
+    let ben = o.person("Ben", Some("write"));
+    let over = std::sync::Arc::new(std::sync::Mutex::new(false));
+    let ends = std::sync::Arc::clone(&over);
+    o.script.answers(move |r| {
+        if *ends.lock().unwrap() {
+            return vec![("finish", json!({ "outcome": "done", "summary": "All is there." }))];
+        }
+        let part = |n: usize| json!({ "text": format!("Part {n}"), "done": n < r.turns.len() / 4 });
+        vec![("plan", json!({ "milestones": (0..8).map(part).collect::<Vec<_>>() }))]
+    });
+    o.at(10, &rosa, "budgets.set", json!({ "budget": "team:core", "dollars": 0.06, "days": 1 })).unwrap();
+    let (mut tickets, mut agents) = (vec![], vec![]);
+    for (name, title, priority) in
+        [("Ann", "Print the menu", 3), ("Bob", "Pay by card", 0), ("Cid", "Count the eggs", 3)]
+    {
+        let text = format!("name = '{name}'\ninstructions = 'Help.'\nlimits = {{ requests = 1000 }}\n{TOOLS}");
+        let a = o.ok(&o.owner, "agents.save", json!({ "text": text }))["agent"]["id"].as_str().unwrap().to_owned();
+        let t =
+            json!({ "team": "core", "title": title, "description": "All.", "priority": priority, "unrelated": true });
+        let t = o.at(10, &rosa, "tickets.create", t).unwrap()["id"].as_str().unwrap().to_owned();
+        o.at(10, &rosa, "tickets.give", json!({ "ticket": t, "agent": a })).unwrap();
+        tickets.push(t);
+        agents.push(a);
+    }
+    steps(20, 40);
+    let waiting = |now: u64| o.at(now, &rosa, "budgets.waiting", json!({ "budget": "team:core" })).unwrap();
+    let needs = |now: u64, who: &str| {
+        let all = o.at(now, who, "home.show", json!({})).unwrap()["needs"].as_array().unwrap().clone();
+        all.into_iter().filter(|n| n["about"] == "budget:team:core").collect::<Vec<_>>()
+    };
+    let x = waiting(20);
+    let work = x["work"].as_array().unwrap();
+    // What is urgent comes first, with what it still needs. Each part that is done cost about the same.
+    assert_eq!((work.len(), &work[0]["about"]), (3, &json!(format!("ticket:{}", tickets[1]))), "{x}");
+    let at = |k: &str| work[0][k].as_u64().unwrap();
+    assert_eq!((at("parts"), at("rest")), (8, at("cost") * (8 - at("done")) / at("done")), "{x}");
+    let line = needs(20, &rosa);
+    assert_eq!(line.len(), 1, "{line:#?}");
+    assert_eq!(line[0]["title"], "3 pieces of work wait, because the budget of Core is used up");
+    assert_eq!((line[0]["holds_up"].as_array().unwrap().len(), &line[0]["urgent"]), (3, &json!(true)));
+    // The list of all agents does not say that they are at work.
+    let roster = o.at(20, &rosa, "fleet.roster", json!({})).unwrap();
+    for a in roster["agents"].as_array().unwrap() {
+        assert_eq!(a["state"], "waiting", "{a}");
+    }
+
+    // Only a person who manages the team decides, and only about what spends from this budget.
+    let first = json!({ "budget": "team:core", "runs": [work[0]["run"]], "dollars": 0.05 });
+    assert_eq!(needs(20, &ben).len(), 0);
+    for who in [&ben, &agents[0]] {
+        assert!(o.at(20, who, "budgets.let_go_on", first.clone()).is_err());
+    }
+    let unknown = json!({ "budget": "team:core", "runs": ["nothing"] });
+    assert!(o.at(20, &rosa, "budgets.let_go_on", unknown).is_err());
+    let m = o.at(21, &rosa, "budgets.let_go_on", first).unwrap();
+    assert_eq!((&m["limit"], &m["extra"]), (&json!(110_000), &json!(50_000)), "{m}");
+
+    // It works, and nothing else does, also not what begins now. Nobody is asked again.
+    let cost = |x: &Value, n: usize| {
+        let about = json!(format!("ticket:{}", tickets[n]));
+        x["work"].as_array().unwrap().iter().find(|w| w["about"] == about).map(|w| w["cost"].as_u64().unwrap())
+    };
+    steps(22, 3);
+    let y = waiting(22);
+    assert!(cost(&y, 1) > cost(&x, 1), "{y}");
+    assert_eq!((cost(&y, 0), cost(&y, 2)), (cost(&x, 0), cost(&x, 2)), "{y}");
+    let run = o.at(22, &rosa, "runs.get", json!({ "run": work[1]["run"] })).unwrap();
+    assert!(run["run"]["note"].as_str().unwrap().contains("goes to other work first"), "{run}");
+    assert_eq!(needs(22, &rosa).len(), 0);
+
+    // Once it is over, the rest goes on with what is left.
+    *over.lock().unwrap() = true;
+    steps(23, 30);
+    let z = waiting(23);
+    assert_eq!((z["work"].as_array().unwrap().len(), z["budget"].get("first")), (0, None), "{z}");
+    for t in &tickets {
+        let t = o.at(23, &rosa, "tickets.get", json!({ "ticket": t })).unwrap();
+        assert_ne!(t["ticket"]["category"], "in_progress", "{t}");
+    }
+    // The next day has only the usual money.
+    let m = waiting(10 + DAY)["budget"].clone();
+    assert_eq!((&m["limit"], &m["spent"], m.get("extra")), (&json!(60_000), &json!(0), None), "{m}");
 }
 
 /// FAC-16: an agent that is a step in a workflow spends what the workflow may, so its owner decides.

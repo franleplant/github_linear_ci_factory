@@ -145,6 +145,9 @@ pub fn set_aside(tx: &mut Tx, draws: &[String], most: u64) -> Result<Result<(), 
     for id in draws {
         let Some(m) = tx.get::<Money>(id)? else { continue };
         let mut m = m.at(tx.now());
+        if !m.lets(draws) {
+            return Ok(Err(id.clone()));
+        }
         match m.budget().set_aside(most) {
             Some(b) => m.set(b),
             None => {
@@ -206,7 +209,8 @@ pub fn left_in(v: &View, draws: &[String]) -> Result<u64, Fault> {
     let mut least = u64::MAX;
     for id in draws {
         if let Some(m) = v.get::<Money>(id)? {
-            least = least.min(m.at(v.now()).budget().left());
+            let m = m.at(v.now());
+            least = least.min(if m.lets(draws) { m.budget().left() } else { 0 });
         }
     }
     Ok(least)
@@ -251,7 +255,7 @@ pub const MODEL: &str = "step:model";
 pub fn short_of_money(tx: &mut Tx, a: &Attempt, budget: &str) -> Result<(), Fault> {
     if Doing::load(tx, &a.run)?.live(a).is_some() && pause(tx, &a.run, PauseCause::Budget, None)? {
         let mut doing = Doing::load(tx, &a.run)?;
-        doing.is_short_of(budget);
+        doing.is_short_of(tx, budget)?;
         doing.save(tx)?;
     }
     Ok(())
@@ -541,6 +545,8 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         period: None,
         since: tx.now(),
         told: Told::Little,
+        extra: 0,
+        first: vec![],
     };
     tx.put(&money)?;
     tx.put(&run)?;
@@ -808,13 +814,36 @@ pub fn over(tx: &mut Tx, run: &Run, cause: PauseCause) -> Result<(), Fault> {
     }
     Ok(())
 }
+/// A run is over, so what waited behind it goes on, once nothing else goes first.
+fn goes_first_no_more(tx: &mut Tx, run: &Run) -> Result<(), Fault> {
+    for id in &run.draws {
+        let Some(mut m) = tx.get::<Money>(id)?.filter(|m| m.first.contains(&run.id)) else { continue };
+        m.first.retain(|f| *f != run.id);
+        tx.put(&m)?;
+        if m.first.is_empty() {
+            // Not in between, because this run is still being written down.
+            tx.at(RENEWED, &m.place, json!({ "budget": m.id, "free": true }), tx.now())?;
+        }
+    }
+    Ok(())
+}
 /// A budget was raised, so what waited for it is tried again.
 pub fn has_more(tx: &mut Tx, budget: &str) -> Result<(), Fault> {
     tx.as_system("what waited for this budget is tried again", |tx| {
+        let m = tx.get::<Money>(&budget.to_owned())?.map(|m| m.at(tx.now()));
         for r in tx.by::<Run>("open", &(), None, usize::MAX)?.items {
             // A run does not say which agents spend from budgets of their own in it.
             // More for all of them does not raise what one task may use.
             if r.is_short().is_some_and(|(s, ..)| s == REQUESTS || s == TIME || s == TASK && r.stands.is_some()) {
+                continue;
+            }
+            if m.as_ref().is_some_and(|m| !m.lets(&r.draws)) {
+                if r.is_short().is_some_and(|(s, ..)| s == budget) {
+                    // It says from now on that it waits behind others.
+                    let mut doing = Doing::load(tx, &r.id)?;
+                    doing.is_short_of(tx, budget)?;
+                    doing.save(tx)?;
+                }
                 continue;
             }
             if r.draws.iter().any(|d| d == budget) || r.has_agent && budget.starts_with("agent:") {
@@ -835,7 +864,7 @@ pub fn on_renewed(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
     let id = payload["budget"].as_str().unwrap_or_default();
     let Some(m) = tx.get::<Money>(&id.to_owned())? else { return Ok(()) };
     // If someone made the period longer meanwhile, there is another of these for when that is over.
-    if payload["since"].as_u64().is_none_or(|since| m.at(tx.now()).since > since) {
+    if payload["free"] == true || payload["since"].as_u64().is_none_or(|since| m.at(tx.now()).since > since) {
         has_more(tx, id)?;
     }
     Ok(())
@@ -1659,7 +1688,7 @@ impl Doing {
             let most = self.d.cleanup_cost();
             if let Err(short) = set_aside(tx, &self.run.draws, most)? {
                 self.pause(tx, PauseCause::Budget, None)?;
-                self.is_short_of(&short);
+                self.is_short_of(tx, &short)?;
                 self.run.note = format!("{} cannot cover the cost of cleaning up after this run.", budget_name(&short));
                 return Ok(());
             }
@@ -1704,15 +1733,18 @@ impl Doing {
         tx.emit(&place, &run_subject(&run), &PauseChanged { run: run.clone(), workflow })
     }
     /// Says which budget keeps it paused.
-    pub(crate) fn is_short_of(&mut self, budget: &str) {
+    pub(crate) fn is_short_of(&mut self, v: &View, budget: &str) -> Result<(), Fault> {
+        let waits_behind = v.get::<Money>(&budget.to_owned())?.is_some_and(|m| !m.at(v.now()).lets(&self.run.draws));
         self.run.note = match budget {
             REQUESTS => "Paused, because it asked its model as often as one task may.".into(),
             TIME => "Paused, because it worked for as long as one task may.".into(),
+            _ if waits_behind => format!("Paused, because {} goes to other work first.", budget_name(budget)),
             _ => format!("Paused, because {} cannot cover the next step.", budget_name(budget)),
         };
         if let Some(p) = &mut self.run.pause {
             p.short = Some(budget.to_owned());
         }
+        Ok(())
     }
     pub(crate) fn pause(&mut self, tx: &mut Tx, cause: PauseCause, by: Option<Author>) -> Result<bool, Fault> {
         self.pause_and(tx, cause, by, runs::holds_still(cause.into()))
@@ -1817,7 +1849,7 @@ impl Doing {
             };
             if !stands {
                 if waits && self.pause(tx, PauseCause::Budget, None)? {
-                    self.is_short_of(TIME);
+                    self.is_short_of(tx, TIME)?;
                     return Ok(());
                 }
                 self.time_is_up(tx)?;
@@ -1876,7 +1908,7 @@ impl Doing {
         match short {
             Some(budget) if !busy => {
                 self.pause(tx, PauseCause::Budget, None)?;
-                self.is_short_of(&budget);
+                self.is_short_of(tx, &budget)?;
             }
             _ if busy && self.run.state == RunState::Waiting => self.move_run(tx, RunMove::Wake)?,
             _ if !busy && self.run.state == RunState::Running => self.move_run(tx, RunMove::Wait)?,
@@ -2423,7 +2455,8 @@ impl Doing {
         let rest = std::mem::take(&mut self.run.cleanup_aside);
         crate::usage::count(tx, &self.run, &self.steps)?;
         let on = Spent::by_run(tx, &self.run, What::Machine)?;
-        settle(tx, &self.run.draws, rest, 0, &on)
+        settle(tx, &self.run.draws, rest, 0, &on)?;
+        goes_first_no_more(tx, &self.run)
     }
 
     /// When something here next reaches a time limit.
