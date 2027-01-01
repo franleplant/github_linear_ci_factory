@@ -529,7 +529,11 @@ pub fn standing(v: &View, p: &Pull, asking: &Asking) -> Result<Standing, Fault> 
     }
     let below = below(v, p)?;
     if let Some(b) = below.filter(|b| !p.after.contains(&b.id)) {
-        let also = if count::sent_back(v, &b)? { " Changes were asked for there." } else { "" };
+        let also = match crate::stack::sent_back_below(v, p)? {
+            Some(s) if s.id == b.id => " Changes were asked for there.".to_owned(),
+            Some(s) => format!(" That builds on pull request {}, where changes were asked for.", s.id),
+            None => String::new(),
+        };
         items.push(
             item(
                 What::Before,

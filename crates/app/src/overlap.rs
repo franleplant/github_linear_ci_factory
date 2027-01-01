@@ -272,13 +272,26 @@ pub fn beside(v: &View, p: &Pull) -> Result<Option<Beside>, Fault> {
     Ok(all.into_iter().next())
 }
 /// Tells the runs that are for one side.
-pub(crate) fn at_work(tx: &mut Tx, side: &str, words: &str) -> Result<(), Fault> {
+fn at_work(tx: &mut Tx, side: &str, words: &str) -> Result<(), Fault> {
     let do_it = tx.service::<Workers>().copied().unwrap_or_default();
     let runs = match side.split_once(':') {
-        Some(("ticket", id)) => (do_it.runs)(tx, id)?.into_iter().filter(|r| !r.is_over).map(|r| r.id).collect(),
+        Some(("ticket", id)) => for_ticket(tx, id)?,
         Some(("run", id)) => vec![id.to_owned()],
         _ => vec![],
     };
+    runs.iter().try_for_each(|r| (do_it.tell)(tx, r, words, false))
+}
+fn for_ticket(tx: &mut Tx, id: &str) -> Result<Vec<String>, Fault> {
+    let do_it = tx.service::<Workers>().copied().unwrap_or_default();
+    Ok((do_it.runs)(tx, id)?.into_iter().filter(|r| !r.is_over).map(|r| r.id).collect())
+}
+/// Tells each run that is for a pull request once: the one that made it, and those for its tickets.
+pub(crate) fn whoever_makes(tx: &mut Tx, p: &Pull, words: &str) -> Result<(), Fault> {
+    let do_it = tx.service::<Workers>().copied().unwrap_or_default();
+    let mut runs: std::collections::BTreeSet<String> = crate::last_words::making(tx, p)?.into_iter().collect();
+    for t in &p.closes {
+        runs.extend(for_ticket(tx, t)?);
+    }
     runs.iter().try_for_each(|r| (do_it.tell)(tx, r, words, false))
 }
 fn words(t: &overlap::ToTell) -> String {

@@ -2426,14 +2426,60 @@ fn whoever_builds_on_what_was_sent_back_is_told() {
     assert_eq!(all.each_ref().map(told), [false, true, true]);
     assert_eq!(
         beside(),
-        [(pulls[1].0, json!({ "how": "sent_back", "pull": low })), (pulls[2].0, Value::Null)],
-        "the one in the middle builds on it"
+        [1, 2].map(|n| (pulls[n].0, json!({ "how": "sent_back", "pull": low }))),
+        "both build on it, one of them two steps up"
     );
+    let high = o.get(pulls[2].0)["verdict"].as_str().unwrap().to_owned();
+    assert!(high.ends_with(&format!("That builds on pull request {low}, where changes were asked for.")), "{high}");
     let verdict = || o.get(pulls[1].0)["verdict"].as_str().unwrap().to_owned();
     assert!(verdict().ends_with("Changes were asked for there."), "{}", verdict());
     // Once its author pushed again it is somebody else's turn.
     o.push(&all[0], "part0", Some(head), &[head], &[("f0", "y")]);
     assert!(!verdict().contains("Changes were asked for there."), "{}", verdict());
+}
+
+/// TKT-25: whoever is asked to look at a change reads that it overlaps with work that they cannot see, and not with
+/// which, until somebody says how both go on. Of private work they read nothing.
+#[test]
+fn a_reviewer_reads_that_a_change_overlaps_with_work_they_cannot_see() {
+    for private in [false, true] {
+        let mut o = Org::new();
+        o.main = o.push(&o.boss, "main", Some(o.main), &[o.main], &[("a", &text(&[]))]);
+        let hidden = if private { "private" } else { "organization" };
+        o.ok(&o.boss, "access.create_team", json!({ "name": "Shop", "handle": "shop", "visibility": hidden }));
+        let gil = json!({ "name": "Gil", "kind": "person", "role": "guest" });
+        let gil = person(o.ok(&o.boss, "access.add_member", gil)["id"].as_str().unwrap());
+        for place in [format!("repo:{}", o.repo), "team:core".into()] {
+            let to = json!({ "member": gil.member });
+            o.ok(&o.boss, "access.give", json!({ "place": place, "to": to, "level": "write" }));
+        }
+        let mut pulls = vec![];
+        for (team, title) in [("core", "Round prices up"), ("shop", "Faster totals")] {
+            let new = json!({ "team": team, "title": title, "unrelated": true });
+            let t = o.ok(&o.boss, "tickets.create", new)["id"].as_str().unwrap().to_owned();
+            o.ok(&o.boss, "tickets.claim", json!({ "ticket": t }));
+            let who = o.add(title, "agent", Some("write"));
+            o.ok(&o.boss, "access.add_to_team", json!({ "team": team, "member": who.member }));
+            o.push(&who, team, None, &[o.main], &[("a", &text(&[(3, team)]))]);
+            let new = json!({ "repo": o.repo, "branch": team, "title": title, "description": "D", "unsure": {} });
+            let p = o.ok(&who, "pulls.create", new)["pull"]["id"].as_u64().unwrap();
+            o.ok(&o.boss, "pulls.edit", json!({ "pull": p, "closes": [t] }));
+            pulls.push(p);
+        }
+        o.ok(&o.boss, "pulls.ask_review", json!({ "pull": pulls[0], "who": [{ "member": gil.member }] }));
+        while world::follow(&o.engine, "r", 10).unwrap() {}
+        while o.engine.ring("r", "overlap.compare", 10).unwrap() {}
+        let read = || {
+            let all = o.ok(&gil, "pulls.list", json!({ "waiting": true }))["items"].as_array().unwrap().clone();
+            let x = all.into_iter().find(|x| x["pull"]["id"] == json!(pulls[0])).unwrap();
+            (x["beside"].clone(), x["beside_unseen"] == json!(true))
+        };
+        assert_eq!(read(), (Value::Null, !private));
+        let about = json!({ "about": format!("pull:{}", pulls[0]) });
+        let id = o.ok(&o.boss, "overlaps.list", about)["items"][0]["id"].clone();
+        o.ok(&o.boss, "overlaps.settle", json!({ "overlap": id, "how": "go_on" }));
+        assert_eq!(read(), (Value::Null, false));
+    }
 }
 
 /// TKT-25: whoever goes on with what another has just finished hears of it.
