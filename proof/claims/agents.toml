@@ -3032,3 +3032,21 @@ covers = "code"
 file = "web/e2e/looks-first.spec.ts"
 check = "whoever gives out many tickets sees first which of them need a look"
 limits = "One story in Chromium with four agents that run elsewhere and five tickets."
+
+[[claim]]
+supports = ["FAC-21", "TKT-25"]
+claim = "Before a ticket is given to an agent it is said that it is only a title, that someone already has one with nearly the same title, or that no agent of the team can do it and why. Each agent comes with what it lacks and how many other tickets it has, and whoever can do it and has the least to do comes first. That there is such a ticket in a place that the reader cannot see is said too, unless that place is private."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "what_stands_against_giving_a_ticket_is_said_before"
+limits = "One story with two agents. Only titles are compared, so the same wish in other words is missed, and so is one that is done already. Tickets that an agent has in a place that the reader cannot see are not counted. What the work may cost, and whether the budget of an agent is used up, is not said."
+
+[[claim]]
+supports = ["FAC-21", "TKT-25"]
+claim = "On screen, each thing that stands against giving a ticket to an agent is one line on the ticket with the step that settles it, and the line is gone once that step is taken."
+level = "tested"
+covers = "code"
+file = "web/e2e/before-giving.spec.ts"
+check = "what stands against giving a ticket to an agent is settled on the ticket"
+limits = "One story in one browser. The line for a ticket in a place that the reader cannot see, and the one for agents that each lack something else, are not tried here."

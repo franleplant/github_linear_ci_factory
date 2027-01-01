@@ -3,7 +3,7 @@ import { Bot } from "lucide-react";
 import { Link } from "react-router";
 import { useAct, useRead } from "../../api/client";
 import type { Scope } from "../../api/ops.gen";
-import { inOrder, list, t } from "../../text";
+import { inOrder, list, plural, t } from "../../text";
 import { Act, FormButton, Menu, Notice, Reference, TextField, Time, Who, toast } from "../../ui";
 import { isClosed } from "./state";
 import type { Detail } from "./types";
@@ -22,12 +22,15 @@ export function lacksInShort(x: { needs?: string[]; repositories?: string[]; gav
   return [...(needs.length > 0 ? [t("lacks {skills}", { skills: list(needs) })] : []), ...(gave_up.length > 0 ? [t("gave up {skills} lately", { skills: list(gave_up) })] : []), ...((x.repositories ?? []).length > 0 ? [t("cannot change its repository")] : [])].join(" · ");
 }
 
-/** One agent is one click. With more, or if it lacks something, the click asks which. Those that can do it come first. */
-export function GiveTo(p: { ticket: string; agents: { id: string; name: string }[]; /** Beside others like it. */ quiet?: boolean; /** It asks for nothing special, so there is nothing to compare. */ plain?: boolean }) {
+/** One agent is one click. With more, or if it lacks something, the click asks which. Those that can do it come first, and of those whoever has the least to do. */
+export function GiveTo(p: { ticket: string; agents: { id: string; name: string }[]; /** Beside others like it. */ quiet?: boolean }) {
   const give = useAct("tickets.give");
-  const who = useRead("tickets.who_can", { ticket: p.ticket }, !p.plain).data ?? [];
+  const who = useRead("tickets.before_giving", { ticket: p.ticket }).data?.agents ?? [];
+  const place = new Map(who.map((a, n) => [a.agent, n]));
   const lacks = new Map(who.map((a) => [a.agent, lacksInShort(a)]));
-  const agents = [...p.agents].sort((a, b) => Number(Boolean(lacks.get(a.id))) - Number(Boolean(lacks.get(b.id))));
+  const has = new Map(who.map((a) => [a.agent, a.has ?? 0]));
+  const note = (id: string) => [lacks.get(id), (has.get(id) ?? 0) > 0 && plural(has.get(id) ?? 0, { one: "has {n} ticket", other: "has {n} tickets" })].filter(Boolean).join(" · ");
+  const agents = [...p.agents].sort((a, b) => (place.get(a.id) ?? who.length) - (place.get(b.id) ?? who.length));
   const [first] = agents;
   if (!first) return null;
   if (agents.length === 1 && !lacks.get(first.id)) return <Act op="tickets.give" input={{ ticket: p.ticket, agent: first.id }} label={t("Give to {name}", { name: first.name })} primary={!p.quiet} />;
@@ -41,7 +44,7 @@ export function GiveTo(p: { ticket: string; agents: { id: string; name: string }
           {t("Give to an agent")}
         </>
       }
-      choices={agents.map((a) => ({ name: a.name, ...(lacks.get(a.id) ? { note: lacks.get(a.id) as string } : {}), run: () => give.mutate({ ticket: p.ticket, agent: a.id }, { onError: (e) => toast({ text: e.refusal.message, problem: true }) }) }))}
+      choices={agents.map((a) => ({ name: a.name, ...(note(a.id) ? { note: note(a.id) } : {}), run: () => give.mutate({ ticket: p.ticket, agent: a.id }, { onError: (e) => toast({ text: e.refusal.message, problem: true }) }) }))}
     />
   );
 }

@@ -335,6 +335,8 @@ export type AgentForTicket = {
   repositories?: (string)[];
   /** Of `needs`, what it is said to be able to do, although it gave up the last two tickets that need it. */
   gave_up?: (string)[];
+  /** So many other tickets it works on or is to begin, as far as you can see them. Said by `tickets.before_giving`. */
+  has?: number;
 };
 /** A file in a repository that says how to work there. */
 export type AgentGuide = {
@@ -4605,6 +4607,15 @@ export type Label = {
   name: string;
   /** When to use it. */
   about?: string;
+};
+/** What a ticket asks for and an agent does not have. */
+export type Lacks = {
+  /** Of what the ticket needs someone to be able to do, such as `rust`. */
+  needs?: (string)[];
+  /** Repositories of the ticket that it cannot change. */
+  repositories?: (string)[];
+  /** Of `needs`, what it is said to be able to do, although it gave up the last two tickets that need it. */
+  gave_up?: (string)[];
 };
 /** How a pull request merged, kept for good (PR-17). */
 export type Landed = {
@@ -25681,6 +25692,21 @@ export interface Ops {
   /** The identifiers of the tickets that were given a name. */
   names: Record<string, string>;
 } };
+  /** What stands against giving a ticket to an agent now: that it is only a title, that someone already has one that asks for the same, or that no agent can do it and why. And the agents of the team, with what each lacks for it and how many tickets each has already. */
+  "tickets.before_giving": { input: {
+  ticket: string;
+}; output: {
+  /** It has nothing but a title: no description, no criteria, no ticket above it and no answered question. An agent would have to guess what is meant. Comments do not count. */
+  only_title: boolean;
+  /** Another open ticket that someone has and that has nearly the same title. If this is given too, the same is done twice. Link the two if both are needed, or close one as a duplicate. */
+  same_as?: SameAs | null;
+  /** There is such a ticket in a place that you cannot see. */
+  same_unseen?: boolean;
+  /** What keeps every agent of the team from doing it, if none can. */
+  nobody?: Lacks | null;
+  /** The agents that take tickets of the team: first those that lack nothing, and of those first whoever has the least to do. */
+  agents: (AgentForTicket)[];
+} };
   /** The tickets whose cause is this merged pull request, as someone said or because taking it back closes them. Also names the other changes that rest on the same guess. */
   "tickets.brought_by": { input: {
   /** The number of a pull request. */
@@ -29359,6 +29385,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.abilities": { title: "What an agent can do", about: "What an agent is said to be able to do, and the services that it can use. Tickets that need anything else do not go to it by themselves.", query: true, destructive: false, needs: ["member"], fields: {"member":"text"} },
   "tickets.accept": { title: "Accept text", about: "Says that a ticket's text, exactly as it is now, can be relied on, although it came from outside. Runs that read it may then use secrets. Takes a person with write access.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
   "tickets.apply": { title: "Change many tickets", about: "Creates, edits and links up to 500 tickets in one request. Either all of it happens or none of it. Give a new ticket a name to link others to it, as $name.", query: false, destructive: false, needs: ["changes"], fields: {"team":"text","changes":"json"} },
+  "tickets.before_giving": { title: "Before you give it", about: "What stands against giving a ticket to an agent now: that it is only a title, that someone already has one that asks for the same, or that no agent can do it and why. And the agents of the team, with what each lacks for it and how many tickets each has already.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
   "tickets.brought_by": { title: "What a change brought", about: "The tickets whose cause is this merged pull request, as someone said or because taking it back closes them. Also names the other changes that rest on the same guess.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "tickets.can_do": { title: "Say what an agent can do", about: "Adds to what an agent can do, or takes something away, in the words that tickets have in `needs`. Where Plumbline chooses which agent gets a ticket, only one that can do all that the ticket needs gets it. The agent itself, whoever answers for it, and whoever manages the organization can say so.", query: false, destructive: false, needs: ["member"], fields: {"member":"text","add":"texts","remove":"texts"} },
   "tickets.cancel": { title: "Cancel ticket", about: "Closes a ticket without doing it. Whoever waits on it is told. An agent that works on it stops, and what it wrote down and pushed stays.", query: false, destructive: false, needs: ["ticket","reason"], fields: {"ticket":"text","reason":"text","epoch":"json"} },

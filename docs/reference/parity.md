@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-865 views and actions. 805 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+866 views and actions. 806 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -21,7 +21,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Delete organization | access | `access_delete_organization` | `plumbline access delete-organization` |
 | Why can they do this? | access | `access_explain` | `plumbline access explain` |
 | Follow a group | access | `access_follow_group` | `plumbline access follow-group` |
-| Give access | access, everywhere | `access_give` | `plumbline access give` |
+| Give access | access, everywhere, tickets | `access_give` | `plumbline access give` |
 | Groups of the identity provider | access | `access_groups` | `plumbline access groups` |
 | Hand over agents | access | `access_hand_over` | `plumbline access hand-over` |
 | What is held up | access | `access_held_up` | `plumbline access held-up` |
@@ -1103,6 +1103,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | What an agent can do | agents | `tickets_abilities` | `plumbline tickets abilities` |
 | Accept text | tickets | `tickets_accept` | `plumbline tickets accept` |
 | Change many tickets | tickets | `tickets_apply` | `plumbline tickets apply` |
+| Before you give it | tickets | `tickets_before_giving` | `plumbline tickets before-giving` |
 | What a change brought | pulls | `tickets_brought_by` | `plumbline tickets brought-by` |
 | Say what an agent can do | agents | `tickets_can_do` | `plumbline tickets can-do` |
 | Cancel ticket | tickets | `tickets_cancel` | `plumbline tickets cancel` |
@@ -1148,7 +1149,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Take over | tickets | `tickets_take_over` | `plumbline tickets take-over` |
 | Remove link | tickets | `tickets_unlink` | `plumbline tickets unlink` |
 | Edit ticket | agents, tickets | `tickets_update` | `plumbline tickets update` |
-| Who can do it | agents, tickets | `tickets_who_can` | `plumbline tickets who-can` |
+| Who can do it | agents | `tickets_who_can` | `plumbline tickets who-can` |
 | Why not ready | tickets | `tickets_why` | `plumbline tickets why` |
 
 ## trace
