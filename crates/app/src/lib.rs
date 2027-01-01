@@ -49,6 +49,7 @@ pub mod sample;
 mod sent_back;
 mod services;
 mod settings;
+mod short;
 mod sizes;
 mod spotchecks;
 mod steering;
@@ -156,6 +157,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(::tickets::word::LastOf(last_words::of))
         .with(::tickets::look_again::Found(last_words::found))
         .with(::tickets::free::Idle(home::idle))
+        .with(::agents::short::InLine(short::in_line))
         .with(::tickets::suits::Uses(home::uses))
         .with(workflows::spending::GoalOf(costs::goal_of))
         .with(admin::usage::Goals(costs::goal))

@@ -3050,3 +3050,30 @@ covers = "code"
 file = "web/e2e/before-giving.spec.ts"
 check = "what stands against giving a ticket to an agent is settled on the ticket"
 limits = "One story in one browser. The line for a ticket in a place that the reader cannot see, and the one for agents that each lack something else, are not tried here."
+
+[[claim]]
+supports = ["FAC-16", "ADM-3", "G16"]
+claim = "When the money of a team is used up, a person who manages it sees in one line of the inbox what waits, how far each piece is and what it still needs, with urgent work first. They choose what goes on, with more money only until the budget starts again. Everything else waits until that is over, also work that begins meanwhile, and then goes on by itself."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_person_chooses_what_goes_on_when_the_money_of_a_team_is_used_up"
+limits = "One story with three agents and a script in place of the model. What the rest may cost is a guess from the parts of the plan that are done, and nobody can tell for work without a plan. Questions to Plumbline and drafts that no run asks for also wait behind what was chosen. If what goes first waits for a person, the money waits with it."
+
+[[claim]]
+supports = ["FAC-16", "G16"]
+claim = "Money that was added to a budget for one period is gone when it starts again, but for what was still promised then, and no promise is broken."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/budget.rs"
+check = "extra_money_is_only_for_one_period"
+limits = "The rule for one budget and one change of period. That the server uses it is shown by the simulations."
+
+[[claim]]
+supports = ["FAC-16", "NAV-14"]
+claim = "Whoever manages a team chooses in the inbox which of its agents go on with the money that is left and some more for the day, and the page of a ticket says why its agent stands still."
+level = "tested"
+covers = "code"
+file = "web/e2e/money-runs-out.spec.ts"
+check = "whoever manages a team chooses what goes on when its money is used up"
+limits = "One story in one browser with three agents and a script in place of the model. The line about a program that waits on its machine is not tried here."

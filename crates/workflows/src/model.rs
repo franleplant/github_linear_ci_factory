@@ -16,6 +16,10 @@ use std::collections::{BTreeMap, BTreeSet};
 fn yes() -> bool {
     true
 }
+fn is_zero(n: &u64) -> bool {
+    *n == 0
+}
+#[allow(clippy::trivially_copy_pass_by_ref)]
 fn is_false(b: &bool) -> bool {
     !b
 }
@@ -859,6 +863,12 @@ pub struct Money {
     /// What those who look after it were told in this period.
     #[serde(default)]
     pub told: Told,
+    /// As much of `limit` is only for this period, as in `budgets.let_go_on`.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub extra: u64,
+    /// Only the work of these runs spends from it, until they are over or it starts again. Everything does, if empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub first: Vec<String>,
 }
 /// How far a budget is used up.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -897,13 +907,27 @@ impl Money {
     pub fn set(&mut self, b: budget::Budget) {
         (self.limit, self.spent, self.aside) = (b.limit, b.spent, b.aside);
     }
+    /// Whether work that draws on these budgets may spend from this one now. What a run starts draws on the budget
+    /// of that run too, so it goes first with it.
+    pub fn lets(&self, draws: &[String]) -> bool {
+        let goes_first =
+            || draws.iter().any(|d| d.strip_prefix("run:").is_some_and(|r| self.first.iter().any(|f| f == r)));
+        budget::may_draw(!self.first.is_empty(), !self.first.is_empty() && goes_first())
+    }
+    /// Whether someone chose what goes first, and that still holds.
+    pub fn has_first(self, now: u64) -> bool {
+        !self.at(now).first.is_empty()
+    }
     /// As it is at `now`, in a new period if the last one is over. What is set aside carries over.
     pub fn at(mut self, now: u64) -> Self {
         if let Some(p) = self.period.filter(|p| *p > 0) {
             let over = now.saturating_sub(self.since) / p;
             if over > 0 {
                 self.since += over * p;
-                self.spent = 0;
+                let (again, extra) = self.budget().begin_again(self.extra);
+                self.set(again);
+                self.extra = extra;
+                self.first.clear();
                 self.told = Told::Little;
             }
         }
@@ -1064,6 +1088,7 @@ events! {
     CostExpected "usage.expected" "Someone said that what an agent or workflow costs now is expected, or did something about it." { of: String }
     BudgetLow "budget.low" "Most of a budget is spent, or something did not fit in it any more." { budget: String, used: Told }
     BudgetSet "budget.set" "Someone changed how much may be spent." { budget: String }
+    BudgetShared "budget.shared" "Someone let work go on that waited for money, and may have said which goes first." { budget: String }
     PublishingSet "publishing.changed" "Someone allowed a workflow to publish what it reads in a place, or stopped that." { workflow: String, to: Scope, allowed: bool }
     StopSet "emergency.stopped" "All agent activity in a place was stopped at once." { place: Scope }
     StopLifted "emergency.lifted" "An emergency stop was lifted. Runs it paused can be continued." { place: Scope }
