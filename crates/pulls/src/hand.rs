@@ -3,6 +3,7 @@
 
 use crate::model::*;
 use crate::ops::Which;
+use crate::others::others;
 use kernel::record::index;
 use kernel::*;
 use objects::Oid;
@@ -65,6 +66,12 @@ pub struct Handoff {
     /// The run in which an agent of Plumbline works on it. Absent for one that works elsewhere, and until it begins.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<String>,
+    /// An agent of Plumbline is about to begin on it, and has not read it yet.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub begins: bool,
+    /// The run in which that agent had worked on the pull request last before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<String>,
     /// Why the agent could not begin.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub not_started: Option<String>,
@@ -87,6 +94,7 @@ pub fn of(v: &View, pull: u64) -> Result<Vec<Handoff>, Fault> {
 }
 /// An agent began on it in this run, or could not (as the system).
 pub fn began(tx: &mut Tx, mut h: Handoff, run: Result<String, String>) -> Result<(), Fault> {
+    h.begins = false;
     match run {
         Ok(run) => h.run = Some(run),
         Err(why) => h.not_started = Some(why),
@@ -164,12 +172,19 @@ pub fn ask(tx: &mut Tx, p: &Pull, i: HandOverIn) -> Result<Handoff, Fault> {
         // Asked once more, that one is over.
         end(tx, &mut h, Progress::TakenBack, None)?;
     }
+    keep(tx, p, i, None)
+}
+/// Keeps what was asked although the agent cannot begin on it, and why, so that whoever asked hears that.
+pub fn refused(tx: &mut Tx, p: &Pull, i: HandOverIn, why: String) -> Result<Handoff, Fault> {
+    keep(tx, p, i, Some(why))
+}
+fn keep(tx: &mut Tx, p: &Pull, i: HandOverIn, not_started: Option<String>) -> Result<Handoff, Fault> {
     let h = Handoff {
         pull: p.id,
         repo: p.repo.clone(),
         id: tx.seq(),
         about: i.about,
-        to: agent.id,
+        to: i.to,
         by: tx.actor().author(),
         origin: tx.origin(&p.scope(), &[&i.note], None)?,
         note: i.note,
@@ -178,7 +193,9 @@ pub fn ask(tx: &mut Tx, p: &Pull, i: HandOverIn) -> Result<Handoff, Fault> {
         state: Progress::Asked,
         version: None,
         run: None,
-        not_started: None,
+        begins: false,
+        before: None,
+        not_started,
         stopped: None,
     };
     tx.put(&h)?;
@@ -211,12 +228,26 @@ fn end(tx: &mut Tx, h: &mut Handoff, state: Progress, version: Option<u64>) -> R
     let e = HandoffEnded { pull: h.pull, repo: h.repo.clone(), request: h.id, to: h.to.clone(), state };
     tx.emit(&h.scope(), &subject(h.pull), &e)
 }
+/// Whether the agent knows what was asked. What it pushes before that is no answer.
+fn has_read(v: &View, h: &Handoff) -> Result<bool, Fault> {
+    let unread = h.run.as_ref().map_or(Ok(false), |run| (others(v)?.has_unread)(v, run))?;
+    Ok(!h.begins && !unread)
+}
+/// What these reviews asked for is not wanted any more, because whoever wrote them approved, or they were set aside.
+pub(crate) fn not_wanted(tx: &mut Tx, pull: u64, reviews: &[u64]) -> Result<(), Fault> {
+    for mut h in of(tx, pull)? {
+        if h.state == Progress::Asked && matches!(h.about, About::Review(id) if reviews.contains(&id)) {
+            end(tx, &mut h, Progress::TakenBack, None)?;
+        }
+    }
+    Ok(())
+}
 /// Someone pushed a version, or the pull request is finished (as the system).
 pub(crate) fn follow(tx: &mut Tx, p: &Pull, by: &str) -> Result<(), Fault> {
     for mut h in tx.list::<Handoff>(&(p.id,), None, usize::MAX)?.items {
         if h.state == Progress::Asked && p.state.is_finished() {
             end(tx, &mut h, Progress::Over, None)?;
-        } else if h.state == Progress::Asked && h.to == by {
+        } else if h.state == Progress::Asked && h.to == by && has_read(tx, &h)? {
             end(tx, &mut h, Progress::Answered, Some(p.versions))?;
         }
     }

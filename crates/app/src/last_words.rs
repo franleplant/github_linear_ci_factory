@@ -43,7 +43,33 @@ pub fn of(v: &View, t: &Ticket, by: &Author) -> Result<Last, Fault> {
         all.iter().map(|n| excerpt(n.trim(), WORDS)).filter(|n| !n.is_empty()).collect()
     };
     (last.not_done, last.assumed) = (short(&o.not_done), short(&o.assumed));
+    let before = earlier(v, t, by)?;
+    let holds = |x: &String| !o.settled.iter().any(|s| excerpt(s.trim(), WORDS) == *x);
+    for (now, old) in [(&mut last.not_done, before.left), (&mut last.assumed, before.assumed)] {
+        let more: Vec<String> = old.into_iter().filter(|x| holds(x) && !now.contains(x)).collect();
+        now.extend(more);
+    }
     Ok(last)
+}
+/// What it said before it went on in this run with a change for the ticket, as far as whoever asks may know that.
+fn earlier(v: &View, t: &Ticket, by: &Author) -> Result<AtEnd, Fault> {
+    let mut runs = v.as_system("only those that they may know are read", |v| {
+        for p in tickets::links::closers(v, &t.id)? {
+            let Ok(id) = p.id.parse::<u64>() else { continue };
+            let Some(p) = v.get::<Pull>(&id)?.filter(|p| p.author.member == by.member) else { continue };
+            let runs = hands(v, &p)?.runs;
+            if let Some(n) = runs.iter().position(|r| Some(r) == by.run.as_ref()) {
+                return Ok(runs[..n].to_vec());
+            }
+        }
+        Ok(vec![])
+    })?;
+    for run in std::mem::take(&mut runs) {
+        if v.may_know_run(&run)? {
+            runs.push(run);
+        }
+    }
+    told(v, &runs, &by.member)
 }
 /// What it says in its notes that nobody had told it, since the ticket was last opened.
 fn guesses(v: &View, t: &Ticket, by: &Author) -> Result<Vec<String>, Fault> {
@@ -58,8 +84,13 @@ fn guesses(v: &View, t: &Ticket, by: &Author) -> Result<Vec<String>, Fault> {
     }
     Ok(all)
 }
-/// Who made a pull request, and the run in which they last worked on a ticket that it closes, if that is another one.
-fn hands(v: &View, p: &Pull) -> Result<(Author, Vec<Ticket>), Fault> {
+/// Who made a pull request, the tickets that it closes, and the runs in which they worked on it, the last one last.
+struct Hands {
+    by: Author,
+    tickets: Vec<Ticket>,
+    runs: Vec<String>,
+}
+fn hands(v: &View, p: &Pull) -> Result<Hands, Fault> {
     let mut by = p.author.clone();
     let mut tickets = Vec::new();
     for id in &p.closes {
@@ -71,26 +102,71 @@ fn hands(v: &View, p: &Pull) -> Result<(Author, Vec<Ticket>), Fault> {
         }
         tickets.push(t);
     }
-    // Asked once more on the pull request itself, it went on in that run.
-    let mut later = ::pulls::hand::of(v, p.id)?.into_iter().filter(|h| h.to == by.member).filter_map(|h| h.run);
-    by.run = later.next_back().or(by.run);
-    Ok((by, tickets))
+    // Asked once more on the pull request itself, it went on in another run.
+    let mut runs: Vec<String> = Vec::new();
+    for h in ::pulls::hand::of(v, p.id)?.into_iter().filter(|h| h.to == by.member) {
+        let Some(run) = h.run else { continue };
+        let first = h.before.or_else(|| p.author.run.clone());
+        for r in first.into_iter().chain([run]) {
+            if !runs.contains(&r) {
+                runs.push(r);
+            }
+        }
+    }
+    // Its ticket was given to it again since.
+    runs.extend(by.run.take().filter(|r| !runs.contains(r)));
+    by.run = runs.last().cloned();
+    Ok(Hands { by, tickets, runs })
+}
+/// What it said in these runs, one after the other: what it left or guessed in one holds until it says in a later one
+/// that it does not. Ask first whether they may know the runs.
+fn told(v: &View, runs: &[String], by: &str) -> Result<AtEnd, Fault> {
+    let short = |x: &String| excerpt(x.trim(), WORDS);
+    let mut all = AtEnd::default();
+    for run in runs {
+        // While it works, its plan is open and nothing is left.
+        let Some(o) = report(v, run, Some(&by.to_owned()))? else { continue };
+        let settled: BTreeSet<String> = o.settled.iter().map(short).collect();
+        all.left.retain(|x| !settled.contains(x));
+        all.assumed.retain(|x| !settled.contains(x));
+        all.left.extend(o.not_done.iter().map(short));
+        all.left.extend(open(v, run, by)?);
+        all.assumed.extend(o.assumed.iter().map(short));
+        all.untrusted |= v.is_untrusted_run(run)?;
+    }
+    Ok(all)
+}
+/// The same of a pull request until now, and the runs, for the agent that goes on with it (as the system).
+pub(crate) fn so_far(v: &View, p: &Pull) -> Result<(AtEnd, Vec<String>), Fault> {
+    let h = hands(v, p)?;
+    let mut all = told(v, &h.runs, &h.by.member)?;
+    // What a person settled does not have to be said again.
+    let known = doubts::all(v, p.id)?;
+    all.assumed.retain(|a| !known.iter().any(|d| d.settled.is_some() && d.text == *a));
+    Ok((all, h.runs))
 }
 /// What an agent said of its pull request when its work was over: in its last words, its plan and its notes. That
 /// there is more is said to whoever cannot see all of it, because they may be the one to merge it.
 pub fn on_pull(v: &View, p: &Pull) -> Result<AtEnd, Fault> {
-    let (by, tickets) = v.as_system("only what they may see of it is shown", |v| hands(v, p))?;
-    let knows = by.run.as_ref().map_or(Ok(true), |run| v.may_know_run(run))?;
+    let Hands { by, tickets, runs } = v.as_system("only what they may see of it is shown", |v| hands(v, p))?;
+    let mut known = Vec::new();
+    for run in &runs {
+        if v.may_know_run(run)? {
+            known.push(run.clone());
+        }
+    }
+    let knows = known.len() == runs.len();
     let mut seen = Vec::new();
     for t in &tickets {
         seen.extend(v.get::<Ticket>(&t.id)?);
     }
-    let mine = if knows { words(v, p, &by, &seen)? } else { AtEnd::default() };
+    // Without the later ones, what it said before may not hold any more.
+    let mine = if knows { words(v, p, &by, &seen, &known)? } else { AtEnd::default() };
     if knows && seen.len() == tickets.len() {
         return Ok(mine);
     }
     let hidden = v.as_system("only whether there is more", |v| {
-        let (known, all) = (doubts::all(v, p.id)?, words(v, p, &by, &tickets)?);
+        let (known, all) = (doubts::all(v, p.id)?, words(v, p, &by, &tickets, &runs)?);
         let more = |x: &&String| !known.iter().any(|d| d.text == **x);
         Ok(all.left.len() > mine.left.len()
             || all.assumed.iter().filter(more).count() > mine.assumed.iter().filter(more).count())
@@ -104,25 +180,22 @@ pub fn at_work(v: &View, p: &Pull) -> Result<bool, Fault> {
 /// That run.
 pub(crate) fn making(v: &View, p: &Pull) -> Result<Option<String>, Fault> {
     v.as_system("only whether it is over", |v| {
-        let Some(run) = hands(v, p)?.0.run else { return Ok(None) };
+        let Some(run) = hands(v, p)?.by.run else { return Ok(None) };
         Ok(v.get::<Run>(&run)?.filter(|r| !r.state.is_final()).map(|_| run))
     })
 }
 /// Ask first whether they may know the run.
-fn words(v: &View, p: &Pull, by: &Author, tickets: &[Ticket]) -> Result<AtEnd, Fault> {
+fn words(v: &View, p: &Pull, by: &Author, tickets: &[Ticket], runs: &[String]) -> Result<AtEnd, Fault> {
     let mut all = AtEnd::default();
     let agent = v.as_system("whether an agent made it", |v| v.get::<Member>(&p.author.member))?;
     if !agent.is_some_and(|m| m.is_agent()) {
         return Ok(all);
     }
     if let Some(run) = &by.run {
-        // While it works, its plan is open and nothing is left.
-        let Some(o) = report(v, run, Some(&by.member))? else { return Ok(all) };
-        let short = |x: &String| excerpt(x.trim(), WORDS);
-        all.left = o.not_done.iter().map(short).collect();
-        all.assumed = o.assumed.iter().map(short).collect();
-        all.left.extend(open(v, run, &by.member)?);
-        all.untrusted = v.is_untrusted_run(run)?;
+        all = told(v, runs, &by.member)?;
+        if report(v, run, Some(&by.member))?.is_none() {
+            return Ok(all);
+        }
     }
     for t in tickets {
         if by.run.is_none() {
@@ -222,8 +295,8 @@ pub fn on_end(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             // It merged by itself, or while its agent was still at work.
             for p in tx.by::<Pull>("author", &(&s.agent, true), None, LOOK)?.items {
                 let meanwhile = p.landed.as_ref().is_some_and(|l| l.at >= s.started_at);
-                if meanwhile && hands(tx, &p)?.0.run.as_deref() == Some(id) {
-                    for t in hands(tx, &p)?.1 {
+                if meanwhile && hands(tx, &p)?.by.run.as_deref() == Some(id) {
+                    for t in hands(tx, &p)?.tickets {
                         mark(tx, t, vec![p.clone()])?;
                     }
                 }
@@ -238,8 +311,8 @@ pub fn on_end(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
 /// read it. Answers with whose words they are, and whether something is left and something is guessed.
 fn unseen(v: &View, p: &Pull) -> Result<Option<(Author, bool, bool)>, Fault> {
     let Some(l) = &p.landed else { return Ok(None) };
-    let (by, tickets) = hands(v, p)?;
-    let mut said = words(v, p, &by, &tickets)?;
+    let Hands { by, tickets, runs } = hands(v, p)?;
+    let mut said = words(v, p, &by, &tickets, &runs)?;
     let known = doubts::all(v, p.id)?;
     said.assumed.retain(|a| !known.iter().any(|d| d.settled.is_some() && d.text == *a));
     if said.is_empty() {
@@ -253,7 +326,10 @@ fn unseen(v: &View, p: &Pull) -> Result<Option<(Author, bool, bool)>, Fault> {
     // A program with the sign-in of a person is not that person.
     let alone = l.by.run.is_none() && l.by.client.is_none();
     let person = alone && v.get::<Member>(&l.by.member)?.is_some_and(|m| m.is_active_person());
-    let mut from = by.run.as_ref().map(|run| v.read_by_run(run)).transpose()?.unwrap_or_default();
+    let mut from = BTreeSet::new();
+    for run in &runs {
+        from.extend(v.read_by_run(run)?);
+    }
     from.extend(tickets.iter().map(Ticket::scope));
     let who = Actor::member(&l.by.member, "web");
     let mut read = person && !l.automatic && over;

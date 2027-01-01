@@ -12,7 +12,7 @@ use pulls::comments;
 use pulls::hand::{self, About, HandOverIn, Handoff, Progress};
 use pulls::model::{Review, State};
 use serde_json::{Value, json};
-use workflows::engine::Start;
+use workflows::engine::{self, Start};
 use workflows::model::{Cause, Contents, Run, StartedBy};
 use workflows::triggers::seen;
 
@@ -38,20 +38,50 @@ pub fn reviewed(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         return Ok(());
     }
     let to = p.author.member.clone();
-    match hand::ask(tx, &p, HandOverIn { pull: p.id, to, about: About::Review(r.id), note: String::new() }) {
-        // It cannot push any more, or is at it already.
-        Err(Fault::Refused(_)) => Ok(()),
+    let what = || HandOverIn { pull: p.id, to: to.clone(), about: About::Review(r.id), note: String::new() };
+    match hand::ask(tx, &p, what()) {
+        // Such as that it cannot push any more. Whoever asked should not wait for it.
+        Err(Fault::Refused(why)) => hand::refused(tx, &p, what(), why.message).map(|_| ()),
         done => done.map(|_| ()),
     }
 }
 /// In a commit of its own, so that asking does not wait for it (QUAL-4).
 pub fn asked(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     let Some(agent) = e.data["to"].as_str() else { return Ok(()) };
-    if is_ours(tx, e, agent)? {
+    let id = |name: &str| e.data[name].as_u64().unwrap_or_default();
+    let Some(h) = tx.get::<Handoff>(&(id("pull"), id("request")))? else { return Ok(()) };
+    if h.not_started.is_none() && is_ours(tx, e, agent)? {
+        tx.as_system("until it begins, a push is no answer", |tx| tx.put(&Handoff { begins: true, ..h }))?;
         let what = json!({ "pull": e.data["pull"], "request": e.data["request"], "event": seen(tx, e) });
         tx.at(ASKED, &e.scope, what, tx.now())?;
     }
     Ok(())
+}
+/// Nobody wants what was asked of an agent any more, or the pull request is finished. What it does for that alone stops,
+/// because a late push would undo an approval.
+pub fn not_wanted(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    let id = |name: &str| e.data[name].as_u64().unwrap_or_default();
+    let by = tx.actor().run.clone();
+    tx.as_system("whoever works on it would go on for nothing", |tx| {
+        let Some(h) = tx.get::<Handoff>(&(id("pull"), id("request")))? else { return Ok(()) };
+        // Whoever merges its own work is about to say how it went.
+        let Some(run) = h.run.clone().filter(|run| by.as_ref() != Some(run)) else { return Ok(()) };
+        let Some(r) = tx.get::<Run>(&run)?.filter(|r| !r.state.is_final()) else { return Ok(()) };
+        let of_it = r.cause.event["kind"] == "pull.handed_over"
+            && r.cause.event["data"]["pull"] == h.pull
+            && r.cause.event["data"]["request"] == h.id;
+        let all = hand::of(tx, h.pull)?;
+        let more = all.iter().any(|o| o.state == Progress::Asked && o.run.as_ref() == Some(&run));
+        if of_it && !more {
+            return engine::stop(tx, &run, "Stopped, because nobody wants this any more.").map(|_| ());
+        }
+        let text = format!(
+            "Something that was asked of you on pull:{} is not wanted any more, or it is finished. Look at it with \
+             pulls.get and pulls.requests before you push to it again.",
+            h.pull
+        );
+        own::news(tx, &run, &h.to, &text)
+    })
 }
 
 pub fn begin(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
@@ -62,7 +92,9 @@ pub fn begin(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
         return Ok(());
     }
     let Some(p) = tx.get::<Pull>(&h.pull)?.filter(|p| p.state != State::Merged) else { return Ok(()) };
-    let what = what(tx, &p, &h)?;
+    let (mut what, mut h) = (what(tx, &p, &h)?, h);
+    let (said, before) = if h.to == p.author.member { crate::last_words::so_far(tx, &p)? } else { Default::default() };
+    h.before = before.last().cloned();
     let (place, by) = (Scope::repo(&p.repo), h.by.clone());
     if let Some(a) = at_it(tx, &p, &h.to)? {
         let run = a.run.id.clone();
@@ -91,6 +123,11 @@ pub fn begin(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
             return tx.at(ASKED, &p.scope(), payload.clone(), tx.now() + SOON).map(|_| ());
         }
     }
+    let earlier: Vec<String> = said.left.iter().chain(&said.assumed).map(|x| format!("- {x}")).collect();
+    if !earlier.is_empty() {
+        what.others.push(format!("What you had left or taken for granted here:\n\n{}", earlier.join("\n")));
+        what.untrusted |= said.untrusted;
+    }
     let cause = Cause {
         by: StartedBy::Event,
         event: payload["event"].clone(),
@@ -113,12 +150,15 @@ pub fn begin(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
          branch, {}, and do not open another one. Go through each thing that was asked for. Reply below each comment \
          on lines with what you did, or why you did not, and settle it with pulls.resolve_thread only if you did it. \
          Whoever asked is asked to look again once you have pushed, so push when all of it is there. When you finish, \
-         say in `not_done` what is missing, and name again what you had left or guessed before and still holds.",
+         say in `not_done` what is missing. If you are shown what you had left or taken for granted before, name in \
+         `settled`, word for word, each of those that does not hold any more.",
         what.text, p.from.branch,
     );
     let task = Task { agent: h.to.clone(), place, text, information: what.others, start };
     let run = own::start(tx, task)?.map(|r| r.id);
     if let Ok(run) = &run {
+        // Those who may read this one read there what it said before.
+        before.iter().filter(|_| !earlier.is_empty()).try_for_each(|b| tx.has_read_all(run, b))?;
         for t in &p.closes {
             tx.as_system("whoever asked wants it to go on with it", |tx| tickets::life::goes_on(tx, t, &h.to, run))?;
         }

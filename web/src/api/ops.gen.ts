@@ -417,6 +417,8 @@ export type AgentOutcome = {
   not_done?: (string)[];
   /** What it took for granted where nobody had said, one sentence each. */
   assumed?: (string)[];
+  /** What it had left or taken for granted in an earlier task on the same change and that does not hold any more, in the words it used then. Whatever it does not name here still holds. */
+  settled?: (string)[];
   /** What a person should look at. */
   attention?: (string)[];
   /** Whether it ran tests, and how they went. Compared with what was recorded (FAC-30). */
@@ -4039,6 +4041,10 @@ export type Handoff = {
   version?: number | null;
   /** The run in which an agent of Plumbline works on it. Absent for one that works elsewhere, and until it begins. */
   run?: string | null;
+  /** An agent of Plumbline is about to begin on it, and has not read it yet. */
+  begins?: boolean;
+  /** The run in which that agent had worked on the pull request last before. */
+  before?: string | null;
   /** Why the agent could not begin. */
   not_started?: string | null;
   /** When that run ended without a new version, in milliseconds since 1970. */
@@ -21841,6 +21847,10 @@ export interface Ops {
   version?: number | null;
   /** The run in which an agent of Plumbline works on it. Absent for one that works elsewhere, and until it begins. */
   run?: string | null;
+  /** An agent of Plumbline is about to begin on it, and has not read it yet. */
+  begins?: boolean;
+  /** The run in which that agent had worked on the pull request last before. */
+  before?: string | null;
   /** Why the agent could not begin. */
   not_started?: string | null;
   /** When that run ended without a new version, in milliseconds since 1970. */
@@ -22581,6 +22591,10 @@ export interface Ops {
   version?: number | null;
   /** The run in which an agent of Plumbline works on it. Absent for one that works elsewhere, and until it begins. */
   run?: string | null;
+  /** An agent of Plumbline is about to begin on it, and has not read it yet. */
+  begins?: boolean;
+  /** The run in which that agent had worked on the pull request last before. */
+  before?: string | null;
   /** Why the agent could not begin. */
   not_started?: string | null;
   /** When that run ended without a new version, in milliseconds since 1970. */

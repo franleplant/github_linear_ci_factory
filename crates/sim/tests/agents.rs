@@ -6593,3 +6593,109 @@ fn an_agent_goes_on_by_itself_with_what_was_sent_back() {
     assert_eq!(of_far(20 + DAY), None);
     assert!(of_far(20 + 2 * DAY).unwrap()["what"].as_str().unwrap().contains("has not pushed anything"));
 }
+
+/// PR-14, FAC-11: what an agent left before it went on is not lost, only what it has read counts as answered, and it
+/// stops when nobody wants the change any more.
+#[test]
+fn an_agent_that_goes_on_loses_nothing_it_said_and_stops_when_nobody_wants_it() {
+    let o = Org::new().with_a_model();
+    let shop = o.ok(&o.owner, "code.create", json!({ "name": "shop" }))["id"].as_str().unwrap().to_owned();
+    let file = |how: &str, path: &str, text: &str| json!([{ "do": how, "path": path, "text": text }]);
+    let input = json!({ "repo": shop, "message": "Begin", "changes": file("add", "README.md", "Shop") });
+    let base = o.ok(&o.owner, "code.edit", input)["commit"].clone();
+    let more = format!(
+        "tools = ['code.*', 'pulls.*', 'evidence.*', 'tickets.*']\nmay = {{ write = ['team:core', 'repo:{shop}'] }}"
+    );
+    let helper = o.agent(&o.owner, &more).unwrap()["agent"]["id"].as_str().unwrap().to_owned();
+    let place = format!("repo:{shop}");
+    let may = |who: &str, level: &str| json!({ "place": place, "to": { "member": who }, "level": level });
+    let does = |operation: &str, input: Value| ("use", json!({ "operation": operation, "input": input }));
+    let ends = |more: Value| {
+        let mut end = json!({ "outcome": "done", "summary": "Done." });
+        end.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        ("finish", end)
+    };
+    let says = |all: Vec<Vec<(&'static str, Value)>>| {
+        o.script.heard.lock().unwrap().clear();
+        o.script.answers(move |r| all[(r.turns.len() / 2).min(all.len() - 1)].clone());
+    };
+    let heard = || format!("{:?}", o.script.heard.lock().unwrap().first().expect("nobody was started").turns);
+    let page = || o.ok(&o.owner, "pulls.get", json!({ "pull": 1 }));
+    let head = || page()["pull"]["head"].clone();
+    let last =
+        || o.ok(&o.owner, "pulls.requests", json!({ "pull": 1 }))["requests"].as_array().unwrap().last().cloned();
+    let edit = |n: u64| json!({ "repo": shop, "branch": "prices", "from": head(), "message": "More", "changes": file("write", "prices.md", &format!("{n}\n")) });
+    let back = |text: &str| o.ok(&o.owner, "pulls.request_changes", json!({ "pull": 1, "head": head(), "text": text }));
+
+    let t = o.ok(&o.owner, "tickets.create", json!({ "team": "core", "title": "Prices" }))["id"].clone();
+    let new = json!({ "repo": shop, "from": base, "new_branch": "prices", "message": "Prices", "changes": file("add", "prices.md", "0\n") });
+    o.ok(&o.owner, "code.edit", new);
+    let pull = json!({ "repo": shop, "branch": "prices", "title": "Prices", "description": "D", "unsure": { "least_sure": ["All."] }, "closes": [t] });
+    says(vec![
+        vec![does("pulls.create", pull)],
+        vec![
+            does("evidence.add_claim", json!({ "on": "pull:1", "text": "It is there." })),
+            does("evidence.not_shown", json!({ "on": "pull:1", "why": "No browser." })),
+        ],
+        vec![ends(json!({ "not_done": ["The emails."], "assumed": ["Dots for thousands."] }))],
+    ]);
+    o.ok(&o.owner, "tickets.give", json!({ "ticket": t, "agent": helper }));
+    o.settle();
+    let both = json!({ "left": ["The emails."], "assumed": ["Dots for thousands."] });
+    assert_eq!(page()["at_end"], both);
+
+    // It goes on, changes nothing and says nothing of it. Both still hold.
+    back("In euros.");
+    says(vec![vec![ends(json!({}))]]);
+    o.settle();
+    assert!(heard().contains("What you had left or taken for granted here") && heard().contains("- The emails."));
+    assert_eq!(page()["at_end"], both);
+    // The next time it says which of them is over.
+    back("In euros, please.");
+    says(vec![vec![does("code.edit", edit(1))], vec![ends(json!({ "settled": ["The emails."] }))]]);
+    o.settle();
+    assert_eq!(page()["at_end"], json!({ "assumed": ["Dots for thousands."] }));
+    assert_eq!(last().unwrap()["state"], "answered");
+
+    // What is pushed before it read what was asked is no answer.
+    back("With cents.");
+    while last().unwrap()["begins"] != json!(true) {
+        assert!(o.next());
+    }
+    o.ok(&helper, "code.edit", edit(2));
+    assert_eq!(last().unwrap()["state"], "asked");
+    says(vec![vec![does("code.edit", edit(3))], vec![ends(json!({}))]]);
+    o.settle();
+    assert!(heard().contains("With cents."));
+    assert_eq!(last().unwrap()["state"], "answered");
+
+    // Approved after all, nobody waits for it, and its work for that stops before it pushes something else.
+    back("With a comma.");
+    says(vec![vec![("plan", json!({ "milestones": [{ "text": "Look", "done": false }] }))]]);
+    while o.script.heard.lock().unwrap().is_empty() {
+        assert!(o.next());
+    }
+    let run = last().unwrap()["run"].clone();
+    o.ok(&o.owner, "pulls.approve", json!({ "pull": 1, "head": head() }));
+    o.settle();
+    assert_eq!(last().unwrap()["state"], "taken_back");
+    assert_eq!(o.ok(&o.owner, "runs.get", json!({ "run": run }))["run"]["state"], "cancelled");
+
+    // Someone who can only read asks for something. Whoever answers for the agent decides.
+    let eve = o.person("Eve", None);
+    o.ok(&o.owner, "access.give", may(&eve, "read"));
+    o.ok(&eve, "pulls.request_changes", json!({ "pull": 1, "head": head(), "text": "In pounds." }));
+    o.settle();
+    assert_eq!(last().unwrap()["state"], "taken_back", "nobody began");
+    let inbox = o.ok(&o.owner, "inbox.list", json!({})).to_string();
+    assert!(inbox.contains("Someone who cannot change things here asked for changes."), "{inbox}");
+
+    // It cannot push any more. Whoever asks hears that at once.
+    o.ok(&o.owner, "code.set_visibility", json!({ "repo": shop, "visibility": "private", "confirm": "shop" }));
+    o.ok(&o.owner, "access.give", may(&helper, "none"));
+    back("Once more.");
+    o.settle();
+    let needs = o.ok(&o.owner, "home.show", json!({}))["needs"].as_array().unwrap().clone();
+    let n = needs.iter().find(|n| n["about"] == "pull:1").unwrap();
+    assert!(n["what"].as_str().unwrap().contains("cannot push to this branch"), "{n}");
+}

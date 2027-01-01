@@ -77,6 +77,12 @@ pub fn others() -> Others {
         noted: |tx, p| ::evidence::position::note(tx, &p.subject()),
         enqueue: Some(::queue::enqueue),
         replied,
+        has_unread: |v, run| {
+            let all = v.as_system("only whether there is something", |v| {
+                v.list::<agents::work::Session>(&(run,), None, usize::MAX)
+            })?;
+            Ok(all.items.iter().any(agents::work::Session::has_unread))
+        },
         chat: Some(Chat { post, change }),
         outside: crate::freedom::outside,
     }
