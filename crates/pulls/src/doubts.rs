@@ -49,10 +49,13 @@ pub struct AtEnd {
     /// Its run had read something from outside.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub untrusted: bool,
+    /// It left or guessed more, and you cannot see what, because its run read something that you cannot.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
 }
 impl AtEnd {
     pub fn is_empty(&self) -> bool {
-        self.left.is_empty() && self.assumed.is_empty()
+        self.left.is_empty() && self.assumed.is_empty() && !self.hidden
     }
 }
 /// An acceptance criterion of a ticket.

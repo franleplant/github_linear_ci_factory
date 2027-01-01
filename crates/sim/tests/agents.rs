@@ -6246,11 +6246,14 @@ fn what_an_agent_left_or_guessed_stands_on_its_pull_request_before_anyone_merges
     let input = json!({ "repo": shop, "message": "Begin", "changes": add("README.md", "Shop") });
     let base = o.ok(&o.owner, "code.edit", input)["commit"].clone();
     let more = format!(
-        "tools = ['code.*', 'pulls.*', 'evidence.*', 'tickets.*']\nmay = {{ write = ['team:core', 'repo:{shop}'] }}"
+        "tools = ['code.*', 'pulls.*', 'evidence.*', 'tickets.*']\nmay = {{ write = ['team:core', 'repo:{shop}'], read = ['team:secret'] }}"
     );
+    o.ok(&o.owner, "access.create_team", json!({ "handle": "secret", "name": "Secret" }));
+    o.ok(&o.owner, "access.change_team", json!({ "team": "secret", "visibility": "private" }));
+    o.ok(&o.owner, "tickets.create", json!({ "team": "secret", "title": "Salaries" }));
     let helper = o.agent(&o.owner, &more).unwrap()["agent"]["id"].as_str().unwrap().to_owned();
     let does = |operation: &str, input: Value| ("use", json!({ "operation": operation, "input": input }));
-    let work = |title: &str, n: u64, auto: bool| {
+    let work = |title: &str, n: u64, first: Option<(&str, Value)>, left: Value| {
         let t = o.ok(&o.owner, "tickets.create", json!({ "team": "core", "title": title, "unrelated": true }));
         let t = t["id"].as_str().unwrap().to_owned();
         let branch = format!("{t}-it");
@@ -6259,10 +6262,13 @@ fn what_an_agent_left_or_guessed_stands_on_its_pull_request_before_anyone_merges
         let pull = json!({ "repo": shop, "branch": branch, "title": title, "description": "As asked.", "unsure": { "assumed": ["Known here."] }, "closes": [t] });
         let claim = json!({ "on": format!("pull:{n}"), "text": "It is there." });
         let why = json!({ "on": format!("pull:{n}"), "why": "No browser." });
-        let end = json!({ "outcome": "done", "summary": "Done.", "not_done": ["The emails."], "assumed": ["Known here.", "Dots for thousands."] });
+        let end = json!({ "outcome": "done", "summary": "Done.", "not_done": left, "assumed": ["Known here.", "Dots for thousands."] });
         let mut all = vec![vec![does("pulls.create", pull)]];
-        if auto {
-            all.push(vec![does("pulls.merge", json!({ "pull": n, "head": head }))]);
+        if let Some((op, mut input)) = first {
+            if op == "pulls.merge" {
+                input = json!({ "pull": n, "head": head });
+            }
+            all.push(vec![("use", json!({ "operation": op, "input": input }))]);
         }
         all.push(vec![does("evidence.add_claim", claim), does("evidence.not_shown", why)]);
         all.push(vec![("finish", end)]);
@@ -6277,7 +6283,7 @@ fn what_an_agent_left_or_guessed_stands_on_its_pull_request_before_anyone_merges
         all.into_iter().find(|n| n["about"] == json!(about))
     };
 
-    let one = work("Prices", 1, false);
+    let one = work("Prices", 1, None, json!(["The emails."]));
     let n = need("pull:1".into()).unwrap();
     assert!(n["what"].as_str().unwrap().contains("its agent says that something is left"), "{n}");
     assert_eq!(n["handed_in"]["left"], json!(["The emails."]), "{n}");
@@ -6300,8 +6306,57 @@ fn what_an_agent_left_or_guessed_stands_on_its_pull_request_before_anyone_merges
     assert_eq!((&t["ticket"]["category"], &t["word"]), (&json!("done"), &Value::Null), "{t}");
 
     // The agent merges the next one itself before it says what is left.
-    let two = work("Colors", 2, true);
+    let two = work("Colors", 2, Some(("pulls.merge", json!({}))), json!(["The emails."]));
     let t = o.ok(&o.owner, "tickets.get", json!({ "ticket": two }));
     assert_eq!((&t["ticket"]["category"], &t["word"]["left"]), (&json!("done"), &json!(true)), "{t}");
     assert!(need(format!("ticket:{two}")).is_some());
+
+    // A settled guess is no guess any more, however the change merges. What was not settled still is one.
+    let word = |t: &str| {
+        let t = o.ok(&o.owner, "tickets.get", json!({ "ticket": t }));
+        (t["ticket"]["category"].clone(), t["word"]["left"].clone())
+    };
+    let auto = |n: u64| {
+        o.ok(&o.owner, "pulls.auto_merge", json!({ "pull": n, "on": true }));
+        o.settle();
+    };
+    let three = work("Fonts", 3, None, json!([]));
+    o.here(10, &o.owner, "pulls.settle_assumption", json!({ "pull": 3, "said": "Dots for thousands." })).unwrap();
+    o.here(10, &o.owner, "pulls.settle_assumption", json!({ "pull": 3, "n": 1 })).unwrap();
+    auto(3);
+    assert_eq!((word(&three), need(format!("ticket:{three}"))), ((json!("done"), Value::Null), None));
+    let four = work("Links", 4, None, json!([]));
+    auto(4);
+    assert_eq!(word(&four), (json!("done"), json!(false)));
+    assert!(need(format!("ticket:{four}")).is_some());
+
+    // Zed cannot see all that its run read. He reads that there is more, and it is not lost if he merges.
+    let zed = o.person("Zed", Some("write"));
+    o.ok(
+        &o.owner,
+        "access.give",
+        json!({ "place": format!("repo:{shop}"), "to": { "member": zed }, "level": "write" }),
+    );
+    let secret = Some(("tickets.list", json!({ "team": "secret" })));
+    let five = work("Icons", 5, secret, json!(["The emails."]));
+    let his = o.ok(&zed, "pulls.get", json!({ "pull": 5 }));
+    assert_eq!(his["at_end"], json!({ "hidden": true }), "{his}");
+    assert!(o.here(10, &zed, "pulls.settle_assumption", json!({ "pull": 5, "said": "Dots for thousands." })).is_err());
+    o.ok(&zed, "pulls.merge", json!({ "pull": 5, "head": his["pull"]["head"] }));
+    o.settle();
+    assert_eq!(word(&five), (json!("done"), json!(true)));
+    assert!(need(format!("ticket:{five}")).is_some());
+
+    // It merges while a second change for the same ticket is open. The mark comes once nothing holds the ticket up.
+    let six = work("Borders", 6, None, json!(["The emails."]));
+    let edit =
+        json!({ "repo": shop, "from": base, "new_branch": "more", "message": "More", "changes": add("7.md", "x") });
+    o.ok(&o.owner, "code.edit", edit);
+    let more = json!({ "repo": shop, "branch": "more", "title": "More", "description": "More.", "closes": [six] });
+    o.ok(&o.owner, "pulls.create", more);
+    auto(6);
+    assert_eq!(word(&six), (json!("in_review"), Value::Null));
+    o.ok(&o.owner, "pulls.close", json!({ "pull": 7 }));
+    o.settle();
+    assert_eq!(word(&six), (json!("done"), json!(true)));
 }

@@ -2211,7 +2211,7 @@ fn reviews(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             false => "Your team was asked to review this pull request.",
         };
         let work = open(v, p.closes.clone())?.len() as u64;
-        let handed_in = at_end(v, &p)?;
+        let handed_in = at_end(v, &p)?.0;
         all.push(Need {
             serves: None,
             about: p.subject(),
@@ -2239,13 +2239,14 @@ fn reviews(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
     Ok(all)
 }
 
-/// What the agent that made a change said at the end, if anything is left or guessed.
-fn at_end(v: &View, p: &Pull) -> Result<Option<HandedIn>, Fault> {
+/// What the agent that made a change said at the end, if anything is left or guessed, and whether there is more that
+/// they cannot see.
+fn at_end(v: &View, p: &Pull) -> Result<(Option<HandedIn>, bool), Fault> {
     let end = ::pulls::doubts::at_end(v, p, &::pulls::doubts::all(v, p.id)?)?;
     let (left, assumed) = (end.left, end.assumed);
     let (made, changed, evidence) = (vec![], vec![], false);
     let all = HandedIn { made, evidence, left, assumed, changed, asked: None, first: false };
-    Ok(Some(all).filter(|a| !a.left.is_empty() || !a.assumed.is_empty()))
+    Ok((Some(all).filter(|a| !a.left.is_empty() || !a.assumed.is_empty()), end.hidden))
 }
 /// What their agents made that waits for a person whom nobody asked, such as a change that makes a
 /// check weaker. Whoever answers for the agent is the one to look, or to find someone.
@@ -2268,12 +2269,15 @@ fn nobody_asked(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault
                     "A check failed, and no rule asks for it. A person decides whether it merges all the same."
                 } else if missing.is_empty() && p.auto.is_none() && left_alone(v, &p)? {
                     let stands = crate::pulls::stands(v, &p)?;
-                    let end = at_end(v, &p)?;
+                    let (end, hidden) = at_end(v, &p)?;
                     let short = match &end {
                         Some(h) if !h.left.is_empty() => {
                             "No rule holds it back, but its agent says that something is left."
                         }
                         Some(_) => "No rule holds it back, but it rests on a guess.",
+                        None if hidden => {
+                            "No rule holds it back, but its agent left or guessed something that you cannot see."
+                        }
                         None => &now.verdict(&p, stands.as_ref()),
                     };
                     merges = format!("{short} It merges once a person merges it.");
@@ -2282,7 +2286,10 @@ fn nobody_asked(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault
                 } else {
                     continue;
                 };
-                let said = said.map_or_else(|| at_end(v, &p), Ok)?;
+                let said = match said {
+                    Some(said) => said,
+                    None => at_end(v, &p)?.0,
+                };
                 all.push(Need {
                     about: p.subject(),
                     place: p.scope(),

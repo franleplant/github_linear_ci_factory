@@ -2972,12 +2972,12 @@ limits = "One story in Chromium with three agents and four tickets, with a scrip
 
 [[claim]]
 supports = ["PR-19", "FAC-11", "NAV-15"]
-claim = "What an agent says at the end of its work that is left or guessed stands on its pull request, for those who may know its run, and in the inbox of whoever answers for it, unless it said the same on the pull request before. A person settles such a guess by its words, and its ticket then says so. Words that the agent did not say are refused. If the agent merged the change itself and only then said what is left, the ticket says so, and a person is asked."
+claim = "What an agent says at the end of its work that is left or guessed stands on its pull request, for those who may know its run, and in the inbox of whoever answers for it, unless it said the same on the pull request before. A person settles such a guess by its words, and its ticket then says so. Words that the agent did not say are refused. Whoever may not know the run reads that there is more. Once the ticket is done, it says what nobody could see before the merge, and a person is asked: if the agent merged the change itself, if it merged by itself, or if whoever merged it may not know the run. A guess that was settled before does not count."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "what_an_agent_left_or_guessed_stands_on_its_pull_request_before_anyone_merges_it"
-limits = "One person and one agent with two pull requests, with a script in place of the model. Merging by a rule, through the queue, and by a program with the access of a person is not in this test, and neither is an agent that works elsewhere or a reader who may not know the run. That a person who merges read what is left is taken for granted, not checked. What an agent mentions only in its prose is not pointed out."
+limits = "Two people and one agent with six pull requests, with a script in place of the model. Merging through the queue and by a program with the access of a person is not in this test, and neither is an agent that works elsewhere. That a person who merges read what is left is taken for granted, not checked. What an agent mentions only in its prose is not pointed out."
 
 [[claim]]
 supports = ["PR-19", "FAC-11", "NAV-14"]

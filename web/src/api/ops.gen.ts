@@ -825,6 +825,8 @@ export type AtEnd = {
   assumed?: (string)[];
   /** Its run had read something from outside. */
   untrusted?: boolean;
+  /** It left or guessed more, and you cannot see what, because its run read something that you cannot. */
+  hidden?: boolean;
 };
 /** A file on a message. */
 export type Attached = {

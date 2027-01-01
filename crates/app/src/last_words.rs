@@ -3,8 +3,8 @@
 
 use crate::fleet::said;
 use ::evidence::model::Batch;
-use ::pulls::doubts::AtEnd;
-use ::pulls::model::{Merged, Pull};
+use ::pulls::doubts::{self, AtEnd};
+use ::pulls::model::Pull;
 use agents::work::{How, Outcome, Session};
 use chat::text::excerpt;
 use kernel::*;
@@ -73,18 +73,35 @@ fn hands(v: &View, p: &Pull) -> Result<(Author, Vec<Ticket>), Fault> {
     }
     Ok((by, tickets))
 }
-/// What an agent said of its pull request when its work was over: in its last words, its plan and its notes.
+/// What an agent said of its pull request when its work was over: in its last words, its plan and its notes. That
+/// there is more is said to whoever cannot see all of it, because they may be the one to merge it.
 pub fn on_pull(v: &View, p: &Pull) -> Result<AtEnd, Fault> {
+    let (by, tickets) = v.as_system("only what they may see of it is shown", |v| hands(v, p))?;
+    let knows = by.run.as_ref().map_or(Ok(true), |run| v.may_know_run(run))?;
+    let mut seen = Vec::new();
+    for t in &tickets {
+        seen.extend(v.get::<Ticket>(&t.id)?);
+    }
+    let mine = if knows { words(v, p, &by, &seen)? } else { AtEnd::default() };
+    if knows && seen.len() == tickets.len() {
+        return Ok(mine);
+    }
+    let hidden = v.as_system("only whether there is more", |v| {
+        let (known, all) = (doubts::all(v, p.id)?, words(v, p, &by, &tickets)?);
+        let more = |x: &&String| !known.iter().any(|d| d.text == **x);
+        Ok(all.left.len() > mine.left.len()
+            || all.assumed.iter().filter(more).count() > mine.assumed.iter().filter(more).count())
+    })?;
+    Ok(AtEnd { hidden, ..mine })
+}
+/// Ask first whether they may know the run.
+fn words(v: &View, p: &Pull, by: &Author, tickets: &[Ticket]) -> Result<AtEnd, Fault> {
+    let mut all = AtEnd::default();
     let agent = v.as_system("whether an agent made it", |v| v.get::<Member>(&p.author.member))?;
     if !agent.is_some_and(|m| m.is_agent()) {
-        return Ok(AtEnd::default());
+        return Ok(all);
     }
-    let (by, tickets) = hands(v, p)?;
-    let mut all = AtEnd::default();
     if let Some(run) = &by.run {
-        if !v.may_know_run(run)? {
-            return Ok(all);
-        }
         // While it works, its plan is open and nothing is left.
         let Some(o) = report(v, run, Some(&by.member))? else { return Ok(all) };
         let short = |x: &String| excerpt(x.trim(), WORDS);
@@ -93,9 +110,9 @@ pub fn on_pull(v: &View, p: &Pull) -> Result<AtEnd, Fault> {
         all.left.extend(open(v, run, &by.member)?);
         all.untrusted = v.is_untrusted_run(run)?;
     }
-    for t in &tickets {
+    for t in tickets {
         if by.run.is_none() {
-            all.assumed.extend(guesses(v, t, &by)?);
+            all.assumed.extend(guesses(v, t, by)?);
         }
         all.left.extend(tickets::word::rest(v, t, &by.member)?.map(|x| excerpt(x.trim(), WORDS)));
     }
@@ -192,7 +209,9 @@ pub fn on_end(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             for p in tx.by::<Pull>("author", &(&s.agent, true), None, LOOK)?.items {
                 let meanwhile = p.landed.as_ref().is_some_and(|l| l.at >= s.started_at);
                 if meanwhile && hands(tx, &p)?.0.run.as_deref() == Some(id) {
-                    unseen(tx, &p)?;
+                    for t in hands(tx, &p)?.1 {
+                        mark(tx, t, vec![p.clone()])?;
+                    }
                 }
             }
         }
@@ -200,39 +219,59 @@ pub fn on_end(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     })
 }
 
-/// A change merged, and nobody could see before what its agent said that is left or guessed: it merged by itself, an
-/// agent merged it, or its own agent was still at work. Its tickets say so then. Whoever merges it on its page has read it.
-fn unseen(tx: &mut Tx, p: &Pull) -> Result<(), Fault> {
-    let Some(l) = &p.landed else { return Ok(()) };
-    let said = on_pull(tx, p)?;
+/// Whether nobody could see before a change merged what its agent said that is left or guessed: it merged by itself, an
+/// agent or someone who cannot see it merged it, or its own agent was still at work. Whoever merges it on its page has
+/// read it. Answers with whose words they are, and whether something is left and something is guessed.
+fn unseen(v: &View, p: &Pull) -> Result<Option<(Author, bool, bool)>, Fault> {
+    let Some(l) = &p.landed else { return Ok(None) };
+    let (by, tickets) = hands(v, p)?;
+    let mut said = words(v, p, &by, &tickets)?;
+    let known = doubts::all(v, p.id)?;
+    said.assumed.retain(|a| !known.iter().any(|d| d.settled.is_some() && d.text == *a));
     if said.is_empty() {
-        return Ok(());
+        return Ok(None);
     }
-    let (by, tickets) = hands(tx, p)?;
     let sessions = match &by.run {
-        Some(run) => tx.list::<Session>(&(run,), None, LOOK)?.items,
+        Some(run) => v.list::<Session>(&(run,), None, LOOK)?.items,
         None => vec![],
     };
     let over = sessions.iter().filter(|s| s.agent == by.member).all(|s| s.ended_at.is_some_and(|at| at <= l.at));
     // A program with the sign-in of a person is not that person.
     let alone = l.by.run.is_none() && l.by.client.is_none();
-    let person = alone && tx.get::<Member>(&l.by.member)?.is_some_and(|m| m.is_active_person());
-    if person && !l.automatic && over {
-        return Ok(());
+    let person = alone && v.get::<Member>(&l.by.member)?.is_some_and(|m| m.is_active_person());
+    let mut from = by.run.as_ref().map(|run| v.read_by_run(run)).transpose()?.unwrap_or_default();
+    from.extend(tickets.iter().map(Ticket::scope));
+    let who = Actor::member(&l.by.member, "web");
+    let mut read = person && !l.automatic && over;
+    for place in &from {
+        read = read && v.level_for(&who, place)? >= Level::Read;
     }
-    for t in tickets {
-        tickets::word::merged(tx, t, by.clone(), !said.left.is_empty(), !said.assumed.is_empty())?;
-    }
-    Ok(())
+    Ok((!read).then_some((by, !said.left.is_empty(), !said.assumed.is_empty())))
 }
-/// See [`unseen`].
-pub fn on_merge(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
-    if e.kind != Merged::KIND {
+/// A ticket that these changes finished says what nobody could see before.
+fn mark(tx: &mut Tx, t: Ticket, all: Vec<Pull>) -> Result<(), Fault> {
+    let mut found: Option<(Author, bool, bool)> = None;
+    for p in all {
+        let Some((by, left, guessed)) = unseen(tx, &p)? else { continue };
+        let before = found.map_or((false, false), |(_, l, g)| (l, g));
+        found = Some((by, left || before.0, guessed || before.1));
+    }
+    found.map_or(Ok(()), |(by, left, guessed)| tickets::word::merged(tx, t, by, left, guessed))
+}
+/// Changes finished a ticket, as soon as they merged or once it waited for nothing else.
+pub fn on_done(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    if e.kind != "ticket.moved" || e.data["to"] != "done" || e.data["cause"] != "completed" {
         return Ok(());
     }
-    let Some(id) = e.data["pull"].as_u64() else { return Ok(()) };
-    tx.as_system("what an agent says at the end counts, whoever merges it", |tx| match tx.get::<Pull>(&id)? {
-        Some(p) => unseen(tx, &p),
-        None => Ok(()),
+    let Some(id) = e.data["ticket"].as_str().map(str::to_owned) else { return Ok(()) };
+    tx.as_system("what an agent says at the end counts, whoever merges it", |tx| {
+        let Some(t) = tx.get::<Ticket>(&id)? else { return Ok(()) };
+        let mut all = Vec::new();
+        for k in tickets::links::closers(tx, &id)? {
+            if let (true, Ok(n)) = (k.merged.is_some_and(|m| m > t.reopened), k.id.parse::<u64>()) {
+                all.extend(tx.get::<Pull>(&n)?);
+            }
+        }
+        mark(tx, t, all)
     })
 }
