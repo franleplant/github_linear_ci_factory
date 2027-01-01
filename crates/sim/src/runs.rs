@@ -705,8 +705,9 @@ fn check_now(sim: &Sim, made: &[Made]) {
         let run = runs.iter().find(|r| r.id == s.run).unwrap();
         // G16: money is held only for what is being done or offered.
         assert!(s.aside == 0 || s.state == StepState::Running || s.offered.is_some(), "{at}: {s:?}");
-        // Nothing is being done for a run that is paused or over.
-        if s.state == StepState::Running && s.items.is_none() {
+        // Nothing is being done for a run that is paused or over. A machine that a pause holds still does nothing,
+        // although it keeps its step.
+        if s.state == StepState::Running && s.items.is_none() && s.stood.is_none() {
             assert!(matches!(run.state, RunState::Running | RunState::Cancelling), "{at}: {s:?} in {:?}", run.state);
         }
     }

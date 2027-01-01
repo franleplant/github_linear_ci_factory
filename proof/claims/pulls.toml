@@ -199,6 +199,24 @@ check = "an_agent_is_asked_and_answers_with_a_new_version"
 limits = "A script plays the agent. That it settled the matter well is for the checks and the reviewers to say."
 
 [[claim]]
+supports = ["PR-14", "PR-5", "FAC-11"]
+claim = "Whoever requests changes on what an agent made, and may write there, does not have to start it again: it goes on with their words and comments. They are told which comments nobody answered, when nothing changed, and when the agent stopped or was silent for a day."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "an_agent_goes_on_by_itself_with_what_was_sent_back"
+limits = "One person, one agent here and one elsewhere, with a script in place of the model. A comment counts as answered once someone else replied, whatever the reply says, and as changed once its lines are different, whatever they say now. What was asked only in the text of a review is shown again, not checked."
+
+[[claim]]
+supports = ["PR-14", "PR-5", "NAV-14"]
+claim = "Someone sends the work of an agent back and sees that it goes on with it. If it stops without a new version, one press in the inbox asks again. A change that left one of their comments unanswered is not among the small ones, and its page leads to that comment."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/comes-back.spec.ts"
+check = "whoever sends work back sees what came of it"
+limits = "One story in Chromium with two agents, with a script in place of the model. The day after which a silent agent is pointed out is only in the test of the server."
+
+[[claim]]
 supports = ["PR-7"]
 claim = "Reviewers are suggested by what they worked on and how much waits for them, and a team hands reviews to the members with the fewest waiting."
 level = "tested"

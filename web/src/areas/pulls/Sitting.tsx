@@ -5,6 +5,7 @@ import { org, useRead } from "../../api/client";
 import { useRef } from "react";
 import { rich, t } from "../../text";
 import { StatusMark, Tag, holdsUp } from "../../ui";
+import { CameBackWith, isDoubtful } from "./CameBack";
 
 /** The most lines and files that are read in one go. */
 const LINES = 60;
@@ -19,7 +20,7 @@ export const piles: Record<Pile, string> = { careful: t("Look closely"), usual: 
 const troubled = (b: EvidenceBrief | undefined): boolean => b !== undefined && (b.failing > 0 || b.weakened > 0 || b.disputed > 0);
 
 function pileOf(x: Listed, brief: EvidenceBrief | undefined): Pile {
-  if (x.weight?.risk === "high" || x.pull.content.untrusted || x.doubtful || (x.beside && x.beside.how !== "somewhat_alike") || x.beside_unseen || troubled(brief)) return "careful";
+  if (x.weight?.risk === "high" || x.pull.content.untrusted || x.doubtful || (x.beside && x.beside.how !== "somewhat_alike") || x.beside_unseen || isDoubtful(x.asked_before) || troubled(brief)) return "careful";
   const little = x.size != null && x.size.files <= FILES && x.size.added + x.size.removed <= LINES;
   const shown = x.weight?.risk === "low" || (x.weight?.risk === "medium" && brief !== undefined && holdsUp(brief));
   // Until its agent is done, it may still say that something is left.
@@ -99,9 +100,9 @@ export function BesideOther(p: { of: Pick<Listed, "beside" | "beside_unseen"> })
   );
 }
 
-/** Why it needs a careful look, if that is because of what it changes, where it comes from, what its agent said, or another change. */
-export function Careful(p: { of: Pick<Listed, "weight" | "pull" | "doubtful" | "at_work" | "beside" | "beside_unseen"> }) {
-  const { weight, pull, doubtful, at_work } = p.of;
+/** Why it needs a careful look, if that is because of what it changes, where it comes from, what its agent said, what came of the reader's own words, or another change. */
+export function Careful(p: { of: Pick<Listed, "weight" | "pull" | "doubtful" | "at_work" | "beside" | "beside_unseen" | "asked_before"> }) {
+  const { weight, pull, doubtful, at_work, asked_before } = p.of;
   const why = weight?.because[0];
   return (
     <>
@@ -120,6 +121,7 @@ export function Careful(p: { of: Pick<Listed, "weight" | "pull" | "doubtful" | "
           {t("Its agent is not done yet")}
         </StatusMark>
       )}
+      {asked_before && <CameBackWith of={asked_before} />}
       <BesideOther of={p.of} />
     </>
   );

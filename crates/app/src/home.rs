@@ -84,7 +84,10 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     all.extend(decisions(v, &me)?);
     all.extend(conversations(v)?);
     let known: BTreeSet<String> = all.iter().map(|n| n.about.clone()).collect();
-    all.extend(nobody_asked(v, &me, teams)?.into_iter().filter(|n| !known.contains(&n.about)));
+    let back = crate::sent_back::needs(v, &me)?;
+    let is_new = |n: &Need| !known.contains(&n.about) && !back.iter().any(|b| b.about == n.about);
+    all.extend(nobody_asked(v, &me, teams)?.into_iter().filter(is_new));
+    all.extend(back);
     all.extend(flags(v)?);
     all.extend(in_the_way(v)?);
     all.extend(stuck_queues(v)?);
@@ -2204,12 +2207,10 @@ fn reviews(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
         if is_stopped(v, &p)? {
             continue;
         }
-        let given = ::pulls::count::reviews(v, p.id)?;
-        let asked_for = given.iter().rfind(|r| r.by.member == me).is_some_and(|r| r.verdict == Verdict::RequestChanges);
-        let what = match w.by_name {
-            _ if asked_for => "It has changed since you asked for changes.",
-            true => "You were asked to review this pull request.",
-            false => "Your team was asked to review this pull request.",
+        let what = match ::pulls::returned::before(v, &p, me)? {
+            Some(b) => crate::sent_back::came(&b),
+            None if w.by_name => "You were asked to review this pull request.".into(),
+            None => "Your team was asked to review this pull request.".into(),
         };
         let work = open(v, p.closes.clone())?.len() as u64;
         let handed_in = at_end(v, &p)?.0;
@@ -2218,7 +2219,7 @@ fn reviews(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             about: p.subject(),
             place: p.scope(),
             kind: NeedKind::Review,
-            what: what.into(),
+            what,
             part_of: part_of(v, &p.closes)?,
             said: None,
             said_by: None,

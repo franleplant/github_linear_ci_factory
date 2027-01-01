@@ -6,6 +6,7 @@ import type { Review, Verdict } from "../../api/ops.gen";
 import { plural, t } from "../../text";
 import { Keys, Said, StatusMark, Time, useCommand } from "../../ui";
 import { AskedBefore } from "../agents/Corrections";
+import { CameBackWith, GoesOn, isDoubtful } from "./CameBack";
 import { useSitting } from "./Sitting";
 import { home, tabOf, verdicts } from "./state";
 import type { Detail } from "./types";
@@ -15,7 +16,8 @@ export const ownReview = (d: Detail, me: string | undefined): Review | undefined
 /** They judged what it is now. */
 export function judged(d: Detail, me: string | undefined): boolean {
   const own = d.reviews.findLast((r) => r.by.member === me && !r.set_aside && r.verdict !== "comment");
-  return own?.version === d.pull.versions;
+  // Asked to look again, they can say something else, also where nothing is new.
+  return own?.version === d.pull.versions && !(own.verdict === "request_changes" && own.answered);
 }
 
 const saids: Record<Verdict, string> = {
@@ -38,14 +40,17 @@ export function OwnReview(p: { detail: Detail; me: string | undefined }) {
   const old = own.version < pull.versions;
   const last = !old && sitting.known && sitting.all.length === 0;
   const { mark, tone } = verdicts[own.verdict];
+  const came = p.detail.asked_before;
+  const again = own.verdict === "request_changes" && (old || own.answered);
   return (
     <div className="pulls-own" role="status">
-      <StatusMark {...(old ? { mark: "warn" as const, tone: "wait" as const } : { mark, ...(tone ? { tone } : {}) })}>{old ? news[own.verdict] : saids[own.verdict]}</StatusMark>
+      {again && came && isDoubtful(came) ? <CameBackWith of={came} pull={pull.id} /> : <StatusMark {...(old ? { mark: "warn" as const, tone: "wait" as const } : { mark, ...(tone ? { tone } : {}) })}>{old ? news[own.verdict] : saids[own.verdict]}</StatusMark>}
+      {own.verdict === "request_changes" && !again && <GoesOn pull={pull.id} review={own.id} />}
       <span className="muted small">
         <Time at={own.at} />
       </span>
       {own.verdict === "request_changes" && own.text && <Said text={own.text} />}
-      {!old && own.verdict === "request_changes" && <AskedBefore about={`pull:${pull.id}`} review={own.text} />}
+      {!old && !again && own.verdict === "request_changes" && <AskedBefore about={`pull:${pull.id}`} review={own.text} />}
       {!old && own.verdict === "approve" && access === "read" && <span className="muted">{t("It does not count toward the rules, because you cannot write in this repository.")}</span>}
       {last && <span className="muted">{t("Nothing else waits for your review.")}</span>}
       {old &&

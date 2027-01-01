@@ -120,7 +120,7 @@ pub fn hear(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
     Ok(())
 }
 /// Whether an agent at work may read what is written in a place, and whoever writes there may steer it.
-fn listens(v: &View, a: &AtWork, by: &Actor, place: &Scope) -> Result<bool, Fault> {
+pub(super) fn listens(v: &View, a: &AtWork, by: &Actor, place: &Scope) -> Result<bool, Fault> {
     let reads = v.level_for(&Actor::member(&a.session.agent, "system"), place)? >= Level::Read;
     Ok(reads && may_tell(v, by, &a.run, &a.session)?)
 }

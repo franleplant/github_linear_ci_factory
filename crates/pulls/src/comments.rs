@@ -28,6 +28,8 @@ pub fn register(r: Registry) -> Registry {
         .command::<Apply>()
         .put_again::<Thread>("comments on lines by time", None)
         .put_again::<Review>("reviews that ask for changes", None)
+        .put_again::<Review>("reviews whose author waits", None)
+        .put_again::<crate::hand::Handoff>("what agents were asked, by who asked", None)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -312,7 +314,7 @@ pub struct Now {
     pub from: u32,
     pub to: u32,
 }
-fn now(v: &View, p: &Pull, t: &Thread) -> Result<Option<Now>, Fault> {
+pub(crate) fn now(v: &View, p: &Pull, t: &Thread) -> Result<Option<Now>, Fault> {
     let Some(on) = &t.on else { return Ok(None) };
     let base = p.trial.as_ref().and_then(|t| t.base);
     let later = Lines { head: p.head, ..on.clone() };

@@ -5,6 +5,7 @@ mod given;
 pub(crate) mod hears;
 mod meanwhile;
 pub(crate) mod mentions;
+mod returned;
 mod wanted;
 
 use crate::objects::Product;
@@ -20,6 +21,7 @@ pub use given::{ELSEWHERE, GIVEN, NEXT, TO_LOOK, TO_PLAN, begin as take_up, is_s
 pub use hears::{WRITTEN, hear, who as who_hears};
 pub use meanwhile::works_elsewhere;
 pub use mentions::{MENTIONED, begin};
+pub use returned::{ASKED, begin as settle};
 pub use wanted::{WANTED, begin as supply};
 
 pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
@@ -53,6 +55,8 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         "proposal.asked" => given::to_plan(tx, e),
         "project.look_due" => given::to_look(tx, e),
         "claim.evidence_wanted" => wanted::asked(tx, e),
+        "pull.reviewed" if e.data["verdict"] == "request_changes" => returned::reviewed(tx, e),
+        "pull.handed_over" => returned::asked(tx, e),
         "agent.worked" | "run.changed" => {
             if e.kind == "run.changed" {
                 given::by_workflow(tx, &text("run"))?;
@@ -60,6 +64,9 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             mentions::worked(tx, &text("run"))
         }
         "run.finished" => {
+            tx.as_system("whoever asked has to know that nobody works on it", |tx| {
+                pulls::hand::run_ended(tx, &text("run"))
+            })?;
             decisions::withdraw_for_run(tx, &text("run"), None)?;
             given::ended(tx, &text("run"))?;
             mentions::worked(tx, &text("run"))

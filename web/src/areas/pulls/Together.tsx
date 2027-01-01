@@ -7,6 +7,7 @@ import type { Changed, EvidenceBrief, Listed, Merges } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
 import { Act, ChangedLines, Counts, Dialog, FormButton, Keys, Loaded, Notice, Page, Repeated, Said, SeenEnd, Shows, type Mark, StatusMark, type Tone, Tag, TextField, Who, toast, useCommand, useInView } from "../../ui";
 import { AskedBefore } from "../agents/Corrections";
+import { YouAsked } from "./CameBack";
 import { BesideOther, piles, sawCode, useSitting } from "./Sitting";
 import { NextReview } from "./Yours";
 import { home, verdicts } from "./state";
@@ -125,6 +126,7 @@ function One(p: { of: Listed; /** Said where there are several. */ repo: boolean
           <BesideOther of={p.of} />
         </p>
       </header>
+      {p.of.asked_before && <YouAsked of={p.of.asked_before} />}
       <Says text={pull.description} />
       {begun && (
         <Lines pull={pull.id} onSeen={p.onSeen}>

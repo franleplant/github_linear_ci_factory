@@ -76,11 +76,22 @@ pub fn others() -> Others {
         tests: |v, p| ::evidence::stopped::in_words(v, &p.subject()),
         noted: |tx, p| ::evidence::position::note(tx, &p.subject()),
         enqueue: Some(::queue::enqueue),
+        replied,
         chat: Some(Chat { post, change }),
         outside: crate::freedom::outside,
     }
 }
 
+/// Only the first replies are looked at. Whoever wrote more themselves has not been answered by that.
+fn replied(v: &View, comment: &str, member: &str) -> Result<bool, Fault> {
+    const LOOK: usize = 50;
+    let thread = format!("thread:{comment}");
+    let Some(c) = chat::reading::line(v, &thread)? else { return Ok(false) };
+    let all = v.as_system("only whether someone else wrote there", |v| {
+        chat::reading::from_number(v, &thread, 1, c.last, LOOK)
+    })?;
+    Ok(all.iter().any(|m| m.by != member && m.deleted_by.is_none()))
+}
 fn post(tx: &mut Tx, to: &str, text: &str, part: Option<String>) -> Result<::pulls::comments::Posted, Fault> {
     let who = tx.actor().clone();
     let new = chat::messages::New { text: text.into(), part, ..Default::default() };

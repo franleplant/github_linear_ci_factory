@@ -525,8 +525,17 @@ impl Record for Review {
         Scope::repo(&self.repo)
     }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
-        let asks = self.verdict == Verdict::RequestChanges && self.by.run.is_none() && !self.text.is_empty();
-        if asks { vec![index("asked", (u64::MAX - self.at,))] } else { vec![] }
+        if self.verdict != Verdict::RequestChanges {
+            return vec![];
+        }
+        let mut all = vec![];
+        if self.by.run.is_none() && !self.text.is_empty() {
+            all.push(index("asked", (u64::MAX - self.at,)));
+        }
+        if !self.answered && self.set_aside.is_none() {
+            all.push(index("waits", (&self.by.member, u64::MAX - self.at)));
+        }
+        all
     }
     fn origins(&self) -> Vec<&kernel::Origin> {
         vec![&self.origin]

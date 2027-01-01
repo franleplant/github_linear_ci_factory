@@ -9,9 +9,12 @@ import { tabOf } from "./state";
 
 export function HandOver(p: { pull: number; about: HandedOver; label?: string }) {
   const author = useRead("pulls.get", { pull: p.pull }).data?.pull.author.member;
+  const at = useRead("pulls.requests", { pull: p.pull }).data?.requests ?? [];
   // Whoever made it knows it best, so an agent that did comes first.
   const agents = [...useMembers().values()].filter((m) => m.kind === "agent" && m.active).sort((a, b) => Number(b.id === author) - Number(a.id === author));
   if (agents.length === 0) return null;
+  // One that is at work on it does not have to be asked again, and a second one would do the same.
+  if (at.some((r) => r.state === "asked" && r.run && !r.stopped && JSON.stringify(r.about) === JSON.stringify(p.about))) return null;
   return (
     <FormButton
       op="pulls.hand_over"
@@ -36,12 +39,21 @@ function sentence(about: HandedOver): string {
   return t("It settles this comment.");
 }
 
-const states: Record<Handoff["state"], [Parameters<typeof StatusMark>[0]["mark"], "active" | "good" | undefined, string]> = {
+const states: Record<Handoff["state"], [Parameters<typeof StatusMark>[0]["mark"], "active" | "good" | "wait" | "bad" | undefined, string]> = {
   asked: ["half", "active", t("At work")],
   answered: ["done", "good", t("Answered with new commits")],
   taken_back: ["crossed", undefined, t("Taken back")],
   over: ["crossed", undefined, t("No longer needed")],
 };
+
+type State = (typeof states)[Handoff["state"]];
+/** Where nobody works on it, it does not say so. */
+function stateOf(r: Handoff): State {
+  if (r.state !== "asked") return states[r.state];
+  if (r.not_started) return ["failed", "bad", t("Could not begin")];
+  if (r.stopped) return ["warn", "wait", t("Stopped without a new version")];
+  return r.run ? states.asked : ["empty", undefined, t("Asked")];
+}
 
 export function Requests(p: { pull: number }) {
   const all = useRead("pulls.requests", { pull: p.pull }).data?.requests ?? [];
@@ -50,7 +62,7 @@ export function Requests(p: { pull: number }) {
     <Section title={t("Handed to agents")}>
       <ul className="pulls-requests">
         {all.map((r) => {
-          const [mark, tone, name] = states[r.state];
+          const [mark, tone, name] = stateOf(r);
           return (
             <li key={r.id}>
               <p>{sentence(r.about)}</p>
@@ -62,6 +74,7 @@ export function Requests(p: { pull: number }) {
                 </StatusMark>
                 {r.version != null && <Link to={tabOf(p.pull, "code", `?since=${r.version - 1}`)}>{t("See what it changed")}</Link>}
               </p>
+              {r.state === "asked" && r.not_started && <p className="small">{r.not_started}</p>}
               {r.state === "asked" && <Act op="pulls.take_back" input={{ pull: p.pull, request: r.id }} />}
             </li>
           );

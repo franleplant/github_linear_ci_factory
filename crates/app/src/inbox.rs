@@ -12,7 +12,7 @@ use ::code::packs::fault;
 use ::inbox::model::{Item, Kind, Why};
 use ::inbox::tell::{managers, team, tell_quietly};
 use ::inbox::{Notice, Sources, news, over, settled, tell};
-use ::pulls::hand::{Handoff, Progress};
+use ::pulls::hand::{About, Handoff, Progress};
 use ::pulls::{Pull, State, change};
 use agents::flags::Flag;
 use evidence::model::Claim;
@@ -1271,15 +1271,28 @@ fn handed_over(tx: &mut Tx, h: &Happened, pull: u64) -> Result<(), Fault> {
         if asked.state != Progress::Asked {
             return Ok(());
         }
+        // It hears of the review as its author, and begins on it by itself. One elsewhere that is asked again has
+        // only this.
+        let author = tx.get::<Pull>(&pull)?.is_some_and(|p| p.author.member == asked.to);
+        if author && own_review(tx, &asked)? && tx.is_taken::<agents::ops::Agent>(&asked.to)? {
+            return Ok(());
+        }
         let n = asks(h, Kind::Request, "You were asked to settle something about this pull request.", &waits);
         return tell(tx, h, &asked.to, Why::Asked, &n);
     }
     settled(tx, &h.event.subject, None, |w| w == waits)?;
-    if asked.state == Progress::Answered {
+    // Whoever asked for changes themselves is asked to look again.
+    if asked.state == Progress::Answered && !own_review(tx, &asked)? {
         let n = notice(h, Kind::Outcome, "The agent you asked pushed new commits.");
         tell(tx, h, &asked.by.member, Why::Yours, &n)?;
     }
     Ok(())
+}
+
+/// Whether an agent was asked to do what the same member asked for in a review.
+fn own_review(v: &View, h: &Handoff) -> Result<bool, Fault> {
+    let About::Review(id) = h.about else { return Ok(false) };
+    Ok(v.get::<::pulls::model::Review>(&(h.pull, id))?.is_some_and(|r| r.by.member == h.by.member))
 }
 
 /// What a request for a review waits for.

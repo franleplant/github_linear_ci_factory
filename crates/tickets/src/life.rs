@@ -316,6 +316,37 @@ pub fn begins(tx: &mut Tx, ticket: &str, agent: &str, run: &str) -> Result<(), F
         _ => Ok(()),
     }
 }
+/// The agent whose change is in review goes on with it in another run, whose steps keep the ticket with it. If its
+/// time ran out meanwhile and nobody took the ticket, it has it again. Call as the system.
+pub fn goes_on(tx: &mut Tx, ticket: &str, agent: &str, run: &str) -> Result<(), Fault> {
+    expire(tx, &ticket.to_owned())?;
+    let mut t = load(tx, ticket)?;
+    // A pull request may name any ticket. Only one that the agent may work on counts.
+    if t.category.is_closed() || tx.level_for(&Actor::member(agent, "system"), &t.scope())? < Level::Write {
+        return Ok(());
+    }
+    match &t.hold {
+        Some(h) if h.holder == agent => {
+            t.hold = t.hold.map(|h| Hold { run: Some(run.into()), ..h });
+            tx.put(&t)?;
+        }
+        None if !t.waiting && t.assignee.as_ref().is_none_or(|a| a == agent) => {
+            let length = duration(tx, &t, agent, None)?;
+            give(tx, &mut t, agent.into(), length, false)?;
+            t.hold = t.hold.map(|h| Hold { run: Some(run.into()), ..h });
+            enter(tx, &mut t, Category::InProgress, Cause::Claimed, None)?;
+            let e = said::Claimed { ticket: t.id.clone(), holder: agent.into(), epoch: t.claims };
+            tx.emit(&t.scope(), &t.subject(), &e)?;
+        }
+        // Someone else has it by now.
+        _ => return Ok(()),
+    }
+    if let Some(g) = crate::given::of(tx, ticket)?.filter(|g| g.agent == agent) {
+        let again = crate::given::Given { ended: None, tells: None, not_started: None, silent: None, done: false, ..g };
+        tx.put(&crate::given::Given { run: Some(run.into()), ..again })?;
+    }
+    Ok(())
+}
 /// The agent that holds a ticket says that it is done, and no change shows it. It is in review until a person has
 /// looked, and stays with the agent so that nobody does it again. Call as the system.
 pub(crate) fn hand_in(tx: &mut Tx, mut t: Ticket) -> Result<(), Fault> {

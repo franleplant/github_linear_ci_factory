@@ -71,6 +71,9 @@ fn hands(v: &View, p: &Pull) -> Result<(Author, Vec<Ticket>), Fault> {
         }
         tickets.push(t);
     }
+    // Asked once more on the pull request itself, it went on in that run.
+    let mut later = ::pulls::hand::of(v, p.id)?.into_iter().filter(|h| h.to == by.member).filter_map(|h| h.run);
+    by.run = later.next_back().or(by.run);
     Ok((by, tickets))
 }
 /// What an agent said of its pull request when its work was over: in its last words, its plan and its notes. That

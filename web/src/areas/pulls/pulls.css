@@ -188,7 +188,8 @@
 .together-one h2 { font-size: var(--body); overflow-wrap: anywhere; }
 .together-one h2 > a, .together-settled > a { color: inherit; }
 .together-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
-.together-says { max-inline-size: 72ch; }
+.together-says, .you-asked { max-inline-size: 72ch; }
+.you-asked { display: grid; gap: var(--s1); padding-inline-start: var(--s3); border-inline-start: 2px solid var(--line); }
 .together-says summary { cursor: pointer; }
 .together-file { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s1); }
 .together-file .code { border: 1px solid var(--line); border-radius: var(--radius); }
