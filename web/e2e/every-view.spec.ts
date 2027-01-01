@@ -155,8 +155,8 @@ test("everything that a view offers on a wide screen, it offers on a phone", asy
   const phone = await browser.newContext({ viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true, reducedMotion: "reduce" });
   const small = await phone.newPage();
   await signIn(small);
-  // The phone stopped answering once, on a page that opens in half a second, and nobody knows why.
-  await explain(small);
+  // Twice a page stopped answering that opens in half a second, the second time the wide one, and nobody knows why.
+  for (const p of [page, small]) await explain(p);
   const seen = new Set<string>();
   // Where a wide screen has a list and what is chosen in it side by side, a phone has them on two pages. A
   // decision on the first page is one of those in chat.
