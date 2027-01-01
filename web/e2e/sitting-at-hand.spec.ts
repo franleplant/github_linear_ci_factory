@@ -63,6 +63,8 @@ test("whoever has many reviews sees which need care, reads the small ones on one
     // What is new was not seen, although what was there before it was.
     push("explain-plates-on-the-page", { "docs/plates.md": text(4) }, first);
     await expect(page.getByRole("article", { name: "Explain plates on the page" }).getByText("Line 4 of it.")).toBeVisible();
+    // Its lines and its place in the list are read apart. Until both are the new ones, the count can go down for a moment.
+    await expect(page.getByRole("article", { name: "Explain plates on the page" })).toContainText("+4");
     await expect(bar).toContainText("2 of 4 seen");
     await bar.getByRole("button", { name: "Approve these 2" }).click();
     const asked = page.getByRole("alertdialog");
