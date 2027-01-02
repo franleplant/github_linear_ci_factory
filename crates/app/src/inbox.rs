@@ -1206,7 +1206,30 @@ fn pull(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
                 }
             };
             let n = asks(h, Kind::Request, taken_back(tx, &p, &who)?.unwrap_or(what), &review(&who));
+            let all = taken_back_with(tx, &p, &who)?;
             for m in to.into_iter().filter(|m| *m != author) {
+                // One decision is told once, and only of what they can read.
+                let mut theirs = Vec::new();
+                for q in &all {
+                    if tx.level_for(&Actor::member(&m, "system"), &q.scope())? >= Level::Read {
+                        theirs.push(q.id);
+                    }
+                }
+                if theirs.len() > 1 {
+                    if theirs.first() == Some(&p.id) {
+                        let whose = if who == Subject::Member(m.clone()) && made_it(tx, &p, &m)? {
+                            "you"
+                        } else {
+                            "your agent"
+                        };
+                        let what = format!(
+                            "Someone wants to take back {} changes that {whose} made. You were asked to review them.",
+                            theirs.len()
+                        );
+                        tell(tx, h, &m, why.clone(), &Notice { what, ..n.clone() })?;
+                    }
+                    continue;
+                }
                 tell(tx, h, &m, why.clone(), &n)?;
             }
             return Ok(());
@@ -1278,11 +1301,37 @@ fn pull(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
     };
     news(tx, h, &e.subject, &e.scope, what)
 }
+fn made_it(v: &View, p: &Pull, who: &str) -> Result<bool, Fault> {
+    Ok(p.reverts.map(|r| v.get::<Pull>(&r)).transpose()?.flatten().is_some_and(|o| o.author.member == who))
+}
+/// What was proposed in the same step, for the same reason, to take back other changes of the same maker, and is asked
+/// of the same: one decision for all of them. Itself is among them. Empty for one that was changed since, because that
+/// is no longer only what it takes back.
+pub fn taken_back_with(v: &View, p: &Pull, asked: &Subject) -> Result<Vec<Pull>, Fault> {
+    let maker = |p: &Pull| -> Result<Option<String>, Fault> {
+        let original = p.reverts.map(|r| v.get::<Pull>(&r)).transpose()?.flatten();
+        Ok(original.map(|o| o.author.member))
+    };
+    let only = |p: &Pull| p.reverts.is_some() && p.versions == 1 && p.state == State::Open;
+    if !only(p) {
+        return Ok(vec![]);
+    }
+    let whose = maker(p)?;
+    let mut all = Vec::new();
+    for q in v.by::<Pull>("author", &(&p.author.member, false), None, usize::MAX)?.items {
+        let same = (q.created_at, &q.description) == (p.created_at, &p.description);
+        if only(&q) && same && q.reviewers.iter().any(|a| a.who == *asked) && maker(&q)? == whose {
+            all.push(q);
+        }
+    }
+    all.sort_by_key(|q| q.id);
+    Ok(all)
+}
 /// What someone is asked when a change takes back their own work or that of their agent.
 pub fn taken_back(v: &View, p: &Pull, asked: &Subject) -> Result<Option<&'static str>, Fault> {
     let Some(original) = p.reverts.map(|r| v.get::<Pull>(&r)).transpose()?.flatten() else { return Ok(None) };
     if *asked == Subject::Member(original.author.member.clone()) {
-        return Ok(Some("Someone wants to take back what you merged. You were asked to review that."));
+        return Ok(Some("Someone wants to take back what you made. You were asked to review that."));
     }
     let behind = v.get::<Member>(&original.author.member)?.and_then(|m| m.sponsor);
     Ok((behind.as_ref() == Some(asked))

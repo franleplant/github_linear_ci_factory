@@ -258,7 +258,7 @@ fn handed_in(v: &View, agent: &Member, g: &Given, t: &Ticket) -> Result<Need, Fa
     let what = format!("{} says that this is done. Look at it, and finish it if it is.", agent.name);
     let one = Left { agent: agent.clone(), how: Way::Done, its: vec![(g.clone(), t.clone())], why: vec![] };
     let need = lost(v, t.title.clone(), what, last.said, &[one], vec![finish, back])?;
-    let alike = AskedAlike { key: "done".into(), workflow: None, tickets: false };
+    let alike = AskedAlike { key: "done".into(), workflow: None, tickets: false, maker: None };
     let handed_in = HandedIn {
         made: last.made,
         evidence: last.evidence,
@@ -852,7 +852,7 @@ fn alike(v: &View, d: &Decision) -> Result<Option<AskedAlike>, Fault> {
         return Ok(None);
     }
     if d.step.is_none() && is_about_its_ticket(v, d)? {
-        return Ok(Some(AskedAlike { key: "tickets".into(), workflow: None, tickets: true }));
+        return Ok(Some(AskedAlike { key: "tickets".into(), workflow: None, tickets: true, maker: None }));
     }
     // Of a step that asks about each of several things, the number of the thing is no difference.
     let step = d.step.as_deref().map(|s| s.split('/').next().unwrap_or_default());
@@ -866,6 +866,7 @@ fn alike(v: &View, d: &Decision) -> Result<Option<AskedAlike>, Fault> {
         key: kernel::log::sha256_hex(&all)[..12].to_owned(),
         workflow: d.workflow.as_ref().filter(|_| step.is_some()).map(|w| format!("workflow:{w}")),
         tickets: false,
+        maker: None,
     }))
 }
 /// An agent asks about the ticket that it was given, so what each asks is another thing.
@@ -2280,7 +2281,11 @@ fn reviews(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
         } else {
             teams.find(|t| p.reviewers.iter().any(|a| a.who == *t))
         };
-        let back = asked.map(|a| crate::inbox::taken_back(v, &p, &a)).transpose()?.flatten();
+        let back = asked.as_ref().map(|a| crate::inbox::taken_back(v, &p, a)).transpose()?.flatten();
+        let with = match &asked {
+            Some(a) if back.is_some() && shown.is_none() => crate::inbox::taken_back_with(v, &p, a)?,
+            _ => vec![],
+        };
         let what = match ::pulls::returned::before(v, &p, me)? {
             // That something is still missing says more than that it has changed.
             Some(b) if shown.as_ref().is_none_or(|s| !s.1) => crate::sent_back::came(&b),
@@ -2291,6 +2296,7 @@ fn reviews(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
                 None => "Your team was asked to review this pull request.".into(),
             },
         };
+        let original = p.reverts.map(|r| v.get::<Pull>(&r)).transpose()?.flatten().map(|o| o.author.member);
         let work = open(v, p.closes.clone())?.len() as u64;
         let handed_in = at_end(v, &p)?.0;
         all.push(Need {
@@ -2308,12 +2314,22 @@ fn reviews(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             urgent: false,
             due: None,
             since: w.since,
-            // Nobody should approve what they have not looked at.
-            actions: vec![],
+            // Nobody should approve what they have not looked at. What only takes back is known without that, and is
+            // one decision for all that goes for the same reason.
+            actions: if with.len() > 1 {
+                vec![action("pulls.approve", json!({ "pull": p.id, "head": p.head }))]
+            } else {
+                vec![]
+            },
             own_words: false,
             same: vec![],
             others: vec![],
-            alike: None,
+            alike: with.first().filter(|_| with.len() > 1).map(|first| AskedAlike {
+                key: format!("taken_back:{}", first.id),
+                workflow: None,
+                tickets: false,
+                maker: original,
+            }),
             handed_in,
             title: Some(p.title),
         });

@@ -167,7 +167,7 @@ fn whoever_made_a_change_is_asked_when_someone_takes_it_back() {
 
     let by_ana = merged(&ana, "two");
     assert_eq!(reviewers(&back(&cy, by_ana)), [json!(ana.member)]);
-    assert!(asked(&ana).contains("take back what you merged"), "{}", asked(&ana));
+    assert!(asked(&ana).contains("take back what you made"), "{}", asked(&ana));
     // Whoever does it themselves knows.
     let own = merged(&bot, "three");
     assert_eq!(reviewers(&back(&ana, own)), Vec::<Value>::new());

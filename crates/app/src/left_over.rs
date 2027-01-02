@@ -273,7 +273,7 @@ fn need(p: Pull, f: Found) -> Need {
         own_words: false,
         same: vec![],
         others: vec![],
-        alike: Some(AskedAlike { key: "left_over".into(), workflow: None, tickets: false }),
+        alike: Some(AskedAlike { key: "left_over".into(), workflow: None, tickets: false, maker: None }),
         handed_in: None,
         title: Some(p.title),
     }

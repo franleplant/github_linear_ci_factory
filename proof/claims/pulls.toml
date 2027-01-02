@@ -759,7 +759,7 @@ check = "what_was_sent_back_does_not_merge_before_someone_looked"
 limits = "Two stories without a branch rule, a merge queue or a policy. After a correction of an assumption, any new commit lifts the hold, and whoever may merge can turn merging by itself on again. Whoever corrected it is asked to look again, and the merge does not wait for that."
 
 [[claim]]
-supports = ["PR-7"]
+supports = ["PR-16"]
 claim = "When someone opens a pull request that takes an earlier one back, whoever made that one is asked to review it, and for an agent whoever answers for it. They are asked once, are told whose work it is, and are not asked if they or their agent take it back."
 level = "tested"
 covers = "code"
@@ -768,10 +768,28 @@ check = "whoever_made_a_change_is_asked_when_someone_takes_it_back"
 limits = "One agent with a person who answers for it, and one person. A team that answers for an agent is not tried. Nothing waits for their review unless a rule of the branch asks for one."
 
 [[claim]]
-supports = ["PR-7"]
+supports = ["PR-16"]
 claim = "In the browser, whoever answers for an agent finds in the inbox that its merged change is to be taken back, sees whose it is and why, and approves."
 level = "tested"
 covers = "code"
 file = "web/e2e/asked-before-taken-back.spec.ts"
 check = "whoever answers for an agent is asked before its work is taken back"
 limits = "One agent, and a repository without rules."
+
+[[claim]]
+supports = ["PR-16", "NAV-14"]
+claim = "When someone takes back several merged changes of one maker in one step, whoever made them or answers for the agent is told once, and finds one question with the reason that answers all of them or those they choose. What was taken back for another reason, and what changed since, stays a question of its own."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/take_back.rs"
+check = "whoever_answers_for_an_agent_is_asked_once_about_all_that_is_taken_back_at_once"
+limits = "One person who answers for one agent, and four changes. No test has a team that answers for the agent, changes in several repositories of which one cannot be read, or commits pushed to one of them since."
+
+[[claim]]
+supports = ["PR-16", "NAV-14"]
+claim = "In the browser, whoever answers for an agent finds one line for three changes that someone takes back at once, leaves one out, approves the others with one press, and then finds the one that is left."
+level = "tested"
+covers = "code"
+file = "web/e2e/asked-before-taken-back.spec.ts"
+check = "all that is taken back at once is one decision"
+limits = "One browser at two widths, and agents without a model."

@@ -861,7 +861,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Accept commits from outside | pulls | `pulls_accept_content` | `plumbline pulls accept-content` |
 | Accept change to rules | Not on screen | `pulls_accept_rules` | `plumbline pulls accept-rules` |
 | Apply suggestion | pulls | `pulls_apply_suggestions` | `plumbline pulls apply-suggestions` |
-| Approve | pulls | `pulls_approve` | `plumbline pulls approve` |
+| Approve | home, pulls | `pulls_approve` | `plumbline pulls approve` |
 | Ask for review | pulls | `pulls_ask_review` | `plumbline pulls ask-review` |
 | Merge when ready | pulls | `pulls_auto_merge` | `plumbline pulls auto-merge` |
 | What became of branches | code, pulls | `pulls_branches` | `plumbline pulls branches` |
@@ -891,7 +891,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Remove policy for merging without a person | code | `pulls_remove_unattended` | `plumbline pulls remove-unattended` |
 | Reopen | pulls | `pulls_reopen` | `plumbline pulls reopen` |
 | Reopen | pulls | `pulls_reopen_thread` | `plumbline pulls reopen-thread` |
-| Request changes | pulls | `pulls_request_changes` | `plumbline pulls request-changes` |
+| Request changes | home, pulls | `pulls_request_changes` | `plumbline pulls request-changes` |
 | Requests to agents | pulls | `pulls_requests` | `plumbline pulls requests` |
 | Resolve | pulls | `pulls_resolve_thread` | `plumbline pulls resolve-thread` |
 | Revert | home, pulls | `pulls_revert` | `plumbline pulls revert` |

@@ -780,12 +780,14 @@ export type AskStep = {
 };
 /** What several questions have in common that can be looked through together. */
 export type AskedAlike = {
-  /** The same for questions of the same step of a workflow, or of the same agent, with the same options in the same place, and `done` for tickets that agents say are done, and `left_over` for changes that nobody may want. What each is about differs, so each has an answer of its own. */
+  /** The same for questions of the same step of a workflow, or of the same agent, with the same options in the same place, and `done` for tickets that agents say are done, and `left_over` for changes that nobody may want, and `taken_back:` and a number for changes that are to be taken back together for one reason. What each is about differs, so each has an answer of its own. */
   key: string;
   /** The workflow that asks, such as `workflow:x7k2`. Absent if an agent or a person asks by themselves. */
   workflow?: string | null;
   /** Agents ask what the ticket that they were given means. The questions and their options differ. */
   tickets?: boolean;
+  /** Whose changes are to be taken back, where that is what they have in common. */
+  maker?: string | null;
 };
 /** What a question was, without its answer. */
 export type AskedBefore = {

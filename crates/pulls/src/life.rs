@@ -450,6 +450,10 @@ pub(crate) fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             let Ok(to) = text("to").parse::<Oid>() else { return Ok(()) };
             remember(tx, &repo, &branch, text("from").parse().ok(), to)?;
             for mut p in at(tx, "from", &repo, &branch)? {
+                // One that was opened in the same step as its branch has these commits already.
+                if p.head == to {
+                    continue;
+                }
                 unqueue(tx, &mut p, "It has new commits.")?;
                 let why = if e.data["rewritten"] == true { Why::Rewritten } else { Why::Pushed };
                 take_up(tx, &mut p, to, why)?;
