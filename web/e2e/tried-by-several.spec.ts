@@ -38,6 +38,9 @@ test("a ticket at which several agents stopped says so, until a person says what
   await expect(before).toBeVisible();
   const who = page.getByText("Opal ash", { exact: true }).first();
   await expect(who).toBeVisible();
+  // Each with its reason, so that nobody has to look for what to answer.
+  await expect(page.getByRole("listitem").filter({ hasText: "Opal ash" }).getByText("The phone service wants a contract first.").first()).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "Opal beech" }).getByText("Calls are refused with 403.").first()).toBeVisible();
   // That the last of them stopped says nothing more.
   await expect(page.getByText("The agent stopped before this was finished")).toHaveCount(0);
   await page.getByRole("button", { name: "Say what is missing" }).click();

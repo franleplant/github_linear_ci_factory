@@ -4770,6 +4770,15 @@ export type LeftChannel = {
 };
 /** What becomes of something open when its agent is retired. */
 export type LeftHow = "passed_on" | "stays_open" | "stopped" | "withdrawn" | "paused";
+/** An agent that took a ticket and left it unfinished. */
+export type LeftIt = {
+  agent: string;
+  at: number;
+  /** The run it worked in, if Plumbline runs it and you may know of it. */
+  run?: string | null;
+  /** Why, in its own words, as far as you may know that. None if it did not say. */
+  why?: string | null;
+};
 /** Something that did not fit, or that a trusted run should not see by accident. */
 export type LeftOut = {
   what: string;
@@ -26109,7 +26118,7 @@ export interface Ops {
   /** The identifiers of the tickets that were given a name. */
   names: Record<string, string>;
 } };
-  /** What stands against giving a ticket to an agent now: that it is only a title, that someone already has one that asks for the same, that whoever had it may still be at it, that several agents left it one after the other, or that no agent can do it and why. And the agents of the team, with what each lacks for it and how many tickets each has already. */
+  /** What stands against giving a ticket to an agent now: that it is only a title, that someone already has one that asks for the same, that whoever had it may still be at it, that several agents left it one after the other and why, or that no agent can do it and why. And the agents of the team, with what each lacks for it and how many tickets each has already. */
   "tickets.before_giving": { input: {
   ticket: string;
 }; output: {
@@ -26123,6 +26132,8 @@ export interface Ops {
   had?: Had | null;
   /** Several agents took it one after the other in the last seven days and left it unfinished, the latest last, and no person has said anything on it or changed what it asks for since. What stopped them may stop the next one. */
   left_by?: (string)[];
+  /** The same agents in the same order, with what each said when it left. Read this before you say what is missing. */
+  left?: (LeftIt)[];
   /** What keeps every agent of the team that is not paused from doing it, if none can. */
   nobody?: Lacks | null;
   /** Agents of the team that could do it and are paused, if no other can. Let one go on instead of looking for another. */
@@ -29890,7 +29901,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.accept": { title: "Accept text", about: "Says that a ticket's text, exactly as it is now, can be relied on, although it came from outside. Runs that read it may then use secrets. Takes a person with write access.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
   "tickets.agree": { title: "Say what it asks for is right", about: "An agent or a program changed what a person had asked for in this ticket, and you say that it is right as it is now. To have something back instead, write it again with tickets.update. Only a person with write access does this.", query: false, destructive: false, needs: ["ticket","version"], fields: {"ticket":"text","version":"json"} },
   "tickets.apply": { title: "Change many tickets", about: "Creates, edits and links up to 500 tickets in one request. Either all of it happens or none of it. Give a new ticket a name to link others to it, as $name.", query: false, destructive: false, needs: ["changes"], fields: {"team":"text","changes":"json"} },
-  "tickets.before_giving": { title: "Before you give it", about: "What stands against giving a ticket to an agent now: that it is only a title, that someone already has one that asks for the same, that whoever had it may still be at it, that several agents left it one after the other, or that no agent can do it and why. And the agents of the team, with what each lacks for it and how many tickets each has already.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
+  "tickets.before_giving": { title: "Before you give it", about: "What stands against giving a ticket to an agent now: that it is only a title, that someone already has one that asks for the same, that whoever had it may still be at it, that several agents left it one after the other and why, or that no agent can do it and why. And the agents of the team, with what each lacks for it and how many tickets each has already.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
   "tickets.brought_by": { title: "What a change brought", about: "The tickets whose cause is this merged pull request, as someone said or because taking it back closes them. Also names the other changes that rest on the same guess.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "tickets.can_do": { title: "Say what an agent can do", about: "Adds to what an agent can do, or takes something away, in the words that tickets have in `needs`. Where Plumbline chooses which agent gets a ticket, only one that can do all that the ticket needs gets it. The agent itself, whoever answers for it, and whoever manages the organization can say so.", query: false, destructive: false, needs: ["member"], fields: {"member":"text","add":"texts","remove":"texts"} },
   "tickets.cancel": { title: "Cancel ticket", about: "Closes a ticket without doing it. Whoever waits on it is told. An agent that works on it stops, and what it wrote down and pushed stays.", query: false, destructive: false, needs: ["ticket","reason"], fields: {"ticket":"text","reason":"text","epoch":"json"} },

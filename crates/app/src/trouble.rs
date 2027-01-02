@@ -21,6 +21,7 @@ use kernel::*;
 use rulebook::{Kinds, Rule};
 use serde_json::json;
 use std::collections::BTreeSet;
+use tickets::before::LeftIt;
 use tickets::memory::{Fact, Retire, RetireIn};
 use tickets::model::{Note, Pull as Closing, Ticket};
 use workflows::model::{Money, Run, RunState};
@@ -166,33 +167,63 @@ fn left(v: &View, h: &Happened) -> Result<Option<Did>, Fault> {
     let subject = t.subject();
     let runs = agents::flags::runs_on(v, &subject, [])?;
     let sessions = v.by::<Session>("agent", &(&agent,), None, MOST)?.items;
-    let run = sessions.into_iter().map(|s| s.run).find(|r| runs.contains(r));
+    // One that gave up at once did nothing to it.
+    let mut run = None;
+    for s in sessions {
+        if runs.contains(&s.run) || v.get::<Run>(&s.run)?.is_some_and(|r| r.about == subject) {
+            run = Some(s.run);
+            break;
+        }
+    }
     // Where it says how it left the work: in its latest note there, or at the end of its run.
-    // The next one may have written there since.
+    // The next one may have written there since, and this one in an earlier run.
     let notes = v.list::<Note>(&(&id,), None, MOST)?.items;
-    let note =
-        notes.into_iter().find(|n| n.author.member == agent && n.seq <= h.seq).map(|n| format!("note:{id}/{}", n.seq));
+    let in_it = |n: &Note| n.author.run.is_none() || n.author.run == run;
+    let own = |n: &Note| n.author.member == agent && n.seq <= h.seq && in_it(n);
+    let note = notes.into_iter().find(own).map(|n| format!("note:{id}/{}", n.seq));
     let on = note.or_else(|| run.as_ref().map(|r| format!("reported:{r}"))).unwrap_or_else(|| subject.clone());
     Ok(Some(Did { agent, run, on, place: t.scope(), act: Act::Left { ticket: subject } }))
 }
 /// The agents that left a ticket unfinished one after the other, each once and the latest last, if they are several
-/// and no person has said anything on it or changed what it asks for since.
-pub fn left_by(v: &View, ticket: &str) -> Result<Vec<String>, Fault> {
+/// and no person has said anything on it or changed what it asks for since. Each with what it said since then.
+pub fn left_by(v: &View, ticket: &str) -> Result<Vec<LeftIt>, Fault> {
     let subject = format!("ticket:{ticket}");
     let mut all = ::trouble::left_by(v, &subject)?;
-    if all.iter().all(|(_, agent)| *agent == all[0].1) {
+    if all.iter().all(|s| s.agent == all[0].agent) {
         return Ok(vec![]);
     }
     let said = v.list::<Message>(&(&subject,), None, usize::MAX)?.items;
     let said = said.into_iter().filter(|m| !m.automatic && !m.workflow).map(|m| m.at).max();
     let since = said.max(::tickets::wording::changed_by_a_person(v, ticket)?).unwrap_or_default();
-    all.retain(|(at, _)| *at > since);
-    let mut agents: Vec<String> = Vec::new();
-    for (_, agent) in all {
-        agents.retain(|a| *a != agent);
-        agents.push(agent);
+    all.retain(|s| s.at > since);
+    let mut last: Vec<::trouble::Sign> = Vec::new();
+    for s in all {
+        last.retain(|l| l.agent != s.agent);
+        last.push(s);
     }
-    Ok(if agents.len() > 1 { agents } else { vec![] })
+    if last.len() < 2 {
+        return Ok(vec![]);
+    }
+    let of = |s: ::trouble::Sign| {
+        let run = match s.run {
+            Some(run) if v.may_know_run(&run)? => Some(run),
+            _ => None,
+        };
+        Ok(LeftIt { why: said_when_leaving(v, &s.on, since)?, agent: s.agent, at: s.at, run })
+    };
+    last.into_iter().map(of).collect()
+}
+/// What stands in the note or at the end of the run. A note from before a person spoke is about what was then.
+fn said_when_leaving(v: &View, on: &str, since: u64) -> Result<Option<String>, Fault> {
+    let said = match on.strip_prefix("note:").and_then(|n| n.rsplit_once('/')) {
+        Some((ticket, seq)) => {
+            let key = seq.parse::<u64>().ok().map(|n| (ticket.to_owned(), u64::MAX - n));
+            let note = key.map(|k| v.get::<Note>(&k)).transpose()?.flatten();
+            note.filter(|n| n.at > since).and_then(crate::home::why_in)
+        }
+        None => text(v, on)?,
+    };
+    Ok(said.filter(|s| !s.trim().is_empty()).map(|s| crate::home::in_a_line(&s)))
 }
 fn wrote(v: &View, l: Line) -> Result<Did, Fault> {
     let (mut to, mut lines) = (None, Vec::new());

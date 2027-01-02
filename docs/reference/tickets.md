@@ -222,7 +222,7 @@ plumbline tickets apply '[{"create": {"name": "form", "title": "Change the form"
 
 ## Before you give it
 
-What stands against giving a ticket to an agent now: that it is only a title, that someone already has one that asks for the same, that whoever had it may still be at it, that several agents left it one after the other, or that no agent can do it and why. And the agents of the team, with what each lacks for it and how many tickets each has already.
+What stands against giving a ticket to an agent now: that it is only a title, that someone already has one that asks for the same, that whoever had it may still be at it, that several agents left it one after the other and why, or that no agent can do it and why. And the agents of the team, with what each lacks for it and how many tickets each has already.
 
 Changes nothing.
 
@@ -249,6 +249,7 @@ It answers:
 | `same_unseen` | yes or no | Optional. There is such a ticket in a place that you cannot see. |
 | `had` | {holder, heard, ended} | Optional. Someone had it until their hold ran out, less than two hours after they were last heard from. They may still be at it, and then the same is done twice. |
 | `left_by` | list of text | Optional. Several agents took it one after the other in the last seven days and left it unfinished, the latest last, and no person has said anything on it or changed what it asks for since. What stopped them may stop the next one. |
+| `left` | list of {agent, at, run, why} | Optional. The same agents in the same order, with what each said when it left. Read this before you say what is missing. |
 | `nobody` | {needs, repositories, gave_up} | Optional. What keeps every agent of the team that is not paused from doing it, if none can. |
 | `paused` | list of text | Optional. Agents of the team that could do it and are paused, if no other can. Let one go on instead of looking for another. |
 | `agents` | list of {agent, needs, repositories, gave_up, has} | The agents that take tickets of the team: first those that lack nothing, and of those first whoever has the least to do. |

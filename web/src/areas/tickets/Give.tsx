@@ -63,10 +63,10 @@ function LastHad(p: { detail: Detail }) {
   return <p className="muted">{rich("{who} had this and last did something for it {when}", { who: <Who key="who" id={x.had.holder} />, when: <Time key="when" at={x.had.heard} /> })}</p>;
 }
 
-/** Who tried it before. Several that stopped at it say more than the last one, and a person ends that with a word. */
+/** Who tried it before. Several that stopped at it say more than the last one, each with its reason, because a person has to answer them. */
 export function Tried(p: { detail: Detail; canWrite: boolean }) {
   const { given: g, ticket: x } = p.detail;
-  const left = useRead("tickets.before_giving", { ticket: x.id }).data?.left_by ?? [];
+  const left = useRead("tickets.before_giving", { ticket: x.id }).data?.left ?? [];
   const is_free = !x.hold && (!x.assignee || (g?.ended && g.agent === x.assignee));
   if (left.length === 0 || !is_free)
     return (
@@ -77,11 +77,25 @@ export function Tried(p: { detail: Detail; canWrite: boolean }) {
     );
   return (
     <Notice title={plural(left.length, { one: "{n} agent stopped at this", other: "{n} agents stopped at this, one after the other" })}>
-      <p className="ticket-meta finger">
-        {left.map((a) => (
-          <Who key={a} id={a} />
+      <ul className="left-it">
+        {left.map((l) => (
+          <li key={l.agent}>
+            <span className="ticket-meta finger">
+              <Who id={l.agent} />
+              {l.run ? (
+                <Link to={`/workflows/run/${l.run}`}>
+                  <Time at={l.at} />
+                </Link>
+              ) : (
+                <span className="muted">
+                  <Time at={l.at} />
+                </span>
+              )}
+            </span>
+            {l.why ? <span dir="auto">{l.why}</span> : <span className="muted">{t("Did not say why.")}</span>}
+          </li>
         ))}
-      </p>
+      </ul>
       {p.canWrite && (
         <FormButton op="chat.post" label={t("Say what is missing")} submit={t("Say it")} about={`ticket:${x.id}`} input={(form) => ({ conversation: `ticket:${x.id}`, text: String(form.get("text")).trim() })}>
           <TextField name="text" label={t("What the next one has to know")} required autoFocus rows={4} />
