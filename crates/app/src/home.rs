@@ -2771,13 +2771,12 @@ fn had(v: &View, agent: &str, ran_out: Vec<Ticket>, holds: &[Ticket]) -> Result<
     let heard = heard.chain(all.iter().map(|(_, h)| h.heard)).max().unwrap_or_default();
     // What it said there later was still about this, and not a sign that it does something else.
     const MEANWHILE: u64 = 10 * 60 * 1000;
-    let word = v.by::<Message>("by", &(agent,), None, 1)?.items.pop();
-    let until = |t: &Ticket, h: &Had| {
-        let said = word.as_ref().filter(|m| m.conversation == t.subject()).map(|m| m.at.saturating_add(MEANWHILE));
-        h.ended.max(said.unwrap_or_default())
-    };
     let mut out = Vec::new();
-    for (t, _) in all.iter().filter(|(t, h)| heard <= until(t, h)).cloned() {
+    for (t, h) in all {
+        let said = said_on(v, agent, &t.id)?.map_or(0, |at| at.saturating_add(MEANWHILE));
+        if heard > h.ended.max(said) {
+            continue;
+        }
         let note = v.list::<Note>(&(&t.id,), None, 1)?.items.pop().filter(|n| n.author.member == agent);
         let noted = note.map(|n| n.findings).filter(|x| !x.trim().is_empty()).map(|x| excerpt(&x, BEGINNING));
         let goal = goal(&part_of(v, std::slice::from_ref(&t.id))?);
@@ -2786,6 +2785,11 @@ fn had(v: &View, agent: &str, ran_out: Vec<Ticket>, holds: &[Ticket]) -> Result<
         out.push(AgentWork { goal, quiet_since, noted, ..ticket });
     }
     Ok(out)
+}
+/// When it wrote in the discussion of a ticket, if it wrote nowhere else since.
+pub(crate) fn said_on(v: &View, agent: &str, ticket: &str) -> Result<Option<u64>, Fault> {
+    let last = v.by::<Message>("by", &(agent,), None, 1)?.items.pop();
+    Ok(last.filter(|m| m.conversation.strip_prefix("ticket:") == Some(ticket)).map(|m| m.at))
 }
 /// When something this agent did last shows, whatever it was for: a pull request that it opened or
 /// that merged, or a message.

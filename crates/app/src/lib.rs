@@ -155,6 +155,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(::tickets::life::Pauses(steering::ticket_paused))
         .with(::tickets::standing::ByAgents(by_agents::for_goals))
         .with(::tickets::standing::HeardFrom(home::heard_from))
+        .with(::tickets::standing::SaidOn(home::said_on))
         .with(::tickets::standing::ForYou(home::waits_for_me))
         .with(::tickets::word::LastOf(last_words::of))
         .with(::tickets::look_again::Found(last_words::found))

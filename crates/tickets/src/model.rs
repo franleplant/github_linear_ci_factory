@@ -283,10 +283,6 @@ impl Ticket {
         let is_free = self.hold.is_none() && self.assignee.is_none() && self.category == Category::NotStarted;
         self.had.as_ref().filter(|_| is_free)
     }
-    /// Whose hold ran out so soon after they were last heard from that they may still be at it.
-    pub fn may_be_at_it(&self, now: u64) -> Option<&Had> {
-        self.stopped().filter(|h| now < h.heard.saturating_add(QUIET))
-    }
     /// Orders tickets by when they were created, also those of one command.
     pub fn created(&self) -> (u64, u64) {
         (self.created_seq, self.created_nth)

@@ -5714,6 +5714,8 @@ export type Movement = {
   workers: (string)[];
   /** Those of them of whom nothing was heard for hours. */
   silent?: (string)[];
+  /** Those of them who cannot go on: all that they hold of it waits for a person's answer or review. */
+  held_up?: (string)[];
   /** How many of its tickets wait for a person's answer or review. */
   waiting: number;
   /** What they wait for, such as `decision:…` or `pull:…`. The first few that the reader can see. */
@@ -5724,6 +5726,10 @@ export type Movement = {
   on_agents: (string)[];
   /** Tickets that anyone could start now. */
   ready: number;
+  /** Of those, how many an agent stopped at or had until nothing more was heard, and nobody went on with them. */
+  stopped?: number;
+  /** Which they are, such as `ticket:…`. The first few. */
+  stopped_at?: (string)[];
   /** Tickets that wait on other work. */
   blocked: number;
   /** When a ticket was last begun, handed on or finished. Only for a goal that nobody works on. */

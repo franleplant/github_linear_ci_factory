@@ -182,7 +182,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `project` | {id, name, goal, teams, lead, state, start, target, milestones, initiative, after, health, created_by, created_at, changed_at, ended_at, state_by, state_at, wanted, origin} |  |
-| `now` | {stand, workers, silent, waiting, waits_for, for_you, on_agents, ready, blocked, quiet_since, doubt, after, comes_later, behind, until} | Whether it moves, waits for a person or is stuck, and who works on it. |
+| `now` | {stand, workers, silent, held_up, waiting, waits_for, for_you, on_agents, ready, stopped, stopped_at, blocked, quiet_since, doubt, after, comes_later, behind, until} | Whether it moves, waits for a person or is stuck, and who works on it. |
 | `progress` | {percent, tickets, done, done_without_support, on_word, criteria, supported, changes, merged, hidden} |  |
 | `forecast` | {early, late, because, left, weeks, of_teams, once, more_hands, not_before} | Optional. Absent where too little has been finished to say. |
 | `likely_late` | yes or no | It is likely to be later than its target date. |
