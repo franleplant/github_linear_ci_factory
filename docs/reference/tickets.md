@@ -88,6 +88,7 @@ It answers:
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
 | `hold` | {holder, epoch, until, length, run, paused, changed} | Optional. |
+| `had` | {holder, heard, ended} | Optional. Whose hold ran out, if nobody took it since and it was not moved. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -167,6 +168,7 @@ It answers:
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
 | `hold` | {holder, epoch, until, length, run, paused, changed} | Optional. |
+| `had` | {holder, heard, ended} | Optional. Whose hold ran out, if nobody took it since and it was not moved. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -372,6 +374,7 @@ It answers:
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
 | `hold` | {holder, epoch, until, length, run, paused, changed} | Optional. |
+| `had` | {holder, heard, ended} | Optional. Whose hold ran out, if nobody took it since and it was not moved. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -482,6 +485,7 @@ It answers:
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
 | `hold` | {holder, epoch, until, length, run, paused, changed} | Optional. |
+| `had` | {holder, heard, ended} | Optional. Whose hold ran out, if nobody took it since and it was not moved. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -531,7 +535,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, created_nth, updated_at, closed_at, parent, duplicate_of, hold, claims, put_off, waiting, later, wanted, reopened, reason, reopened_why, completed_anyway, word, shaken, agreed, temporary_until, summary, origin, home, changed, hidden} | Optional. |
+| `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, created_nth, updated_at, closed_at, parent, duplicate_of, hold, had, claims, put_off, waiting, later, wanted, reopened, reason, reopened_why, completed_anyway, word, shaken, agreed, temporary_until, summary, origin, home, changed, hidden} | Optional. |
 | `because` | text | Optional. Why this one came before others: it was assigned to you, or its goal was put first and you can see that goal. Without a ticket, why none of those that are ready is for you. |
 
 ```sh
@@ -706,6 +710,7 @@ It answers:
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
 | `hold` | {holder, epoch, until, length, run, paused, changed} | Optional. |
+| `had` | {holder, heard, ended} | Optional. Whose hold ran out, if nobody took it since and it was not moved. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -784,6 +789,7 @@ It answers:
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
 | `hold` | {holder, epoch, until, length, run, paused, changed} | Optional. |
+| `had` | {holder, heard, ended} | Optional. Whose hold ran out, if nobody took it since and it was not moved. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -888,7 +894,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, created_nth, updated_at, closed_at, parent, duplicate_of, hold, claims, put_off, waiting, later, wanted, reopened, reason, reopened_why, completed_anyway, word, shaken, agreed, temporary_until, summary, origin, home, changed, hidden} |  |
+| `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, created_nth, updated_at, closed_at, parent, duplicate_of, hold, had, claims, put_off, waiting, later, wanted, reopened, reason, reopened_why, completed_anyway, word, shaken, agreed, temporary_until, summary, origin, home, changed, hidden} |  |
 | `ready` | yes or no | It can be started now. |
 | `parent` | {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, word, wanted, created_at, updated_at, closed_at, fields} | Optional. |
 | `blocked_by` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, word, wanted, created_at, updated_at, closed_at, fields} |  |
@@ -941,7 +947,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, created_nth, updated_at, closed_at, parent, duplicate_of, hold, claims, put_off, waiting, later, wanted, reopened, reason, reopened_why, completed_anyway, word, shaken, agreed, temporary_until, summary, origin, home, changed, hidden} |  |
+| `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, created_nth, updated_at, closed_at, parent, duplicate_of, hold, had, claims, put_off, waiting, later, wanted, reopened, reason, reopened_why, completed_anyway, word, shaken, agreed, temporary_until, summary, origin, home, changed, hidden} |  |
 | `ready` | yes or no | It can be started now. |
 | `parent` | {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, word, wanted, created_at, updated_at, closed_at, fields} | Optional. |
 | `blocked_by` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, word, wanted, created_at, updated_at, closed_at, fields} |  |
@@ -1084,6 +1090,7 @@ It answers:
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
 | `hold` | {holder, epoch, until, length, run, paused, changed} | Optional. |
+| `had` | {holder, heard, ended} | Optional. Whose hold ran out, if nobody took it since and it was not moved. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -1358,6 +1365,7 @@ It answers:
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
 | `hold` | {holder, epoch, until, length, run, paused, changed} | Optional. |
+| `had` | {holder, heard, ended} | Optional. Whose hold ran out, if nobody took it since and it was not moved. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -1569,6 +1577,7 @@ It answers:
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
 | `hold` | {holder, epoch, until, length, run, paused, changed} | Optional. |
+| `had` | {holder, heard, ended} | Optional. Whose hold ran out, if nobody took it since and it was not moved. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -1681,6 +1690,7 @@ It answers:
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
 | `hold` | {holder, epoch, until, length, run, paused, changed} | Optional. |
+| `had` | {holder, heard, ended} | Optional. Whose hold ran out, if nobody took it since and it was not moved. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -1757,6 +1767,7 @@ It answers:
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
 | `hold` | {holder, epoch, until, length, run, paused, changed} | Optional. |
+| `had` | {holder, heard, ended} | Optional. Whose hold ran out, if nobody took it since and it was not moved. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -1833,6 +1844,7 @@ It answers:
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
 | `hold` | {holder, epoch, until, length, run, paused, changed} | Optional. |
+| `had` | {holder, heard, ended} | Optional. Whose hold ran out, if nobody took it since and it was not moved. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -1932,6 +1944,7 @@ It answers:
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
 | `hold` | {holder, epoch, until, length, run, paused, changed} | Optional. |
+| `had` | {holder, heard, ended} | Optional. Whose hold ran out, if nobody took it since and it was not moved. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -2082,6 +2095,7 @@ It answers:
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
 | `hold` | {holder, epoch, until, length, run, paused, changed} | Optional. |
+| `had` | {holder, heard, ended} | Optional. Whose hold ran out, if nobody took it since and it was not moved. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -2189,6 +2203,7 @@ It answers:
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
 | `hold` | {holder, epoch, until, length, run, paused, changed} | Optional. |
+| `had` | {holder, heard, ended} | Optional. Whose hold ran out, if nobody took it since and it was not moved. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -2304,6 +2319,7 @@ It answers:
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
 | `hold` | {holder, epoch, until, length, run, paused, changed} | Optional. |
+| `had` | {holder, heard, ended} | Optional. Whose hold ran out, if nobody took it since and it was not moved. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |

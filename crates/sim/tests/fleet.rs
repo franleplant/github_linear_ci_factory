@@ -146,6 +146,53 @@ fn an_agent_that_asked_or_fell_silent_does_not_count_as_at_work() {
     assert_eq!((&o.one(&o.boss, "Scout")["state"], &doing()["quiet_since"]), (&json!("silent"), &json!(heard)));
 }
 
+/// An agent that took a ticket by itself and ended without a word is silent, and not free for the next one.
+#[test]
+fn an_agent_that_dropped_its_ticket_without_a_word_is_not_without_work() {
+    let o = Org::new();
+    let (scout, other) = (o.outside("Scout"), o.outside("Other"));
+    let add = |title: &str| o.ok(&o.boss, "tickets.create", json!({ "team": "core", "title": title }))["id"].clone();
+    let (t, other_ticket) = (add("Fix it"), add("Paint it"));
+    o.ok(&scout, "tickets.claim", json!({ "ticket": t, "minutes": 30 }));
+    let took = o.now.get();
+    let free = || o.ok(&o.boss, "tickets.free_agents", json!({}));
+    let work = || o.ok(&o.boss, "home.agents", json!({ "agent": scout.member }))["agents"][0]["work"][0].clone();
+    o.later(31 * MINUTE);
+    // Others can take it at once, and it may still be at it.
+    assert_eq!(
+        (&work()["about"], &work()["quiet_since"]),
+        (&json!(format!("ticket:{}", t.as_str().unwrap())), &Value::Null)
+    );
+    assert_eq!(free()["teams"][0]["agents"], json!([other.member]));
+    assert_eq!((&free()["teams"][0]["ready_count"], &free()["teams"][0]["stopped_at"]), (&json!(2), &json!(1)));
+    assert_eq!(free()["at_work"], Value::Null, "nobody is asked to let it go on");
+    // One agent is free, and gets the ticket that nobody may still be at.
+    assert_eq!(free()["teams"][0]["gives"][0]["ticket"], other_ticket);
+    o.ok(&o.boss, "tickets.update", json!({ "ticket": other_ticket, "assignee": o.boss.member }));
+    let first = free()["teams"][0]["look_first"][0].clone();
+    assert_eq!((&first["ticket"], &first["had"]["holder"]), (&t, &json!(scout.member)), "{first}");
+    o.ok(&o.boss, "tickets.update", json!({ "ticket": other_ticket, "assignee": Value::Null }));
+    o.later(2 * 60 * MINUTE);
+    assert_eq!((&o.one(&o.boss, "Scout")["state"], &work()["quiet_since"]), (&json!("silent"), &json!(took)));
+    let had = o.ok(&o.boss, "tickets.get", json!({ "ticket": t }))["ticket"]["had"].clone();
+    assert_eq!((&had["holder"], &had["heard"]), (&json!(scout.member), &json!(took)));
+
+    // Anything that it does shows that it goes on with something else.
+    o.ok(
+        &scout,
+        "chat.post",
+        json!({ "conversation": format!("ticket:{}", t.as_str().unwrap()), "text": "I am back" }),
+    );
+    o.later(11 * MINUTE);
+    assert_eq!(o.one(&o.boss, "Scout")["state"], "idle");
+    assert_eq!(free()["agents"], 2);
+    // Once someone else has it, it says nothing about the one before.
+    o.ok(&other, "tickets.claim", json!({ "ticket": t, "minutes": 30 }));
+    assert_eq!(o.ok(&o.boss, "tickets.get", json!({ "ticket": t }))["ticket"]["had"], Value::Null);
+    o.later(8 * DAY);
+    assert_eq!(o.one(&o.boss, "Other")["state"], "idle", "after a week nobody asks where it went");
+}
+
 #[test]
 fn nobody_learns_from_the_list_what_they_cannot_read() {
     let o = Org::new();

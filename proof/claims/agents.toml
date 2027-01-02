@@ -1775,6 +1775,33 @@ check = "an_agent_that_asked_or_fell_silent_does_not_count_as_at_work"
 limits = "One agent with one ticket that runs out by itself. Of what it does elsewhere, only messages and its latest pull requests are looked at."
 
 [[claim]]
+supports = ["FAC-36", "FAC-21", "TKT-12"]
+claim = "An agent that took a ticket and was not heard from since its hold ran out is not shown as one without work, and no list offers it another ticket. Its ticket is given out after all others, with a word that it may still be at it. After two hours without a sign of life it counts as silent. The ticket is free for others at once and says who had it, until someone takes it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/fleet.rs"
+check = "an_agent_that_dropped_its_ticket_without_a_word_is_not_without_work"
+limits = "One agent with one ticket. Once someone else takes the ticket, or after seven days, nothing says any more that the agent fell silent. Nobody is told unless a person had given it the ticket."
+
+[[claim]]
+supports = ["FAC-36"]
+claim = "An agent whose pull request waits for someone is listed as waiting, and as at work again once it was sent back."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "an_agent_whose_pull_request_waits_is_not_listed_as_at_work"
+limits = "One agent with one ticket and one pull request. If one of several pull requests does not wait, the agent counts as at work."
+
+[[claim]]
+supports = ["FAC-21"]
+claim = "The page of the agents says how many ready tickets agents stopped at, and the page of such a ticket says by itself who had it last, as soon as the hold runs out."
+level = "tested"
+covers = "code"
+file = "web/e2e/fell-silent.spec.ts"
+check = "an agent that dropped its ticket without a word is not called free, and the ticket says who had it"
+limits = "One team with two agents, and a hold of one minute."
+
+[[claim]]
 supports = ["FAC-36"]
 claim = "Someone who leaves three or more questions of their agents waiting for more than a day is named, with what waits."
 level = "tested"

@@ -128,6 +128,26 @@ fn a_ticket_follows_its_pull_request_and_a_pull_request_waits_for_its_ticket() {
     assert_eq!((&why["automatic"], &why["by"]["member"]), (&json!(true), &json!(o.boss.member)));
 }
 
+/// FAC-36: an agent that proposed what its ticket asks for waits, and the list does not call it at work.
+#[test]
+fn an_agent_whose_pull_request_waits_is_not_listed_as_at_work() {
+    let o = Org::new();
+    let ada = o.add("Ada", "agent", Some("write"));
+    o.ok(&o.boss, "access.give", json!({ "place": "team:core", "to": { "member": ada.member }, "level": "write" }));
+    let ticket = o.ticket("First");
+    o.ok(&ada, "tickets.claim", json!({ "ticket": ticket, "minutes": 60 }));
+    let state = || {
+        let all = o.at(10 + 11 * 60_000, &o.boss, "fleet.roster", json!({ "agent": ada.member })).unwrap();
+        all["agents"][0]["state"].clone()
+    };
+    assert_eq!(state(), "working");
+    let (pull, head) = o.propose(&ada, "one", json!({ "closes": [ticket] }));
+    assert_eq!(state(), "waiting");
+    // What was sent back is its turn again.
+    o.ok(&o.boss, "pulls.request_changes", json!({ "pull": pull, "head": head, "text": "Say why." }));
+    assert_eq!(state(), "working");
+}
+
 /// TKT-7, G5: a stack waits from the bottom up, so tickets must not make its lower parts wait for
 /// the upper ones, in whatever order all of that comes about.
 #[test]
