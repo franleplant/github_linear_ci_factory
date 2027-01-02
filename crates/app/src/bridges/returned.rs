@@ -9,6 +9,7 @@ use chat::spot::message_by_id;
 use kernel::{Actor, Event, Fault, Level, Member, Origin, Record, Scope, Tx, View};
 use pulls::Pull;
 use pulls::comments;
+use pulls::doubts;
 use pulls::hand::{self, About, HandOverIn, Handoff, Progress};
 use pulls::model::{Review, State};
 use serde_json::{Value, json};
@@ -37,11 +38,30 @@ pub fn reviewed(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     if tx.level_for(&tx.actor().clone(), &p.scope())? < Level::Write {
         return Ok(());
     }
+    send(tx, &p, About::Review(r.id))
+}
+/// A person wants evidence, or said what holds instead of something that was assumed. Several in one step are one
+/// request, which says all of them once the agent begins.
+pub fn corrected(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    let id = e.data["pull"].as_u64().unwrap_or_default();
+    let Some(p) = tx.get::<Pull>(&id)?.filter(|p| !p.state.is_finished()) else { return Ok(()) };
+    let agent = tx.get::<Member>(&p.author.member)?.is_some_and(|m| m.is_agent());
+    // Whoever can write to the ticket may say so. Work is for those who can change things here.
+    if !agent || tx.level_for(&tx.actor().clone(), &p.scope())? < Level::Write {
+        return Ok(());
+    }
+    let waits = |h: &Handoff| h.about == About::Corrected && h.state == Progress::Asked && h.to == p.author.member;
+    if hand::of(tx, id)?.iter().any(|h| waits(h) && h.run.is_none() && !h.is_stuck(tx.now())) {
+        return Ok(());
+    }
+    send(tx, &p, About::Corrected)
+}
+fn send(tx: &mut Tx, p: &Pull, about: About) -> Result<(), Fault> {
     let to = p.author.member.clone();
-    let what = || HandOverIn { pull: p.id, to: to.clone(), about: About::Review(r.id), note: String::new() };
-    match hand::ask(tx, &p, what()) {
+    let what = || HandOverIn { pull: p.id, to: to.clone(), about: about.clone(), note: String::new() };
+    match hand::ask(tx, p, what()) {
         // Such as that it cannot push any more. Whoever asked should not wait for it.
-        Err(Fault::Refused(why)) => hand::refused(tx, &p, what(), why.message).map(|_| ()),
+        Err(Fault::Refused(why)) => hand::refused(tx, p, what(), why.message).map(|_| ()),
         done => done.map(|_| ()),
     }
 }
@@ -233,6 +253,11 @@ fn what(v: &View, p: &Pull, h: &Handoff) -> Result<What, Fault> {
         About::Comment(_) => format!("Settle a comment on {pull}{made}."),
         About::Check(c) => format!("The check {c} failed on {pull}{made}. Find out why, and fix that, not the check."),
         About::Evidence(rule) => format!("Evidence is missing on {pull}{made}. The rule {rule} asks for it. Add it."),
+        About::Corrected => format!(
+            "{pull}{made} was sent back. Below is what has to be shown, and what holds instead of something that you \
+             assumed. Push a version that does it. Where evidence is asked for, add a check that shows it and link it \
+             to the claim with evidence.link. New commits alone do not answer that."
+        ),
         About::Conflicts => format!("{pull}{made} does not go together with {}. Settle the conflicts.", p.into),
         About::Everything => format!("Settle everything that {pull}{made} still waits for from its author."),
     };
@@ -248,6 +273,20 @@ fn what(v: &View, p: &Pull, h: &Handoff) -> Result<What, Fault> {
                 comments::all(v, p.id)?.into_iter().filter(|t| t.by.member == r.by.member && t.is_open_question());
             for t in open.take(COMMENTS) {
                 says_of_lines(v, p, asks, &t, &mut w)?;
+            }
+        }
+        About::Corrected => {
+            for d in doubts::corrected(v, p)? {
+                let Some((s, right)) = d.settled.as_ref().and_then(|s| Some((s, s.correction.as_ref()?))) else {
+                    continue;
+                };
+                if d.is_wanted() {
+                    w.says(v, p, asks, &s.by.member, &s.origin, &format!("Show that this holds: {right}"))?;
+                } else {
+                    w.says(v, p, asks, &s.by.member, &s.origin, right)?;
+                    w.others.push(format!("That is about what you had assumed: {}", d.text));
+                    w.untrusted |= !v.is_trusted(&p.scope(), &d.origin)?;
+                }
             }
         }
         About::Comment(id) => {

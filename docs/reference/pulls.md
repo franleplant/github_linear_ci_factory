@@ -821,7 +821,7 @@ It takes:
 |---|---|---|
 | `pull` | number |  |
 | `to` | text | The agent to ask. |
-| `about` | {comment}\|{review}\|{check}\|{evidence}\|conflicts\|everything |  |
+| `about` | {comment}\|{review}\|{check}\|{evidence}\|conflicts\|corrected\|everything |  |
 | `note` | text | Optional. Anything it should know. |
 
 It answers:
@@ -831,7 +831,7 @@ It answers:
 | `pull` | number |  |
 | `repo` | text |  |
 | `id` | number | The log position it was asked at. |
-| `about` | {comment}\|{review}\|{check}\|{evidence}\|conflicts\|everything |  |
+| `about` | {comment}\|{review}\|{check}\|{evidence}\|conflicts\|corrected\|everything |  |
 | `to` | text | The agent that was asked. |
 | `by` | {member, client, run} |  |
 | `note` | text | In the words of whoever asked. |
@@ -852,7 +852,7 @@ REQUEST=$(plumbline pulls hand-over $PULL $LIN "{\"comment\": \"$THREAD\"}" --no
 
 ## Ask for what is not shown
 
-Sends a pull request back to its author, because nothing shows that it does what these criteria of its tickets ask for. It waits until there are new commits. Takes a person who can write to the tickets.
+Sends a pull request back to its author, because nothing shows that it does what these criteria of its tickets ask for. An agent of Plumbline goes on with it by itself. It cannot merge until something shows them, or you say that they may stay open or approve it with its new commits. Takes a person who can write to the tickets.
 
 A person has to confirm it with their own sign-in.
 
@@ -1884,7 +1884,7 @@ It answers:
 | `pull` | number |  |
 | `repo` | text |  |
 | `id` | number | The log position it was asked at. |
-| `about` | {comment}\|{review}\|{check}\|{evidence}\|conflicts\|everything |  |
+| `about` | {comment}\|{review}\|{check}\|{evidence}\|conflicts\|corrected\|everything |  |
 | `to` | text | The agent that was asked. |
 | `by` | {member, client, run} |  |
 | `note` | text | In the words of whoever asked. |

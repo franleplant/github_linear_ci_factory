@@ -32,6 +32,7 @@ export function HandOver(p: { pull: number; about: HandedOver; label?: string })
 
 function sentence(about: HandedOver): string {
   if (about === "conflicts") return t("It settles the conflicts with the target branch.");
+  if (about === "corrected") return t("It shows what was asked for, and changes what was corrected.");
   if (about === "everything") return t("It settles everything that still waits on the author.");
   if ("check" in about) return t("It finds out why the check {check} failed, and fixes that.", { check: about.check });
   if ("evidence" in about) return t("It adds the evidence that is missing.");

@@ -168,9 +168,56 @@ pub fn at_end(v: &View, p: &Pull, known: &[Doubt]) -> Result<AtEnd, Fault> {
     Ok(said)
 }
 /// Corrections that nothing has been done about yet.
-pub(crate) fn corrected(v: &View, p: &Pull) -> Result<Vec<Doubt>, Fault> {
+pub fn corrected(v: &View, p: &Pull) -> Result<Vec<Doubt>, Fault> {
     let waits = |d: &Doubt| d.settled.as_ref().is_some_and(|s| s.correction.is_some() && s.head == p.head);
     Ok(all(v, p.id)?.into_iter().filter(waits).collect())
+}
+
+/// What a member asked its author for, or said instead of what it assumed, while nothing they said since is about it.
+pub struct SentBack {
+    pub by: Author,
+    /// So many of these are criteria that they want evidence for.
+    pub wanted: usize,
+    /// Of those, so many still have none although there are new commits.
+    pub unshown: usize,
+}
+impl Doubt {
+    /// Nothing the author assumed was wrong: a person wants to see that a criterion holds.
+    pub fn is_wanted(&self) -> bool {
+        self.about.is_some() && self.settled.as_ref().is_some_and(|s| s.correction.as_ref() == Some(&self.text))
+    }
+}
+/// What was sent back and has new commits since, for each person who did that. Whoever approved it after that, and not
+/// through a program, has seen that it is good enough.
+pub fn came_back(v: &View, p: &Pull) -> Result<Vec<SentBack>, Fault> {
+    let known = all(v, p.id)?;
+    let mut old = known.iter().filter_map(|d| Some((d, d.settled.as_ref()?)));
+    if p.state.is_finished() || !old.any(|(_, s)| s.correction.is_some() && s.head != p.head) {
+        return Ok(vec![]);
+    }
+    let reviews = crate::count::reviews(v, p.id)?;
+    let open = unaddressed(v, p, &known)?;
+    let mut found: Vec<SentBack> = Vec::new();
+    for d in &known {
+        let Some(s) = d.settled.as_ref().filter(|s| s.correction.is_some() && s.head != p.head) else { continue };
+        let theirs = |r: &Review| r.by.member == s.by.member && r.by.client.is_none() && r.by.run.is_none();
+        let good = |r: &Review| r.at >= s.at && r.verdict == Verdict::Approve && r.head != s.head;
+        if reviews.iter().any(|r| theirs(r) && good(r) && r.set_aside.is_none()) {
+            continue;
+        }
+        let at = match found.iter().position(|f| f.by.member == s.by.member) {
+            Some(at) => at,
+            None => {
+                found.push(SentBack { by: s.by.clone(), wanted: 0, unshown: 0 });
+                found.len() - 1
+            }
+        };
+        if d.is_wanted() {
+            found[at].wanted += 1;
+            found[at].unshown += usize::from(open.iter().any(|u| d.about.as_ref() == Some(&u.about)));
+        }
+    }
+    Ok(found)
 }
 
 fn line(text: &str) -> Result<String, Fault> {
@@ -277,7 +324,7 @@ impl Command for Settle {
     }
 }
 
-operation!(HaveShown: HaveShownIn => Detail, "pulls.have_shown", "Ask for what is not shown", "Sends a pull request back to its author, because nothing shows that it does what these criteria of its tickets ask for. It waits until there are new commits. Takes a person who can write to the tickets.", NEEDS_PERSON);
+operation!(HaveShown: HaveShownIn => Detail, "pulls.have_shown", "Ask for what is not shown", "Sends a pull request back to its author, because nothing shows that it does what these criteria of its tickets ask for. An agent of Plumbline goes on with it by itself. It cannot merge until something shows them, or you say that they may stay open or approve it with its new commits. Takes a person who can write to the tickets.", NEEDS_PERSON);
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct HaveShownIn {
     pub pull: u64,
@@ -371,8 +418,24 @@ fn settle(tx: &mut Tx, i: SettleIn) -> Result<Pull, Fault> {
     d.settled = Some(SettledDoubt { by, at, head: p.head, correction, ticket, origin });
     tx.as_system("whoever says what the ticket asks for says whether this does it", |tx| {
         tx.put(&d)?;
-        if e.corrected { life::unqueue(tx, &mut p, "Something it assumed was corrected.") } else { Ok(()) }
+        if !e.corrected {
+            return if corrected(tx, &p)?.is_empty() { crate::hand::nothing_corrected(tx, p.id) } else { Ok(()) };
+        }
+        // They looked at it, and are asked again once there is something new.
+        let me = Subject::Member(tx.actor().member.clone());
+        if p.reviewers.iter().any(|a| a.who == me) {
+            p.reviewers.retain(|a| a.who != me);
+            life::save(tx, &mut p)?;
+        }
+        // Evidence can show that a criterion holds, and the merge waits for that. Nothing but a look shows that what
+        // was wrong is right now, so this does not merge by itself any more.
+        if d.is_wanted() {
+            life::unqueue(tx, &mut p, "Someone asks for evidence of what its ticket asks for.")
+        } else {
+            life::hold_back(tx, p.id, "Something it assumed was corrected.")
+        }
     })?;
+    let p = get(tx, p.id)?;
     tx.emit(&p.scope(), &p.subject(), &e)?;
     Ok(p)
 }

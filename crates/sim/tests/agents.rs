@@ -6732,6 +6732,34 @@ fn an_agent_goes_on_by_itself_with_what_was_sent_back() {
     let all = o.ok(&o.owner, "home.show", json!({}))["needs"].as_array().unwrap().clone();
     assert_eq!(all.iter().filter(|n| n["about"] == "pull:1").count(), 1, "said once: {all:?}");
 
+    // Evidence that is wanted starts it as well, once for all that is wanted in one step.
+    let criteria = ["Prices are right", "Prices are old"];
+    o.here(10, &o.owner, "tickets.update", json!({ "ticket": t, "criteria": criteria })).unwrap();
+    let open = page(&o.owner)["unaddressed"].as_array().unwrap().clone();
+    let open: Vec<Value> = open.iter().map(|u| json!({ "ticket": u["ticket"], "criterion": u["criterion"] })).collect();
+    let had = asked().len();
+    o.here(10, &o.owner, "pulls.have_shown", json!({ "pull": 1, "criteria": open })).unwrap();
+    let again = json!([{ "do": "write", "path": "prices.md", "text": "1 €\nTwo €\nThree\n" }]);
+    let edit = json!({ "repo": shop, "branch": "prices", "from": head(), "message": "More euros", "changes": again });
+    says(vec![vec![does("code.edit", edit)], vec![ends("They are right.")]]);
+    o.settle();
+    let words = heard();
+    assert!(words.contains("Show that this holds: Prices are right") && words.contains("Prices are old"), "{words}");
+    let h = asked().pop().unwrap();
+    assert_eq!((asked().len(), &h["about"], &h["state"]), (had + 1, &json!("corrected"), &json!("answered")), "{h}");
+    let n = needs(10, &o.owner);
+    assert!(n["what"].as_str().unwrap().contains("nothing shows any of the 2 things"), "{n}");
+    // It stops without anything new, and whoever wanted it hears that.
+    o.here(10, &o.owner, "pulls.have_shown", json!({ "pull": 1, "criteria": open })).unwrap();
+    says(vec![vec![ends("I cannot show it.")]]);
+    o.settle();
+    let n = needs(10, &o.owner);
+    assert!(n["what"].as_str().unwrap().contains("The agent stopped"), "{n}");
+    for about in &open {
+        o.here(10, &o.owner, "pulls.settle_assumption", json!({ "pull": 1, "about": about })).unwrap();
+    }
+    assert_eq!(asked().pop().unwrap()["state"], "taken_back");
+
     // Asking for something else starts it as well. Without a model it cannot begin, and that is said.
     *o.script.down.lock().unwrap() = None;
     let check = json!({ "pull": 1, "to": helper, "about": { "check": "test" }, "note": "It fails on Mondays." });

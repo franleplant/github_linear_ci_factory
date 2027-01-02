@@ -318,10 +318,7 @@ pub fn standing(v: &View, p: &Pull, asking: &Asking) -> Result<Standing, Fault> 
     let corrected = crate::doubts::corrected(v, p)?;
     if !corrected.is_empty() {
         // What the ticket asked for already is no correction.
-        let same = |d: &&crate::doubts::Doubt| {
-            d.about.is_some() && d.settled.as_ref().is_some_and(|s| s.correction.as_ref() == Some(&d.text))
-        };
-        let unshown = corrected.iter().filter(same).count();
+        let unshown = corrected.iter().filter(|d| d.is_wanted()).count();
         let text = match corrected.len() {
             1 if unshown == 1 => {
                 "Someone asks for evidence of what its ticket asks for. Push a version that shows it.".to_owned()
@@ -335,6 +332,20 @@ pub fn standing(v: &View, p: &Pull, asking: &Asking) -> Result<Standing, Fault> 
         let who = vec![Subject::Member(p.author.member.clone())];
         let about = corrected.iter().map(|d| format!("assumption-{}", d.n)).collect();
         items.push(Item { who, ..item(What::Corrected, Waits::Author, text).about(about) });
+    }
+    // New commits alone do not show what was asked for.
+    let back = crate::doubts::came_back(v, p)?;
+    let unshown: usize = back.iter().map(|b| b.unshown).sum();
+    if unshown > 0 {
+        let text = match unshown {
+            1 => "Someone asked for evidence of what its ticket asks for. There are new commits, and nothing shows it yet."
+                .to_owned(),
+            n => format!(
+                "Someone asked for evidence of {n} things that its tickets ask for. There are new commits, and nothing shows them yet."
+            ),
+        };
+        let who = back.iter().filter(|b| b.unshown > 0).map(|b| Subject::Member(b.by.member.clone())).collect();
+        items.push(Item { who, ..item(What::Corrected, Waits::Reviewers, text) });
     }
     let paths = || -> Result<Vec<String>, Fault> {
         let Some((t, tree)) = trial.as_ref().and_then(|t| Some((t, t.tree?))) else { return Ok(vec![]) };

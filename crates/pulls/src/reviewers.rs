@@ -116,14 +116,17 @@ pub(crate) fn ask_again(tx: &mut Tx, p: &mut Pull, pushed: &str) -> Result<(), F
     }
     let all = crate::count::reviews(tx, p.id)?;
     let before = p.reviewers.len();
-    for r in crate::count::latest(&all) {
-        let who = Subject::Member(r.by.member.clone());
-        let open = r.verdict == Verdict::RequestChanges && !r.answered && r.by.member != pushed;
-        if !open || p.reviewers.iter().any(|a| a.who == who) {
+    let open = crate::count::latest(&all).into_iter().filter(|r| r.verdict == Verdict::RequestChanges && !r.answered);
+    let mut wait: Vec<String> = open.map(|r| r.by.member.clone()).collect();
+    // The same for what they corrected, or wanted evidence for.
+    wait.extend(crate::doubts::came_back(tx, p)?.into_iter().map(|b| b.by.member));
+    for m in wait {
+        let who = Subject::Member(m.clone());
+        if m == pushed || p.reviewers.iter().any(|a| a.who == who) {
             continue;
         }
-        let here = tx.get::<Member>(&r.by.member)?.is_some_and(|m| m.active);
-        if here && tx.level_for(&Actor::member(&r.by.member, "system"), &p.scope())? >= Level::Read {
+        let here = tx.get::<Member>(&m)?.is_some_and(|m| m.active);
+        if here && tx.level_for(&Actor::member(&m, "system"), &p.scope())? >= Level::Read {
             ask(tx, p, who)?;
         }
     }

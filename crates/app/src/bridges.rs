@@ -62,6 +62,7 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         "pull.reviewed" if e.data["verdict"] == "request_changes" => returned::reviewed(tx, e),
         "pull.reviewed" if e.data["verdict"] == "approve" => returned::good_as_it_is(tx, e),
         "pull.moved" if e.data["to"] == "closed" || e.data["to"] == "merged" => returned::good_as_it_is(tx, e),
+        "pull.assumption_settled" if e.data["corrected"] == true => returned::corrected(tx, e),
         "pull.handed_over" => returned::asked(tx, e),
         "pull.request_ended" if e.data["state"] != "answered" => returned::not_wanted(tx, e),
         "agent.worked" | "run.changed" => {
