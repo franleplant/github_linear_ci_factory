@@ -5,6 +5,7 @@ use crate::home::action;
 use ::inbox::home::{Need, NeedKind};
 use ::pulls::comments;
 use ::pulls::count;
+use ::pulls::doubts;
 use ::pulls::hand::{self, About, Handoff, Progress};
 use ::pulls::model::{Pull, Review, State};
 use ::pulls::returned::{self, CameBack};
@@ -30,6 +31,21 @@ pub fn came(b: &CameBack) -> String {
     }
 }
 
+/// The same for what they corrected or wanted evidence for, and whether some of that is still missing.
+pub fn shown(v: &View, p: &Pull, me: &str) -> Result<Option<(String, bool)>, Fault> {
+    let Some(b) = doubts::came_back(v, p)?.into_iter().find(|b| b.by.member == me) else { return Ok(None) };
+    let said = match (b.wanted, b.unshown) {
+        (0, _) => "It has changed since you corrected what it had assumed.".into(),
+        (_, 0) => "It has changed since you asked for evidence, and there is some now.".into(),
+        (1, _) => "It has changed, but still nothing shows what you asked evidence for.".into(),
+        (all, n) if all == n => {
+            format!("It has changed, but still nothing shows any of the {n} things you asked evidence for.")
+        }
+        (all, n) => format!("It has changed, but still nothing shows {n} of the {all} things you asked evidence for."),
+    };
+    Ok(Some((said, b.unshown > 0)))
+}
+
 /// Why nobody works on what was asked of an agent, and what it said.
 fn stuck(v: &View, h: &Handoff) -> Result<(String, Option<String>), Fault> {
     if let Some(why) = &h.not_started {
@@ -50,6 +66,10 @@ fn is_over(v: &View, p: &Pull, h: &Handoff) -> Result<bool, Fault> {
             let all = count::reviews(v, p.id)?;
             let looks = |r: &Review| r.by.member == h.by.member && (r.answered || r.head != p.head);
             count::latest(&all).iter().find(|r| r.id == *id).is_none_or(|r| looks(r))
+        }
+        // It is over once they take it back, or once someone pushed something.
+        About::Corrected => {
+            !doubts::corrected(v, p)?.iter().any(|d| d.settled.as_ref().is_some_and(|s| s.by.member == h.by.member))
         }
         About::Comment(id) => {
             let id = id.trim_start_matches("message:");

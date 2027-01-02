@@ -2252,10 +2252,15 @@ fn reviews(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
         if is_stopped(v, &p)? {
             continue;
         }
+        let shown = crate::sent_back::shown(v, &p, me)?;
         let what = match ::pulls::returned::before(v, &p, me)? {
-            Some(b) => crate::sent_back::came(&b),
-            None if w.by_name => "You were asked to review this pull request.".into(),
-            None => "Your team was asked to review this pull request.".into(),
+            // That something is still missing says more than that it has changed.
+            Some(b) if shown.as_ref().is_none_or(|s| !s.1) => crate::sent_back::came(&b),
+            _ => match shown {
+                Some((said, _)) => said,
+                None if w.by_name => "You were asked to review this pull request.".into(),
+                None => "Your team was asked to review this pull request.".into(),
+            },
         };
         let work = open(v, p.closes.clone())?.len() as u64;
         let handed_in = at_end(v, &p)?.0;

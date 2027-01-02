@@ -29,6 +29,8 @@ pub enum About {
     Evidence(String),
     /// It does not go together with its target branch.
     Conflicts,
+    /// What a person wants evidence for, and what they said holds instead of what was assumed (PR-19).
+    Corrected,
     /// Whatever still waits on the author.
     Everything,
 }
@@ -167,6 +169,10 @@ pub fn ask(tx: &mut Tx, p: &Pull, i: HandOverIn) -> Result<Handoff, Fault> {
     let same = |h: &Handoff| h.state == Progress::Asked && h.to == i.to && h.about == i.about;
     for mut h in of(tx, p.id)?.into_iter().filter(same) {
         if !h.is_stuck(tx.now()) {
+            // It is at work on what was said before, and there is more now.
+            if h.about == About::Corrected && h.run.is_some() {
+                continue;
+            }
             return Err(Fault::conflict(format!("{} has been asked for this and has not answered yet.", agent.name)));
         }
         // Asked once more, that one is over.
@@ -237,6 +243,15 @@ fn has_read(v: &View, h: &Handoff) -> Result<bool, Fault> {
 pub(crate) fn not_wanted(tx: &mut Tx, pull: u64, reviews: &[u64]) -> Result<(), Fault> {
     for mut h in of(tx, pull)? {
         if h.state == Progress::Asked && matches!(h.about, About::Review(id) if reviews.contains(&id)) {
+            end(tx, &mut h, Progress::TakenBack, None)?;
+        }
+    }
+    Ok(())
+}
+/// Whoever corrected something or wanted evidence took all of it back (as the system).
+pub(crate) fn nothing_corrected(tx: &mut Tx, pull: u64) -> Result<(), Fault> {
+    for mut h in of(tx, pull)? {
+        if h.state == Progress::Asked && h.about == About::Corrected {
             end(tx, &mut h, Progress::TakenBack, None)?;
         }
     }

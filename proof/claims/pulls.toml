@@ -200,7 +200,7 @@ limits = "A script plays the agent. That it settled the matter well is for the c
 
 [[claim]]
 supports = ["PR-14", "PR-5", "FAC-11"]
-claim = "Whoever requests changes on what an agent made, and may write there, does not have to start it again: it goes on with their words and comments. They are told which comments nobody answered, when nothing changed, and when the agent stopped or was silent for a day."
+claim = "Whoever requests changes on what an agent made, or wants evidence for what its ticket asks for, and may write there, does not have to start it again: it goes on with their words and comments. They are told which comments nobody answered, when nothing changed, and when the agent stopped or was silent for a day."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/agents.rs"
@@ -733,12 +733,12 @@ limits = "Four chosen changes. It goes by which files change and what the reposi
 
 [[claim]]
 supports = ["PR-19", "EV-3"]
-claim = "A person sends a pull request back in one step for every criterion that nothing shows, and it waits until there are new commits. If those still show nothing, the criteria are open again. The ticket stays as it was."
+claim = "A person sends a pull request back in one step for every criterion that nothing shows. New commits that still show nothing leave the criteria open, the merge waits also if it was to happen by itself, and that person is asked to look again. The ticket stays as it was."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/pulls.rs"
 check = "what_nothing_shows_goes_back_in_one_step"
-limits = "One story with one agent and one ticket. If new commits still show nothing, nothing holds the merge by itself, and a person has to ask again. A rule that asks for evidence does hold it."
+limits = "One story with one agent and one ticket. Any check that is linked to a criterion counts as something that shows it, whether it passes or fits: rules about evidence and whoever looks decide that. Evidence that is added without a new commit does not end the wait."
 
 [[claim]]
 supports = ["PR-19", "EV-1"]
@@ -747,4 +747,13 @@ level = "tested"
 covers = "code"
 file = "web/e2e/nothing-is-shown.spec.ts"
 check = "what nothing shows goes back to its author in one press"
-limits = "One story in one browser at the size of a phone, with an agent that works elsewhere. That an agent here begins again by itself is covered where corrections are."
+limits = "One story in one browser at the size of a phone, with an agent that works elsewhere. That an agent of Plumbline begins again by itself is covered by `an_agent_goes_on_by_itself_with_what_was_sent_back`."
+
+[[claim]]
+supports = ["PR-15", "PR-19"]
+claim = "A pull request whose author was corrected no longer merges by itself. One that was sent back for evidence and still shows none waits until whoever asked approves its new commits or says that the criteria may stay open. Nobody else's approval, and no program's, does that."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "what_was_sent_back_does_not_merge_before_someone_looked"
+limits = "Two stories without a branch rule, a merge queue or a policy. After a correction of an assumption, any new commit lifts the hold, and whoever may merge can turn merging by itself on again. Whoever corrected it is asked to look again, and the merge does not wait for that."

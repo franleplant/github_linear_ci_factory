@@ -2790,7 +2790,73 @@ fn what_nothing_shows_goes_back_in_one_step() {
     assert_eq!(texts.as_array().unwrap().len(), 3);
 
     // New commits, and still nothing shows it.
-    o.push(&maker, "cakes", Some(head), &[head], &[("a", "1"), ("cakes", "16")]);
-    assert_eq!((o.needs(p), open(2)), (Vec::<String>::new(), all[..2].to_vec()));
+    // It was to merge by itself, and does not.
+    o.ok(&maker, "pulls.auto_merge", json!({ "pull": p, "on": true }));
+    let asked = || o.get(p)["pull"]["reviewers"].as_array().unwrap().len();
+    assert_eq!(asked(), 0);
+    let head = o.push(&maker, "cakes", Some(head), &[head], &[("a", "1"), ("cakes", "16")]);
+    assert_eq!((o.needs(p), open(2)), (vec!["corrected".into()], all[..2].to_vec()));
+    let d = o.get(p);
+    assert_eq!((&d["pull"]["state"], &d["needed"][0]["waits"]), (&json!("open"), &json!("reviewers")), "{d}");
+    // Whoever asked is asked to look again, and told that nothing shows it.
+    assert_eq!((asked(), &d["pull"]["reviewers"][0]["who"]), (1, &json!({ "member": o.boss.member })));
+    let listed = o.ok(&o.boss, "pulls.list", json!({ "waiting": true }))["items"][0].clone();
+    assert_eq!((&listed["pull"]["id"], &listed["doubtful"]), (&json!(p), &json!("unshown")));
+
+    // Asked once more, they looked, and the next commits ask them again.
     o.ok(&o.boss, "pulls.have_shown", ask(&all[..2]));
+    assert_eq!(asked(), 0);
+    o.push(&maker, "cakes", Some(head), &[head], &[("a", "1"), ("cakes", "17")]);
+    assert_eq!((o.needs(p), asked()), (vec!["corrected".into()], 1));
+    // One may stay open after all. Nothing else is missing then, so it merges.
+    o.ok(&o.boss, "pulls.settle_assumption", json!({ "pull": p, "about": all[0] }));
+    assert_eq!(o.needs(p), vec!["corrected".to_owned()]);
+    o.ok(&o.boss, "pulls.settle_assumption", json!({ "pull": p, "about": all[1] }));
+    assert_eq!(o.get(p)["pull"]["state"], "merged");
+}
+
+/// PR-15, PR-19: what was corrected does not merge by itself once there is any new commit, and whoever asked for
+/// evidence can let it go by approving what is there now.
+#[test]
+fn what_was_sent_back_does_not_merge_before_someone_looked() {
+    let o = Org::new();
+    let maker = o.add("Maker", "agent", Some("write"));
+    let make = |name: &str| {
+        let ticket = o.ticket(name);
+        o.ok(&o.boss, "tickets.update", json!({ "ticket": ticket, "criteria": [format!("{name} have a price")] }));
+        let head = o.push(&maker, name, None, &[o.main], &[("a", "1"), (name, "15")]);
+        let new = json!({ "repo": o.repo, "branch": name, "title": name, "closes": [ticket], "unsure": { "assumed": ["Whole ones"] } });
+        let p = o.ok(&maker, "pulls.create", new)["pull"]["id"].as_u64().unwrap();
+        (p, head)
+    };
+    let (pies, head) = make("pies");
+    o.ok(&o.boss, "pulls.settle_assumption", json!({ "pull": pies, "n": 1, "correction": "By the slice" }));
+    let auto = |p: u64| o.get(p)["pull"]["auto"].is_null();
+    // It was turned on before that, or is turned on by a policy: either way it is off now.
+    o.ok(&maker, "pulls.auto_merge", json!({ "pull": pies, "on": true }));
+    assert!(!auto(pies));
+    o.ok(&o.boss, "pulls.settle_assumption", json!({ "pull": pies, "n": 1, "correction": "By the piece" }));
+    assert!(auto(pies));
+    o.push(&maker, "pies", Some(head), &[head], &[("a", "1"), ("pies", "16")]);
+    let d = o.get(pies);
+    assert_eq!(
+        (&d["pull"]["state"], &d["pull"]["reviewers"][0]["who"]),
+        (&json!("open"), &json!({ "member": o.boss.member }))
+    );
+
+    let (buns, head) = make("buns");
+    let all = o.get(buns)["unaddressed"].clone();
+    let criteria = json!([{ "ticket": all[0]["ticket"], "criterion": all[0]["criterion"] }]);
+    o.ok(&o.boss, "pulls.have_shown", json!({ "pull": buns, "criteria": criteria }));
+    let head = o.push(&maker, "buns", Some(head), &[head], &[("a", "1"), ("buns", "16")]);
+    assert_eq!(o.needs(buns), ["corrected"]);
+    // Nobody else can say that it is good enough without evidence, nor can a program that acts for them.
+    let bo = o.add("Bo", "person", Some("write"));
+    let program = Actor { client: Some("script".into()), ..o.boss.clone() };
+    for who in [&bo, &program] {
+        o.ok(who, "pulls.approve", json!({ "pull": buns, "head": head }));
+        assert_eq!(o.needs(buns), ["corrected"]);
+    }
+    o.ok(&o.boss, "pulls.approve", json!({ "pull": buns, "head": head }));
+    assert_eq!(o.needs(buns), Vec::<String>::new());
 }

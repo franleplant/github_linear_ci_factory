@@ -2925,7 +2925,7 @@ export type DoorState = "open" | "closed" | "starting" | "stopping";
 export type Doubt = "work_is_left" | "is_worked_on" | "is_stuck" | "is_late" | "is_finished";
 export type DoubtKind = "assumed" | "least_sure" | "tried";
 /** Why a change is not to be let go without reading it. The most serious one is named. */
-export type Doubtful = "failed" | "left" | "hidden" | "reworded" | "guessed";
+export type Doubtful = "failed" | "left" | "hidden" | "reworded" | "guessed" | "unshown";
 /** Something not sent yet, on every device of whoever wrote it. */
 export type Draft = {
   member: string;
@@ -4030,7 +4030,7 @@ export type HandedOver = {
   check: string;
 } | {
   evidence: string;
-} | "conflicts" | "everything";
+} | "conflicts" | "corrected" | "everything";
 export type HandedOverState = "asked" | "taken_back" | "answered" | "over";
 export type HandedState = "done" | "waits" | "working" | "failed" | "declined";
 export type Handoff = {
@@ -22231,7 +22231,7 @@ export interface Ops {
   /** When that run ended without a new version, in milliseconds since 1970. */
   stopped?: number | null;
 } };
-  /** Sends a pull request back to its author, because nothing shows that it does what these criteria of its tickets ask for. It waits until there are new commits. Takes a person who can write to the tickets. */
+  /** Sends a pull request back to its author, because nothing shows that it does what these criteria of its tickets ask for. An agent of Plumbline goes on with it by itself. It cannot merge until something shows them, or you say that they may stay open or approve it with its new commits. Takes a person who can write to the tickets. */
   "pulls.have_shown": { input: {
   pull: number;
   /** Those that no evidence addresses, from `unaddressed` of pulls.get. */
@@ -29663,7 +29663,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "pulls.edit": { title: "Edit pull request", about: "Changes what a pull request says, the branch it goes into, the tickets it closes, or what it waits for. Leave out what stays. Sending the description again confirms that it fits the latest commits.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json","title":"text","description":"text","into":"text","closes":"texts","after":"json","template":"text"} },
   "pulls.get": { title: "Pull request", about: "One pull request: what it is for, its reviews, and everything it still needs before it can merge.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.hand_over": { title: "Ask an agent", about: "Asks an agent to settle a comment, what a reviewer asked for, a failed check, missing evidence, or conflicts. An agent of Plumbline begins by itself. What it does comes back as new commits.", query: false, destructive: false, needs: ["pull","to","about"], fields: {"pull":"json","to":"text","about":"json","note":"text"} },
-  "pulls.have_shown": { title: "Ask for what is not shown", about: "Sends a pull request back to its author, because nothing shows that it does what these criteria of its tickets ask for. It waits until there are new commits. Takes a person who can write to the tickets.", query: false, destructive: false, needs: ["pull","criteria"], fields: {"pull":"json","criteria":"json"} },
+  "pulls.have_shown": { title: "Ask for what is not shown", about: "Sends a pull request back to its author, because nothing shows that it does what these criteria of its tickets ask for. An agent of Plumbline goes on with it by itself. It cannot merge until something shows them, or you say that they may stay open or approve it with its new commits. Takes a person who can write to the tickets.", query: false, destructive: false, needs: ["pull","criteria"], fields: {"pull":"json","criteria":"json"} },
   "pulls.history": { title: "History", about: "Everything that happened to a pull request, latest first, with who did it, for whom, and through which route.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json","before":"json"} },
   "pulls.keep_comment": { title: "Keep for your review", about: "Keeps a comment on lines until you review the pull request. Only you see it until then. Send it with your review by saying `with_kept`.", query: false, destructive: false, needs: ["pull","on"], fields: {"pull":"json","on":"json","text":"text","suggestion":"text","instead_of":"json"} },
   "pulls.kept_comments": { title: "Comments you kept", about: "The comments on a pull request that you keep for your review and have not sent. Nobody else sees them.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },

@@ -488,6 +488,8 @@ pub enum Doubtful {
     Reworded,
     /// It rests on a guess that nobody has settled.
     Guessed,
+    /// Nothing shows what a person wanted evidence for, although there are new commits.
+    Unshown,
 }
 fn doubtful(v: &View, p: &Pull) -> Result<Option<Doubtful>, Fault> {
     let now = v.as_system("what failed does not depend on who looks", |v| ready::standing(v, p, &Asking::default()))?;
@@ -500,6 +502,7 @@ fn doubtful(v: &View, p: &Pull) -> Result<Option<Doubtful>, Fault> {
         () if !(others(v)?.reworded)(v, p)?.is_empty() => Some(Doubtful::Reworded),
         () if !end.left.is_empty() => Some(Doubtful::Left),
         () if end.hidden => Some(Doubtful::Hidden),
+        () if doubts::came_back(v, p)?.iter().any(|b| b.unshown > 0) => Some(Doubtful::Unshown),
         () if open || !end.assumed.is_empty() => Some(Doubtful::Guessed),
         () => None,
     })

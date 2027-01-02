@@ -1323,7 +1323,7 @@ fn agent_waits(tx: &mut Tx, h: &Happened, p: &Pull) -> Result<(), Fault> {
 }
 /// Whether an agent was asked to do what the same member asked for in a review.
 fn own_review(v: &View, h: &Handoff) -> Result<bool, Fault> {
-    let About::Review(id) = h.about else { return Ok(false) };
+    let About::Review(id) = h.about else { return Ok(h.about == About::Corrected) };
     Ok(v.get::<::pulls::model::Review>(&(h.pull, id))?.is_some_and(|r| r.by.member == h.by.member))
 }
 

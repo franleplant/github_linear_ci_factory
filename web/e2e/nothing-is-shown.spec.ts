@@ -49,6 +49,14 @@ test("what nothing shows goes back to its author in one press", async ({ browser
   // They change their mind about one.
   await one("are cut").getByRole("button", { name: "It may stay open" }).click();
   await expect(page.locator("#needed")).toContainText("Someone asks for evidence of what its ticket asks for.");
+  // Its agent pushes something that shows nothing, and the page says so and asks once more.
+  push("16\n");
+  await expect(page.locator("#needed")).toContainText("There are new commits, and nothing shows it yet.");
+  await one("have a price").locator("summary").first().click();
+  await expect(one("have a price").getByRole("button", { name: "It has to be shown" })).toBeVisible();
+  await open(page, "home");
+  await page.getByRole("link", { name: "Sell tansy cakes" }).click();
+  await expect(page.getByText("still nothing shows what you asked evidence for")).toBeVisible();
   const after = await boss.use("tickets_get", { ticket });
   expect(after.ticket.criteria.map((c: { text: string }) => c.text)).toEqual(criteria);
   await context.close();
