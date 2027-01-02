@@ -23,7 +23,7 @@ function Row(p: { of: WaitsForMoney; chosen: boolean; onChoose: ((on: boolean) =
   const name = x.title ?? x.name;
   return (
     <li>
-      {p.onChoose && <input type="checkbox" aria-label={name} checked={p.chosen} onChange={(e) => p.onChoose?.(e.target.checked)} />}
+      {p.onChoose && <input type="checkbox" aria-label={t("Choose {title}", { title: name })} checked={p.chosen} onChange={(e) => p.onChoose?.(e.target.checked)} />}
       <span className="short-what">
         <span className="short-name">
           <Reference subject={x.about ?? `run:${x.run}`} title={name} plain />
