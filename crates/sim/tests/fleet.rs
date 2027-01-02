@@ -179,6 +179,14 @@ fn an_agent_that_dropped_its_ticket_without_a_word_is_not_without_work() {
     let now = o.ok(&o.boss, "projects.get", json!({ "project": goal }))["now"].clone();
     assert_eq!((&now["ready"], &now["stopped"], &now["workers"]), (&json!(2), &json!(1), &json!([])), "{now}");
     assert_eq!(now["stopped_at"], json!([format!("ticket:{}", t.as_str().unwrap())]), "{now}");
+    // While a person has it paused, nobody is missed at it, and the list of agents says the same.
+    let pause =
+        json!({ "of": format!("project:{}", goal.as_str().unwrap()), "kind": "pause", "why": "The roof comes first" });
+    let pause = o.ok(&o.boss, "fleet.steer", pause)["steering"]["id"].clone();
+    let now = o.ok(&o.boss, "projects.get", json!({ "project": goal }))["now"].clone();
+    assert_eq!((&now["ready"], &now["stopped"], &now["stopped_at"]), (&json!(0), &json!(0), &Value::Null), "{now}");
+    o.ok(&o.boss, "fleet.resume", json!({ "steering": pause }));
+    assert_eq!(o.ok(&o.boss, "projects.get", json!({ "project": goal }))["now"]["stopped"], json!(1));
     let before = || o.ok(&o.boss, "tickets.before_giving", json!({ "ticket": t }))["had"]["holder"].clone();
     assert_eq!(before(), json!(scout.member), "whoever gives it alone hears the same");
     o.later(2 * 60 * MINUTE);
