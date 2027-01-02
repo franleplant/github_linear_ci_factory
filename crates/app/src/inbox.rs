@@ -620,6 +620,21 @@ fn rule(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
     }
 }
 
+/// An agent made a ticket ask for something else than a person had asked for.
+const REWORDED: &str = "reworded";
+fn reworded(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let Some(t) = tx.get::<Ticket>(&text(h, "ticket"))? else { return Ok(()) };
+    let now = tickets::wording::reworded(tx, &t)?.filter(|r| r.difference.less);
+    let Some(now) = now else { return settled(tx, &h.event.subject, None, |w| w == REWORDED) };
+    if !now.by.iter().any(|b| b.member == h.actor.member) {
+        return Ok(());
+    }
+    let n = asks(h, Kind::Decision, "An agent changed what you asked for here.", REWORDED);
+    for m in &now.whose {
+        tell(tx, h, m, Why::Yours, &n)?;
+    }
+    Ok(())
+}
 fn ticket(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
     let e = &h.event;
     let what = match e.kind.as_str() {
@@ -659,8 +674,12 @@ fn ticket(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
             // One that runs here is told in its run (`bridges::meanwhile`).
             let to = crate::bridges::works_elsewhere(tx, &h.event, &h.actor.member)?;
             let n = notice(h, Kind::Outcome, "What this ticket asks for was changed while you work on it.");
-            return to.map_or(Ok(()), |to| tell(tx, h, &to, Why::Yours, &n));
+            if let Some(to) = to {
+                tell(tx, h, &to, Why::Yours, &n)?;
+            }
+            return reworded(tx, h);
         }
+        "ticket.agreed" => return settled(tx, &e.subject, None, |w| w == REWORDED),
         "ticket.hold_expired" => {
             let n = asks(h, Kind::Outcome, "Your hold on this ticket ran out, so others can take it.", "hold");
             return tell(tx, h, &text(h, "holder"), Why::Yours, &n);

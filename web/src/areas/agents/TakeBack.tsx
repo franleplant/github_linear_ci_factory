@@ -21,7 +21,7 @@ function becomes(how: TakenBackBy): string {
     case "reopen":
       return t("Tickets it closed. They open again");
     case "go_back":
-      return t("Documents it changed. They say again what they said before");
+      return t("Texts it changed. They say again what they said before");
     case "put_away":
       return t("Documents it began. They are put away");
     case "retire":

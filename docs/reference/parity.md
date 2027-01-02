@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-870 views and actions. 810 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+872 views and actions. 812 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -1106,6 +1106,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 |---|---|---|---|
 | What an agent can do | agents | `tickets_abilities` | `plumbline tickets abilities` |
 | Accept text | tickets | `tickets_accept` | `plumbline tickets accept` |
+| Say what it asks for is right | everywhere | `tickets_agree` | `plumbline tickets agree` |
 | Change many tickets | tickets | `tickets_apply` | `plumbline tickets apply` |
 | Before you give it | tickets | `tickets_before_giving` | `plumbline tickets before-giving` |
 | What a change brought | pulls | `tickets_brought_by` | `plumbline tickets brought-by` |
@@ -1121,7 +1122,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Finish | home, tickets | `tickets_finish` | `plumbline tickets finish` |
 | Needs someone now | tickets | `tickets_flagged` | `plumbline tickets flagged` |
 | Agents without work | agents | `tickets_free_agents` | `plumbline tickets free-agents` |
-| Ticket | agents, chat, pulls, tickets, workflows | `tickets_get` | `plumbline tickets get` |
+| Ticket | agents, chat, everywhere, pulls, tickets, workflows | `tickets_get` | `plumbline tickets get` |
 | Give to an agent | agents, tickets | `tickets_give` | `plumbline tickets give` |
 | Give out tickets | agents | `tickets_give_out` | `plumbline tickets give-out` |
 | Repository guidance | Not on screen | `tickets_guidance` | `plumbline tickets guidance` |
@@ -1152,9 +1153,10 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Send offline edits | Not on screen | `tickets_sync` | `plumbline tickets sync` |
 | Take over | tickets | `tickets_take_over` | `plumbline tickets take-over` |
 | Remove link | tickets | `tickets_unlink` | `plumbline tickets unlink` |
-| Edit ticket | agents, tickets | `tickets_update` | `plumbline tickets update` |
+| Edit ticket | agents, everywhere, tickets | `tickets_update` | `plumbline tickets update` |
 | Who can do it | agents | `tickets_who_can` | `plumbline tickets who-can` |
 | Why not ready | tickets | `tickets_why` | `plumbline tickets why` |
+| What ticket asked for before | tickets | `tickets_wordings` | `plumbline tickets wordings` |
 
 ## trace
 

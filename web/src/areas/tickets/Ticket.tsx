@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { type Refused, nowIn, useAct, useActNow, useAll, useRead, useStart } from "../../api/client";
 import { type LinkKind, type Ops, type Project, type RelationKind } from "../../api/ops.gen";
 import { fromServer, number, plural, rich, t } from "../../text";
-import { Act, By, CheckField, EvidenceOf, Facts, FormButton, InBrief, Loaded, Menu, Notice, ObjectPage, Picker, Rarely, Reaches, Reference, Row, Rows, RefusalText, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Through, Time, Who, toast, useCommand, useMembers, useNames, usePrefs, useTeams } from "../../ui";
+import { Act, AskedChange, By, CheckField, EvidenceOf, Facts, FormButton, InBrief, Loaded, Menu, Notice, ObjectPage, Picker, Rarely, Reaches, Reference, Row, Rows, RefusalText, Reworded, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Through, Time, Who, toast, useCommand, useMembers, useNames, usePrefs, useTeams } from "../../ui";
 import { AskedBefore, CorrectForGood } from "../agents/Corrections";
 import { SpotCheck } from "../agents/SpotChecks";
 import { Moderate, Order } from "../moderation/parts";
@@ -212,6 +212,21 @@ function History(p: { ticket: string }) {
   );
 }
 const PAGE = 50;
+/** The parts that say what is asked for. What was in them before is kept. */
+const asks = ["title", "description", "criteria"];
+
+function WhatChanged(p: { ticket: string; at: number }) {
+  const [open, setOpen] = useState(false);
+  const read = useRead("tickets.wordings", { ticket: p.ticket, at: p.at }, open);
+  return (
+    <>
+      <button type="button" className="button quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? t("Hide") : t("See what changed")}
+      </button>
+      {open && <Loaded read={read}>{({ changes: [one] }) => (one ? <AskedChange of={one} /> : <p className="muted">{t("What was different then is not kept.")}</p>)}</Loaded>}
+    </>
+  );
+}
 
 function Moments(p: { ticket: string; before: number | undefined; onMore?: (next: number) => void }) {
   const items = useRead("tickets.history", { ticket: p.ticket, ...(p.before ? { before: p.before } : {}) }).data ?? [];
@@ -228,6 +243,7 @@ function Moments(p: { ticket: string; before: number | undefined; onMore?: (next
               <span className="happened finger">{said}</span>
               <Through route={h.actor.route} askedBy={h.actor.asked_by} suggested={Boolean(h.actor.suggested)} />
               <Time at={h.at} />
+              {h.event.kind === "ticket.changed" && (h.event.data as { fields: string[] }).fields.some((f) => asks.includes(f)) && <WhatChanged ticket={p.ticket} at={h.at} />}
             </li>
           )
         );
@@ -868,6 +884,7 @@ export function One() {
             )}
             {x.hold && x.category === "in_progress" && <StandsStill ticket={x.id} agent={x.hold.holder} />}
             <Behind detail={d} />
+            {d.reworded && <Reworded ticket={x.id} of={d.reworded} canWrite={writes === true} />}
             {x.description ? <Said text={x.description} /> : !d.compact && x.summary && <p className="muted">{t("No description.")}</p>}
             {x.type === "bug" && <WhatBroughtIt ticket={x} />}
             <Overlapping about={`ticket:${x.id}`} />

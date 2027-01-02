@@ -144,6 +144,8 @@ fn work() -> Vec<Kind> {
         "ticket-links" t::model::Outside, "", "What a ticket links to elsewhere.";
         "ticket-pull-requests" t::model::Pull, "", "Which pull request is for which ticket.";
         "ticket-notes" t::model::Note, "author", "Notes that agents and people left while working.";
+        "ticket-wordings" t::wording::Wording, "by", "What tickets asked for before someone changed that.";
+        "ticket-asked-back" t::wording::AskedBack, "member", "Who still has to say whether what an agent made of their ticket is right.";
         "ticket-grounds" t::shaken::Ground, "", "Which finished tickets were built on one that was opened again since.";
         "ticket-sent-back" t::sent_back::SentBack, "by", "Why someone opened a ticket again that an agent had finished.";
         "ticket-can-do" t::suits::CanDo, "by", "What agents are said to be able to do.";

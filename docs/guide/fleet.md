@@ -39,7 +39,7 @@ TEST=$(plumbline access add-member Tester agent --about "Tries things out" --onl
 plumbline fleet take-back $TEST ticket:none "We do not sell in dollars"   # refused
 ```
 
-Merged changes get a pull request each that reverts them, and stay until these merge. If two of them are on the same lines, the later one goes first. Open pull requests are closed, tickets that it made are cancelled, those that it closed are opened again, documents say again what they said before, and saved facts are retired. A document in which others wrote is left, and named. A ticket that it made and finished with one of these changes has `with`: take it back together with the change, or it opens again once the change is gone. The reason stands on each. All of it happens, or none, and nothing is erased. Messages stay. Only a person does this.
+Merged changes get a pull request each that reverts them, and stay until these merge. If two of them are on the same lines, the later one goes first. Open pull requests are closed, tickets that it made are cancelled, those that it closed are opened again, documents and tickets say again what they said before, and saved facts are retired. A document in which others wrote is left, and named. A ticket that it made and finished with one of these changes has `with`: take it back together with the change, or it opens again once the change is gone. The reason stands on each. All of it happens, or none, and nothing is erased. Messages stay. Only a person does this.
 
 ## Steer many at once
 

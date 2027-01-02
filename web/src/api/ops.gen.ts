@@ -2925,7 +2925,7 @@ export type DoorState = "open" | "closed" | "starting" | "stopping";
 export type Doubt = "work_is_left" | "is_worked_on" | "is_stuck" | "is_late" | "is_finished";
 export type DoubtKind = "assumed" | "least_sure" | "tried";
 /** Why a change is not to be let go without reading it. The most serious one is named. */
-export type Doubtful = "failed" | "left" | "hidden" | "guessed";
+export type Doubtful = "failed" | "left" | "hidden" | "reworded" | "guessed";
 /** Something not sent yet, on every device of whoever wrote it. */
 export type Draft = {
   member: string;
@@ -7676,6 +7676,32 @@ export type ReviewedAccess = {
 };
 /** What a review can be about. */
 export type ReviewedKind = "people" | "guests" | "agents" | "tokens" | "secrets" | "connections";
+/** What agents made of what a person had asked for, as long as no person agreed. */
+export type RewordedByAgent = {
+  /** The agents, the last one first. */
+  by: (Author)[];
+  /** When it was last changed. */
+  at: number;
+  /** The people whose words these were. */
+  whose: (string)[];
+  /** The title from before. */
+  title?: string | null;
+  /** The title from after it. */
+  title_now?: string | null;
+  /** The description, with what was written and what was taken out. */
+  description?: (Stretch)[] | null;
+  /** The acceptance criteria from before, each the same or taken out, and then the new ones. */
+  criteria?: (Stretch)[] | null;
+  /** Something that was asked for is not there any more, or reads differently. Otherwise something was only added. */
+  less: boolean;
+};
+/** Tickets that ask for something else than the person who wrote them did. */
+export type RewordedFor = {
+  /** Those that you can see. `reworded` of tickets.get says what is different. */
+  tickets: (string)[];
+  /** There is one that you cannot see. */
+  unseen?: boolean;
+};
 export type Rhythm = {
   days: number;
 } | {
@@ -9450,6 +9476,8 @@ export type Ticket = {
   word?: AgentsWord | null;
   /** Something that it was built on was opened again after it was finished. Gone once a person confirms it. */
   shaken?: Shaken | null;
+  /** A person who said that it asks for the right thing, after an agent had changed that. */
+  agreed?: TicketAgreed | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -9486,6 +9514,13 @@ export type TicketAffected = {
   done?: TicketCarriedOut | null;
   /** What the agent that was told of it holds now, if the reader can see it. This same ticket if it took it again. */
   now_on?: Brief | null;
+};
+/** A person who said that a ticket asks for the right thing, although an agent had changed it. */
+export type TicketAgreed = {
+  by: Author;
+  at: number;
+  /** How many times it had been changed then. */
+  n: number;
 };
 /** What was done to a ticket. */
 export type TicketCarriedOut = {
@@ -10378,6 +10413,22 @@ export type WordUse = {
   text: (ExtractPiece)[];
   /** The text was or may have been changed since, so the words can be newer, and from someone else. */
   changed: boolean;
+};
+/** What is different in what a ticket asks for. A part that is the same is left out. */
+export type Worded = {
+  n: number;
+  by: Author;
+  at: number;
+  /** The title from before. */
+  title?: string | null;
+  /** The title from after it. */
+  title_now?: string | null;
+  /** The description, with what was written and what was taken out. */
+  description?: (Stretch)[] | null;
+  /** The acceptance criteria from before, each the same or taken out, and then the new ones. */
+  criteria?: (Stretch)[] | null;
+  /** Something that was asked for is not there any more, or reads differently. Otherwise something was only added. */
+  less: boolean;
 };
 export type Work = {
   id: string;
@@ -15686,6 +15737,8 @@ export interface Ops {
   word?: AgentsWord | null;
   /** Something that it was built on was opened again after it was finished. Gone once a person confirms it. */
   shaken?: Shaken | null;
+  /** A person who said that it asks for the right thing, after an agent had changed that. */
+  agreed?: TicketAgreed | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -17411,6 +17464,8 @@ export interface Ops {
   word?: AgentsWord | null;
   /** Something that it was built on was opened again after it was finished. Gone once a person confirms it. */
   shaken?: Shaken | null;
+  /** A person who said that it asks for the right thing, after an agent had changed that. */
+  agreed?: TicketAgreed | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -18559,7 +18614,7 @@ export interface Ops {
   /** The latest that are over, newest first. */
   past: (SteeringOut)[];
 } };
-  /** Takes back what you choose of what an agent made and changed, for one reason. Merged changes get a pull request each that reverts them, open ones are closed, tickets it made are cancelled, also those that such a change finished, and those it closed are opened again, documents go back to their text from before, and saved facts are retired. All of it happens, or none. Nothing is erased. Only a person does this. Read fleet.made first. */
+  /** Takes back what you choose of what an agent made and changed, for one reason. Merged changes get a pull request each that reverts them, open ones are closed, tickets it made are cancelled, also those that such a change finished, and those it closed are opened again, documents and tickets go back to their text from before, and saved facts are retired. All of it happens, or none. Nothing is erased. Only a person does this. Read fleet.made first. */
   "fleet.take_back": { input: {
   agent: string;
   /** What goes, as `about` of fleet.made, such as `pull:12` or `ticket:k3f9`. At most 100. */
@@ -21503,6 +21558,8 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
+  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -21557,6 +21614,8 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
+  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -21628,6 +21687,8 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
+  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -21683,6 +21744,8 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
+  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -21737,6 +21800,8 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
+  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -21831,6 +21896,8 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
+  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -21955,6 +22022,8 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
+  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -22043,6 +22112,8 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
+  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -22095,6 +22166,8 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
+  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -22245,6 +22318,8 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
+  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -22329,6 +22404,8 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
+  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -22389,6 +22466,8 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
+  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -22448,6 +22527,8 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
+  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -22539,6 +22620,8 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
+  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -22633,6 +22716,8 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
+  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -22693,6 +22778,8 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
+  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -22747,6 +22834,8 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
+  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -22835,6 +22924,8 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
+  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -22970,6 +23061,8 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
+  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -23043,6 +23136,8 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
+  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
   /** Which of the reviews you may set aside. */
@@ -25798,6 +25893,92 @@ export interface Ops {
   word?: AgentsWord | null;
   /** Something that it was built on was opened again after it was finished. Gone once a person confirms it. */
   shaken?: Shaken | null;
+  /** A person who said that it asks for the right thing, after an agent had changed that. */
+  agreed?: TicketAgreed | null;
+  /** Removed at this time, leaving a line on its parent (TKT-19). */
+  temporary_until?: number | null;
+  /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
+  summary?: string | null;
+  /** Where its title, description and criteria came from (ACC-14). */
+  origin: Origin;
+  /** The status to go back to when a hold ends. */
+  home?: string;
+  /** The log position at which each field last changed, for combining edits made offline (TKT-21). */
+  changed?: Record<string, number>;
+  /** Someone who manages the place hid what it says (ADM-13). */
+  hidden?: Hidden | null;
+} };
+  /** An agent changed what a person had asked for in this ticket, and you say that it is right as it is now. To have something back instead, write it again with tickets.update. Only a person with write access does this. */
+  "tickets.agree": { input: {
+  ticket: string;
+}; output: {
+  id: string;
+  team: string;
+  title: string;
+  description: string;
+  /** `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. */
+  type: string;
+  category: Category;
+  /** One of the team's statuses, within the category. */
+  status: string;
+  /** 0 is urgent, 4 is lowest. */
+  priority: number;
+  assignee?: string | null;
+  labels: (string)[];
+  /** In whatever unit the team uses. */
+  estimate?: number | null;
+  /** `YYYY-MM-DD`. */
+  start?: string | null;
+  /** `YYYY-MM-DD`. */
+  due?: string | null;
+  project?: string | null;
+  milestone?: string | null;
+  cycle?: string | null;
+  /** How many cycles it was left over from (PLAN-5). */
+  rolled_over?: number;
+  /** Repositories the work is in. */
+  repositories: (string)[];
+  /** What someone needs to be able to do to take it, such as `rust` or `design`. */
+  needs: (string)[];
+  /** The team's own fields. */
+  fields: Record<string, unknown>;
+  criteria: (Criterion)[];
+  proof: Proof;
+  created_by: Author;
+  created_at: number;
+  /** The log position it was created at, which orders tickets of the same priority. */
+  created_seq: number;
+  /** Its place among those created together, such as all that a proposal says. */
+  created_nth?: number;
+  updated_at: number;
+  closed_at?: number | null;
+  parent?: string | null;
+  duplicate_of?: string | null;
+  hold?: Hold | null;
+  /** How many times it has been claimed. */
+  claims: number;
+  /** Not to be started before this time, in milliseconds since 1970. */
+  put_off?: number | null;
+  /** It waits on something unfinished. Kept up to date in the commit that changes what it waits on. */
+  waiting: boolean;
+  /** The latest time it or a parent is put off until. 0 if neither is. */
+  later: number;
+  /** How many customers want it. */
+  wanted?: number;
+  /** The log position at which it was last reopened. What merged before then no longer completes it. */
+  reopened?: number;
+  /** Why it was closed, taken over, or completed anyway. */
+  reason?: string | null;
+  /** Why it was last opened again. */
+  reopened_why?: string | null;
+  /** Someone completed it although something was missing (PLAN-10). */
+  completed_anyway?: boolean;
+  /** An agent finished it, and what stands behind that. Gone once a person confirms it. */
+  word?: AgentsWord | null;
+  /** Something that it was built on was opened again after it was finished. Gone once a person confirms it. */
+  shaken?: Shaken | null;
+  /** A person who said that it asks for the right thing, after an agent had changed that. */
+  agreed?: TicketAgreed | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -25942,6 +26123,8 @@ export interface Ops {
   word?: AgentsWord | null;
   /** Something that it was built on was opened again after it was finished. Gone once a person confirms it. */
   shaken?: Shaken | null;
+  /** A person who said that it asks for the right thing, after an agent had changed that. */
+  agreed?: TicketAgreed | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -26038,6 +26221,8 @@ export interface Ops {
   word?: AgentsWord | null;
   /** Something that it was built on was opened again after it was finished. Gone once a person confirms it. */
   shaken?: Shaken | null;
+  /** A person who said that it asks for the right thing, after an agent had changed that. */
+  agreed?: TicketAgreed | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -26212,6 +26397,8 @@ export interface Ops {
   word?: AgentsWord | null;
   /** Something that it was built on was opened again after it was finished. Gone once a person confirms it. */
   shaken?: Shaken | null;
+  /** A person who said that it asks for the right thing, after an agent had changed that. */
+  agreed?: TicketAgreed | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -26298,6 +26485,8 @@ export interface Ops {
   word?: AgentsWord | null;
   /** Something that it was built on was opened again after it was finished. Gone once a person confirms it. */
   shaken?: Shaken | null;
+  /** A person who said that it asks for the right thing, after an agent had changed that. */
+  agreed?: TicketAgreed | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -26370,6 +26559,8 @@ export interface Ops {
   had_finished?: Author | null;
   /** Its text is from outside the team, or from a run that read such text, and nobody here has accepted it (ACC-14). */
   untrusted: boolean;
+  /** An agent changed what a person had asked for here, and no person said that this is right. */
+  reworded?: RewordedByAgent | null;
   /** What it was promised by the team's targets, and whether that was kept (PLAN-12). */
   promises: (Watch)[];
   /** It was sent through the public form or by email, and this was said since (PLAN-15). */
@@ -26420,6 +26611,8 @@ export interface Ops {
   had_finished?: Author | null;
   /** Its text is from outside the team, or from a run that read such text, and nobody here has accepted it (ACC-14). */
   untrusted: boolean;
+  /** An agent changed what a person had asked for here, and no person said that this is right. */
+  reworded?: RewordedByAgent | null;
   /** What it was promised by the team's targets, and whether that was kept (PLAN-12). */
   promises: (Watch)[];
   /** It was sent through the public form or by email, and this was said since (PLAN-15). */
@@ -26520,6 +26713,8 @@ export interface Ops {
   word?: AgentsWord | null;
   /** Something that it was built on was opened again after it was finished. Gone once a person confirms it. */
   shaken?: Shaken | null;
+  /** A person who said that it asks for the right thing, after an agent had changed that. */
+  agreed?: TicketAgreed | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -26673,6 +26868,8 @@ export interface Ops {
   word?: AgentsWord | null;
   /** Something that it was built on was opened again after it was finished. Gone once a person confirms it. */
   shaken?: Shaken | null;
+  /** A person who said that it asks for the right thing, after an agent had changed that. */
+  agreed?: TicketAgreed | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -26825,6 +27022,8 @@ export interface Ops {
   word?: AgentsWord | null;
   /** Something that it was built on was opened again after it was finished. Gone once a person confirms it. */
   shaken?: Shaken | null;
+  /** A person who said that it asks for the right thing, after an agent had changed that. */
+  agreed?: TicketAgreed | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -26928,6 +27127,8 @@ export interface Ops {
   word?: AgentsWord | null;
   /** Something that it was built on was opened again after it was finished. Gone once a person confirms it. */
   shaken?: Shaken | null;
+  /** A person who said that it asks for the right thing, after an agent had changed that. */
+  agreed?: TicketAgreed | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -27013,6 +27214,8 @@ export interface Ops {
   word?: AgentsWord | null;
   /** Something that it was built on was opened again after it was finished. Gone once a person confirms it. */
   shaken?: Shaken | null;
+  /** A person who said that it asks for the right thing, after an agent had changed that. */
+  agreed?: TicketAgreed | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -27099,6 +27302,8 @@ export interface Ops {
   word?: AgentsWord | null;
   /** Something that it was built on was opened again after it was finished. Gone once a person confirms it. */
   shaken?: Shaken | null;
+  /** A person who said that it asks for the right thing, after an agent had changed that. */
+  agreed?: TicketAgreed | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -27193,6 +27398,8 @@ export interface Ops {
   word?: AgentsWord | null;
   /** Something that it was built on was opened again after it was finished. Gone once a person confirms it. */
   shaken?: Shaken | null;
+  /** A person who said that it asks for the right thing, after an agent had changed that. */
+  agreed?: TicketAgreed | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -27302,6 +27509,8 @@ export interface Ops {
   word?: AgentsWord | null;
   /** Something that it was built on was opened again after it was finished. Gone once a person confirms it. */
   shaken?: Shaken | null;
+  /** A person who said that it asks for the right thing, after an agent had changed that. */
+  agreed?: TicketAgreed | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -27403,6 +27612,8 @@ export interface Ops {
   word?: AgentsWord | null;
   /** Something that it was built on was opened again after it was finished. Gone once a person confirms it. */
   shaken?: Shaken | null;
+  /** A person who said that it asks for the right thing, after an agent had changed that. */
+  agreed?: TicketAgreed | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -27526,6 +27737,8 @@ export interface Ops {
   word?: AgentsWord | null;
   /** Something that it was built on was opened again after it was finished. Gone once a person confirms it. */
   shaken?: Shaken | null;
+  /** A person who said that it asks for the right thing, after an agent had changed that. */
+  agreed?: TicketAgreed | null;
   /** Removed at this time, leaving a line on its parent (TKT-19). */
   temporary_until?: number | null;
   /** A short account of an old closed ticket (TKT-17). The ticket itself is kept. */
@@ -27557,6 +27770,18 @@ export interface Ops {
   roots: (Shown)[];
   /** How many of either are in places you cannot see. */
   hidden: number;
+} };
+  /** Each time someone changed the title, description or acceptance criteria of a ticket, latest first: who, when, and what was different. */
+  "tickets.wordings": { input: {
+  ticket: string;
+  /** Only what was changed at this time, such as the time of a line of tickets.history. */
+  at?: number | null;
+  /** Go on from here, with `next` of the answer before. */
+  before?: number | null;
+}; output: {
+  changes: (Worded)[];
+  /** There is more before this one. */
+  next?: number | null;
 } };
   /** How one thing came to be and what came of it: who asked, the tickets, the runs, the pull requests, the evidence, the merge, and where it was released and deployed. */
   "trace.show": { input: {
@@ -29196,7 +29421,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "fleet.steer": { title: "Steer agent work", about: "Pauses, stops or reprioritizes all agent work for a goal, project, team, repository or agent at once. It takes effect where you manage the place, for tasks you started, and for agents you answer for, and asks someone who manages the place for the rest. Machines of agents hold still with their files for up to two hours of a pause, and are free again after that. Work of people is left alone.", query: false, destructive: true, needs: ["of","kind","why"], fields: {"of":"text","kind":"text","why":"text","until":"json","priority":"json"} },
   "fleet.steering": { title: "Steering", about: "One action that steered the work of many agents: what it was, why, where it takes effect, and which agents have not said since where they stand.", query: true, destructive: false, needs: ["steering"], fields: {"steering":"text"} },
   "fleet.steerings": { title: "Steered work", about: "Pauses of the work of many agents that hold now, what waits for someone to agree, and what was done lately.", query: true, destructive: false, needs: [], fields: {"of":"text"} },
-  "fleet.take_back": { title: "Take back what an agent did", about: "Takes back what you choose of what an agent made and changed, for one reason. Merged changes get a pull request each that reverts them, open ones are closed, tickets it made are cancelled, also those that such a change finished, and those it closed are opened again, documents go back to their text from before, and saved facts are retired. All of it happens, or none. Nothing is erased. Only a person does this. Read fleet.made first.", query: false, destructive: false, needs: ["agent","things","reason"], fields: {"agent":"text","things":"texts","reason":"text","since":"json"} },
+  "fleet.take_back": { title: "Take back what an agent did", about: "Takes back what you choose of what an agent made and changed, for one reason. Merged changes get a pull request each that reverts them, open ones are closed, tickets it made are cancelled, also those that such a change finished, and those it closed are opened again, documents and tickets go back to their text from before, and saved facts are retired. All of it happens, or none. Nothing is erased. Only a person does this. Read fleet.made first.", query: false, destructive: false, needs: ["agent","things","reason"], fields: {"agent":"text","things":"texts","reason":"text","since":"json"} },
   "freedom.give": { title: "Let it work alone again", about: "Lets a policy hold for an agent again, after its results took it out or its model, instructions or tools changed. Counting starts anew. The policy itself stays as it is. Only a person who manages the place can do this.", query: false, destructive: true, needs: ["agent","policy","place","why"], fields: {"agent":"text","policy":"text","place":"text","why":"text"} },
   "freedom.show": { title: "What it may do alone", about: "How an agent's work turned out, by place, kind and risk, next to what it may do without a person, and whether the record speaks for more or less. Counts changes that merged and tickets that it closed, in places you can read.", query: true, destructive: false, needs: ["agent"], fields: {"agent":"text"} },
   "freedom.take": { title: "Have it work with a person", about: "Takes an agent out of a policy that lets its work go on without a person. The policy goes on for the others. Only a person can put the agent back.", query: false, destructive: false, needs: ["agent","policy","place","why"], fields: {"agent":"text","policy":"text","place":"text","why":"text"} },
@@ -29521,6 +29746,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tests.unreliable": { title: "Unreliable tests", about: "Tests that passed and failed on the same contents, with who looks after each and whether it is set aside. Of every place you can see, if you name none.", query: true, destructive: false, needs: [], fields: {"place":"text","after":"text"} },
   "tickets.abilities": { title: "What an agent can do", about: "What an agent is said to be able to do, and the services that it can use. Tickets that need anything else do not go to it by themselves.", query: true, destructive: false, needs: ["member"], fields: {"member":"text"} },
   "tickets.accept": { title: "Accept text", about: "Says that a ticket's text, exactly as it is now, can be relied on, although it came from outside. Runs that read it may then use secrets. Takes a person with write access.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
+  "tickets.agree": { title: "Say what it asks for is right", about: "An agent changed what a person had asked for in this ticket, and you say that it is right as it is now. To have something back instead, write it again with tickets.update. Only a person with write access does this.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
   "tickets.apply": { title: "Change many tickets", about: "Creates, edits and links up to 500 tickets in one request. Either all of it happens or none of it. Give a new ticket a name to link others to it, as $name.", query: false, destructive: false, needs: ["changes"], fields: {"team":"text","changes":"json"} },
   "tickets.before_giving": { title: "Before you give it", about: "What stands against giving a ticket to an agent now: that it is only a title, that someone already has one that asks for the same, or that no agent can do it and why. And the agents of the team, with what each lacks for it and how many tickets each has already.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
   "tickets.brought_by": { title: "What a change brought", about: "The tickets whose cause is this merged pull request, as someone said or because taking it back closes them. Also names the other changes that rest on the same guess.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
@@ -29570,6 +29796,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.update": { title: "Edit ticket", about: "Changes what a ticket says. Only what you send changes, and anyone with write access can do it while someone else holds the ticket.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text","title":"text","description":"text","type":"text","priority":"json","assignee":"text","labels":"texts","estimate":"json","start":"text","due":"text","project":"text","milestone":"text","cycle":"text","repositories":"texts","needs":"texts","fields":"json","criteria":"texts","proof":"text","clear":"texts"} },
   "tickets.who_can": { title: "Who can do it", about: "The agents that take tickets of this team, those that can do this one first, and what the others lack for it: something that it needs, or a repository that they cannot change.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
   "tickets.why": { title: "Why not ready", about: "What keeps a ticket from being started: what it waits on directly, and what is at the bottom of that.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
+  "tickets.wordings": { title: "What ticket asked for before", about: "Each time someone changed the title, description or acceptance criteria of a ticket, latest first: who, when, and what was different.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text","at":"json","before":"json"} },
   "trace.show": { title: "Trace", about: "How one thing came to be and what came of it: who asked, the tickets, the runs, the pull requests, the evidence, the merge, and where it was released and deployed.", query: true, destructive: false, needs: ["of"], fields: {"of":"text"} },
   "trouble.get": { title: "Agents in each other's way, one case", about: "What shows it, in order, with where to read each part, and what the agents spent since it began.", query: true, destructive: false, needs: ["trouble"], fields: {"trouble":"text"} },
   "trouble.heard": { title: "Say what you read of it", about: "Says that you read what a person settled, from `trouble.mine`, so that people see whom it reached. Answers with what is left. With MCP this happens by itself.", query: false, destructive: false, needs: ["troubles"], fields: {"troubles":"texts"} },
@@ -30000,6 +30227,7 @@ export const events: Record<string, string> = {
   "ticket.accepted": "A person said that a ticket's text can be relied on, although it came from outside.",
   "ticket.agent_keeps_on_no_more": "An agent no longer takes the next ticket of a team by itself.",
   "ticket.agents_keep_on": "A person let agents take the next ticket of a team by themselves until a time.",
+  "ticket.agreed": "A person said that a ticket asks for the right thing, after an agent had changed that.",
   "ticket.assigned": "A ticket was assigned to someone, or to no one.",
   "ticket.at_risk": "A ticket is close to missing a target of its team.",
   "ticket.blocker_cancelled": "Something a ticket waited on was cancelled and will not be done.",

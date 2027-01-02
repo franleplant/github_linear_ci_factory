@@ -72,6 +72,7 @@ pub fn others() -> Others {
         unasked: crate::home::unasked,
         left_over: crate::left_over::of,
         given_up: crate::left_over::given_up,
+        reworded: crate::left_over::reworded,
         answered,
         started_by,
         evidence: crate::evidence::lacks,

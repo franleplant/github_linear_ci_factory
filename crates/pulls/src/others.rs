@@ -150,6 +150,9 @@ pub struct Others {
     /// Whether what an agent's change is for was cancelled, and no person said since that they want it. Then only a
     /// person has it merged. The same for everyone who asks.
     pub given_up: fn(&View, &Pull) -> Result<bool, Fault>,
+    /// Which of its tickets an agent made ask for something else than a person had asked for, while no person agreed.
+    /// The same for everyone who asks.
+    pub reworded: fn(&View, &Pull) -> Result<Vec<String>, Fault>,
     /// Whether the agent that made it is not done yet, so that it may still say more.
     pub at_work: fn(&View, &Pull) -> Result<bool, Fault>,
     /// Changes that wait for a person whom nobody asked, made by agents that whoever looks answers for.
@@ -183,6 +186,7 @@ impl Default for Others {
             beside_unseen: |_, _| Ok(false),
             left_over: |_, _| Ok(None),
             given_up: |_, _| Ok(false),
+            reworded: |_, _| Ok(vec![]),
             at_work: |_, _| Ok(false),
             unasked: |_| Ok(vec![]),
             answered: |_, _| Ok(()),

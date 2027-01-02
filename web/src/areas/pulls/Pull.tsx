@@ -7,7 +7,7 @@ import type { OpName, Ops, PullRequest } from "../../api/ops.gen";
 import { list, plural, rich, t } from "../../text";
 import { CorrectionsAbout } from "../agents/Corrections";
 import { SpotCheck } from "../agents/SpotChecks";
-import { By, Act, Facts, FormButton, Loaded, Notice, ObjectPage, Reference, Section, Side, StatusMark, Tabs, Tag, TextField, Time, Who, holdsUp, useAreas, usePrefs } from "../../ui";
+import { By, Act, Facts, FormButton, Loaded, Notice, ObjectPage, Reference, RewordedTicket, Section, Side, StatusMark, Tabs, Tag, TextField, Time, Who, holdsUp, useAreas, usePrefs } from "../../ui";
 import { FailingTests } from "../evidence/Failing";
 import { BeforeApproving } from "../evidence/View";
 import { Moderate, Order } from "../moderation/parts";
@@ -475,6 +475,12 @@ export function OnePull() {
               (tab === "evidence" || (everything && tab !== "code")) && (
                 <>
                   <LeftOver detail={d} />
+                  {d.reworded?.tickets.map((x) => <RewordedTicket key={x} ticket={x} />)}
+                  {d.reworded?.unseen && (
+                    <StatusMark mark="warn" tone="wait">
+                      {t("An agent changed what a person had asked for in a ticket that you cannot see")}
+                    </StatusMark>
+                  )}
                   <Needs detail={d} me={me} />
                   <FailedUnasked detail={d} />
                   <FailsSince detail={d} />
