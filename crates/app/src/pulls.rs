@@ -358,6 +358,10 @@ fn count(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     agents::quality::note(tx, told)
 }
 
+fn hold_if_reworded(tx: &mut Tx, pull: u64) -> Result<(), Fault> {
+    let queued = queue::line::entry_of(tx, pull)?.map(|q| q.by);
+    ::pulls::life::hold_if_reworded(tx, pull, queued.as_ref())
+}
 fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     let pull = || e.data["pull"].as_u64().unwrap_or_default();
     match e.kind.as_str() {
@@ -374,6 +378,10 @@ fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
                 workflows::doors::over(tx, &p.subject(), why)?;
             }
             tell(tx, &p, (opened && p.state == State::Open).then_some(&by))?;
+            // It may close another ticket now.
+            if e.kind == "pull.edited" {
+                tx.as_system("whoever edits it need not be who has it merge", |tx| hold_if_reworded(tx, p.id))?;
+            }
             // Those that go into its branch build on it from now on, and wait for it.
             if e.kind == "pull.created" || (e.kind == "pull.moved" && e.data["from"] == "closed") {
                 for up in ::pulls::stack::above(tx, &p)? {
@@ -406,12 +414,20 @@ fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             }
             Ok(())
         }
-        // What a ticket asks for is claimed by the pull requests that close it.
-        "ticket.changed" if e.data["fields"].as_array().is_some_and(|f| f.contains(&json!("criteria"))) => {
+        // What a ticket asks for is claimed by the pull requests that close it, and has to be what a person wants.
+        "ticket.changed" | "ticket.agreed" => {
+            let has = |f: &str| e.data["fields"].as_array().is_some_and(|all| all.contains(&json!(f)));
+            let (agreed, claims) = (e.kind == "ticket.agreed", has("criteria"));
+            if !agreed && !tickets::ops::ASKS.iter().any(|f| has(f)) {
+                return Ok(());
+            }
             let ticket = e.data["ticket"].as_str().unwrap_or_default().to_owned();
             tx.as_system("who edits a ticket need not see its pull requests", |tx| {
                 for p in tx.by::<Known>("closes", &(ticket,), None, usize::MAX)?.items {
-                    if let Ok(id) = p.id.parse() {
+                    let Ok(id) = p.id.parse() else { continue };
+                    let waits = tx.get::<Pull>(&id)?.is_some_and(|p| p.state == State::Queued || p.auto.is_some());
+                    hold_if_reworded(tx, id)?;
+                    if claims || agreed || waits {
                         ::pulls::life::touched(tx, id)?;
                     }
                 }

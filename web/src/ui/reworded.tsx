@@ -84,7 +84,7 @@ export function Reworded(p: { ticket: string; of: RewordedByAgent; canWrite: boo
           <AskedChange of={p.of} />
           {p.canWrite && (
             <div className="actions">
-              <Act op="tickets.agree" input={{ ticket: p.ticket }} label={t("Keep the change")} />
+              <Act op="tickets.agree" input={{ ticket: p.ticket, version: p.of.version }} label={t("Keep the change")} />
               <Act op="tickets.update" input={back} label={t("Put it back")} icon={RotateCcw} />
             </div>
           )}

@@ -1597,7 +1597,7 @@ limits = "Four hold tickets instead of one, at a steady pace. That four finish f
 
 [[claim]]
 supports = ["TKT-1", "NAV-15"]
-claim = "A ticket keeps what it asked for before each change. If an agent takes away or rewrites something that a person had asked for, that person is asked, and has their words back or agrees. Changes of a person to another part do not hide it, and what an agent only added asks nobody."
+claim = "A ticket keeps what it asked for before each change. If an agent or a program takes away or rewrites something that a person had asked for, that person is asked, and has their words back or agrees. Changes of a person to another part do not hide it, and what an agent only added asks nobody."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/wording.rs"
@@ -1621,3 +1621,30 @@ covers = "code"
 file = "web/e2e/asked-for-something-else.spec.ts"
 check = "a person has back what an agent made of their ticket"
 limits = "One story in one browser, with agents that work elsewhere."
+
+[[claim]]
+supports = ["TKT-1", "NAV-15"]
+claim = "A program that acts for a person does not speak for them: what it takes away from a ticket is asked about, and so is what an agent took away before. Nobody agrees to words that were changed after they read them."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/wording.rs"
+check = "a_program_of_a_person_does_not_speak_for_them_and_nobody_agrees_to_what_they_did_not_read"
+limits = "One story. A program that wrote a ticket for a person may rewrite its own words without a question. The need in the inbox is shown, but no message is sent for what one's own program did. A program that acts for a person merges as that person."
+
+[[claim]]
+supports = ["NAV-15", "FAC-25"]
+claim = "If an agent had a change merge once it is ready, and what a person had asked for in its ticket is rewritten before that, it does not merge until somebody asks for it again after a person agreed. What a person had merge goes on."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/wording.rs"
+check = "what_an_agent_had_merge_later_waits_if_the_ticket_is_rewritten_meanwhile"
+limits = "One pull request that waits for another. Merging by a policy goes through the same question and is not tried here."
+
+[[claim]]
+supports = ["NAV-15", "MQ-14"]
+claim = "A change that an agent put into the merge queue leaves it if what a person had asked for in its ticket is rewritten. One that a person queued stays."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/wording.rs"
+check = "what_an_agent_queued_leaves_the_queue_if_the_ticket_is_rewritten"
+limits = "One pull request alone in the queue. What builds on it in the same queue is not tried here."

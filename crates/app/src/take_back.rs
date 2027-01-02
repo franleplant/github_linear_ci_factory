@@ -1,9 +1,11 @@
 //! What one agent made and changed, and taking it back. See `fleet::take_back`.
 
+use crate::objects::Product;
 use ::fleet::take_back::{How, MOST, Thing, Things, TookBack, Undoing};
 use ::pulls::Pull;
 use ::pulls::comments::SayIn;
 use ::pulls::revert::{self, Back};
+use chat::messages;
 use kernel::*;
 use std::collections::{BTreeMap, BTreeSet};
 use tickets::documents::{self, Doc};
@@ -270,7 +272,11 @@ fn undo(tx: &mut Tx, agent: &Member, things: &[Thing], reason: &str, since: u64)
                         criteria: Some(was.criteria),
                         ..Default::default()
                     };
+                    let conversation = x.subject();
                     ops::update(tx, ops::UpdateIn { ticket: id, title: Some(was.title), set, clear: vec![] })?;
+                    let new = messages::New { text: reason, ..Default::default() };
+                    let who = tx.actor().clone();
+                    messages::post::<Product>(tx, &who, &conversation, new)?;
                 }
             }
             How::GoBack => {

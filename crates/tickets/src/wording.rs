@@ -271,14 +271,16 @@ fn cut(s: &str) -> String {
     if s.chars().count() > MOST { s.chars().take(MOST).chain(['…']).collect() } else { s }
 }
 
-/// What agents made of what a person had asked for, as long as no person agreed.
+/// What agents and programs made of what a person had asked for, as long as no person agreed.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "RewordedByAgent")]
 pub struct Reworded {
-    /// The agents, the last one first.
+    /// The agents and programs, the last one first.
     pub by: Vec<Author>,
     /// When it was last changed.
     pub at: u64,
+    /// Which version of its words this is about. tickets.agree asks for it.
+    pub version: u64,
     /// The people whose words these were.
     pub whose: Vec<String>,
     #[serde(flatten)]
@@ -289,50 +291,71 @@ fn is_agent(v: &View, member: &str) -> Result<bool, Fault> {
         Ok(v.get::<Member>(&member.to_owned())?.is_some_and(|m| m.is_agent()))
     })
 }
+/// Themselves, and not a program that acts for them.
+fn in_person(v: &View, by: &Author) -> Result<bool, Fault> {
+    Ok(by.run.is_none() && by.client.is_none() && !is_agent(v, &by.member)?)
+}
+/// Each time someone changes what it asks for, this is another number.
+fn version(t: &Ticket) -> u64 {
+    ASKS.iter().filter_map(|f| t.changed.get(*f)).copied().max().unwrap_or(t.created_seq)
+}
+/// Whose wish a part is, who wrote it, and who made something else of it since.
+struct Voice {
+    of: Author,
+    /// `None` if only agents ever said this.
+    whose: Option<String>,
+    since: Vec<(u64, Author)>,
+}
 /// Each part is compared with what a person last made of it, so an agent's change to one part is not hidden by a
-/// person's change to another. What only agents wrote is nobody's wish that could be lost.
+/// person's change to another. What only agents wrote is nobody's wish that could be lost. A program that writes for
+/// a person and then corrects itself takes nothing away from them.
 pub fn reworded(v: &View, t: &Ticket) -> Result<Option<Reworded>, Fault> {
     if !ASKS.iter().any(|f| t.changed.get(*f).is_some_and(|s| *s > t.created_seq)) {
         return Ok(None);
     }
-    let agreed = t.agreed.as_ref();
     let now = Words::of(t);
-    let (mut was, mut after) = (now.clone(), now.clone());
-    let (mut by, mut at): (Vec<Author>, u64) = (Vec::new(), 0);
-    let mut whose: [Option<String>; 3] = [None, None, None];
-    let all = v.list::<Wording>(&(&t.id,), None, LOOK)?.items;
-    for w in all.iter().take_while(|w| agreed.is_none_or(|a| w.n > a.n)) {
-        let agent = is_agent(v, &w.by.member)?;
-        for n in (0..3).filter(|n| w.was.part(*n) != after.part(*n)) {
-            if whose[n].is_some() {
+    let agreed = t.agreed.as_ref();
+    let mut all = v.list::<Wording>(&(&t.id,), None, LOOK)?.items;
+    all.retain(|w| agreed.is_none_or(|a| w.n > a.n));
+    all.reverse();
+    let Some(first) = all.first() else { return Ok(None) };
+    let (mut was, mut before) = (first.was.clone(), first.was.clone());
+    // What is not known any more is from whoever agreed last, or whoever made the ticket.
+    let of = agreed.map_or(&t.created_by, |a| &a.by);
+    let whose = (!is_agent(v, &of.member)?).then(|| of.member.clone());
+    let mut voices = [(); 3].map(|()| Voice { of: of.clone(), whose: whose.clone(), since: vec![] });
+    for (k, w) in all.iter().enumerate() {
+        let after = all.get(k + 1).map_or(&now, |next| &next.was);
+        let themselves = in_person(v, &w.by)?;
+        for (n, voice) in voices.iter_mut().enumerate() {
+            if before.part(n) == after.part(n) {
                 continue;
             }
-            if agent {
-                was.take(n, &w.was);
-                at = at.max(w.last);
-                if !by.iter().any(|b| b.member == w.by.member) {
-                    by.push(w.by.clone());
-                }
+            if themselves || voice.whose.is_none() || voice.of == w.by && voice.since.is_empty() {
+                let whose = if themselves { Some(w.by.member.clone()) } else { voice.whose.take() };
+                was.take(n, after);
+                *voice = Voice { of: w.by.clone(), whose, since: vec![] };
             } else {
-                whose[n] = Some(w.by.member.clone());
+                voice.since.push((w.last, w.by.clone()));
             }
         }
-        after = w.was.clone();
-    }
-    // The rest is from whoever agreed last, or whoever made the ticket.
-    let first = agreed.map_or(&t.created_by.member, |a| &a.by.member);
-    let by_agent = is_agent(v, first)?;
-    for (n, whose) in whose.iter_mut().enumerate().filter(|(_, w)| w.is_none()) {
-        if by_agent {
-            was.take(n, &now);
-        } else {
-            *whose = Some(first.clone());
-        }
+        before.clone_from(after);
     }
     let Some(difference) = Difference::between(&was, &now) else { return Ok(None) };
-    let differs = (0..3).filter(|n| was.part(*n) != now.part(*n));
-    let whose: BTreeSet<String> = differs.filter_map(|n| whose[n].clone()).collect();
-    Ok(Some(Reworded { by, at, whose: whose.into_iter().collect(), difference }))
+    let (mut whose, mut since) = (BTreeSet::new(), Vec::new());
+    for (_, voice) in voices.into_iter().enumerate().filter(|(n, _)| was.part(*n) != now.part(*n)) {
+        whose.extend(voice.whose);
+        since.extend(voice.since);
+    }
+    since.sort_by_key(|(at, _)| u64::MAX - at);
+    let at = since.first().map_or(0, |(at, _)| *at);
+    let mut by: Vec<Author> = Vec::new();
+    for (_, one) in since {
+        if !by.iter().any(|b| (&b.member, &b.client) == (&one.member, &one.client)) {
+            by.push(one);
+        }
+    }
+    Ok(Some(Reworded { by, at, version: version(t), whose: whose.into_iter().collect(), difference }))
 }
 /// What it asked for before this member changed it since a time. Nothing in it if somebody else changed it meanwhile.
 pub fn before(v: &View, t: &Ticket, member: &str, since: u64) -> Result<Option<Option<Words>>, Fault> {
@@ -351,17 +374,24 @@ pub fn before(v: &View, t: &Ticket, member: &str, since: u64) -> Result<Option<O
     Ok(first.filter(|w| *w != Words::of(t)).map(|w| (!mixed).then_some(w)))
 }
 
-operation!(Agree: AgreeIn => Ticket, "tickets.agree", "Say what it asks for is right", "An agent changed what a person had asked for in this ticket, and you say that it is right as it is now. To have something back instead, write it again with tickets.update. Only a person with write access does this.", NEEDS_PERSON);
+operation!(Agree: AgreeIn => Ticket, "tickets.agree", "Say what it asks for is right", "An agent or a program changed what a person had asked for in this ticket, and you say that it is right as it is now. To have something back instead, write it again with tickets.update. Only a person with write access does this.", NEEDS_PERSON);
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "AgreeToTicketIn")]
 pub struct AgreeIn {
     pub ticket: String,
+    /// What you read, from `reworded` of tickets.get. Refused if it was changed again since.
+    pub version: u64,
 }
 impl Command for Agree {
     fn run(tx: &mut Tx, i: AgreeIn) -> Result<Ticket, Fault> {
         let mut t = load(tx, &i.ticket)?;
         tx.require(&t.scope(), Level::Write)?;
         let me = tx.actor().clone();
+        if version(&t) != i.version {
+            return Err(Fault::conflict(
+                "It was changed again since you looked. Read what it says now, and agree to that.",
+            ));
+        }
         if reworded(tx, &t)?.is_none() {
             return Ok(t);
         }

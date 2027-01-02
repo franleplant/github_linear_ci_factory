@@ -537,11 +537,12 @@ fn with_rest(v: &View, me: &str, asked: &BTreeSet<String>) -> Result<Vec<Need>, 
     Ok(needs)
 }
 
-/// Tickets in which an agent changed what this person had asked for. Whoever builds it goes by what it says now.
+/// Tickets in which an agent or a program changed what this person had asked for. Whoever builds it goes by what it says now.
 fn reworded(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
     let mut needs = Vec::new();
     for (t, r) in tickets::wording::asked_back(v, me, MOST)? {
-        let (mut agree, mut back) = (action("tickets.agree", json!({ "ticket": t.id })), r.difference.back());
+        let (mut agree, mut back) =
+            (action("tickets.agree", json!({ "ticket": t.id, "version": r.version })), r.difference.back());
         agree.label = Some("Keep the change".into());
         back["ticket"] = json!(t.id);
         let back = Action { label: Some("Put mine back".into()), ..action("tickets.update", back) };
@@ -551,7 +552,7 @@ fn reworded(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             title: Some(t.title.clone()),
             place: t.scope(),
             kind: NeedKind::Look,
-            what: "An agent changed what you asked for here.".into(),
+            what: "An agent or a program changed what you asked for here.".into(),
             said: Some(r.difference.in_short()).filter(|s| !s.is_empty()),
             said_by: r.by.first().cloned(),
             part_of: part_of(v, std::slice::from_ref(&t.id))?

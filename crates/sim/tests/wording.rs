@@ -52,10 +52,15 @@ impl Story {
         let boss = self.boss.clone();
         self.ok(&boss, "tickets.get", json!({ "ticket": t }))["reworded"].clone()
     }
+    fn agree(&mut self, who: &Actor, t: &str) {
+        let version = self.reworded(t)["version"].clone();
+        let who = Actor { in_person: true, ..who.clone() };
+        self.ok(&who, "tickets.agree", json!({ "ticket": t, "version": version }));
+    }
     fn asked(&mut self, who: &Actor) -> Vec<Value> {
         let home = self.ok(who, "home.show", json!({}));
         let all = home["needs"].as_array().unwrap_or_else(|| panic!("{home:#}"));
-        all.iter().filter(|n| n["what"] == "An agent changed what you asked for here.").cloned().collect()
+        all.iter().filter(|n| n["what"] == "An agent or a program changed what you asked for here.").cloned().collect()
     }
 }
 fn less(t: &str) -> Value {
@@ -101,7 +106,7 @@ fn whoever_asked_hears_what_an_agent_made_of_it_and_has_it_back_or_agrees() {
     assert_eq!(s.reworded(&t)["whose"], json!([ana.member]));
     // A program that she lets act for her cannot agree either.
     for who in [&bot, &Actor { client: Some("program".into()), ..ana.clone() }] {
-        let said = why(s.l.ask(who, "tickets.agree", json!({ "ticket": t })));
+        let said = why(s.l.ask(who, "tickets.agree", json!({ "ticket": t, "version": 1 })));
         assert!(said.contains("A person has to confirm this"), "{said}");
     }
     // Whoever begins on it reads what the person had written.
@@ -120,7 +125,7 @@ fn whoever_asked_hears_what_an_agent_made_of_it_and_has_it_back_or_agrees() {
     // It is changed again, and this time she agrees. What comes later is asked again.
     s.ok(&bot, "tickets.update", less(&t));
     assert_eq!(s.asked(&ana).len(), 1);
-    s.ok(&Actor { in_person: true, ..ana.clone() }, "tickets.agree", json!({ "ticket": t }));
+    s.agree(&ana, &t);
     assert_eq!(s.reworded(&t), Value::Null);
     assert!(s.asked(&ana).is_empty());
     s.ok(&bot, "tickets.update", json!({ "ticket": t, "criteria": ["On the same day"] }));
@@ -152,14 +157,108 @@ fn a_change_for_what_an_agent_made_of_a_wish_waits_for_a_person() {
     follow(&s.l);
     s.ok(&bot, "pulls.edit", json!({ "pull": 1, "closes": [t] }));
     let merge = json!({ "pull": 1, "head": head });
-    assert!(why(s.l.ask(&bot, "pulls.merge", merge.clone())).contains("An agent changed what a person had asked for"));
+    assert!(
+        why(s.l.ask(&bot, "pulls.merge", merge.clone()))
+            .contains("An agent or a program changed what a person had asked for")
+    );
     assert_eq!(s.ok(&boss, "pulls.get", json!({ "pull": 1 }))["reworded"], json!({ "tickets": [t] }));
     // Whoever cannot see the ticket is told that there is one.
     let ada = s.l.ada.clone();
     let hers = s.ok(&ada, "pulls.get", json!({ "pull": 1 }))["reworded"].clone();
     assert!(hers == json!({ "tickets": [t] }) || hers == json!({ "tickets": [], "unseen": true }), "{hers}");
 
-    s.ok(&Actor { in_person: true, ..ana.clone() }, "tickets.agree", json!({ "ticket": t }));
+    s.agree(&ana, &t);
     assert_eq!(s.ok(&boss, "pulls.get", json!({ "pull": 1 }))["reworded"], Value::Null);
     s.ok(&bot, "pulls.merge", merge);
+}
+
+#[test]
+fn a_program_of_a_person_does_not_speak_for_them_and_nobody_agrees_to_what_they_did_not_read() {
+    let mut s = Story::new();
+    let (ana, bot) = (s.ana.clone(), s.bot.clone());
+    let program = Actor { client: Some("program".into()), ..Actor::member(&ana.member, "api") };
+    let t = s.refunds();
+    s.ok(&program, "tickets.update", less(&t));
+    let r = s.reworded(&t);
+    assert_eq!((&r["whose"], &r["by"][0]["client"]), (&json!([ana.member]), &json!("program")));
+    assert_eq!(s.asked(&ana).len(), 1);
+
+    // It changes again between reading and agreeing.
+    s.ok(&bot, "tickets.update", json!({ "ticket": t, "criteria": ["Any time"] }));
+    let in_person = Actor { in_person: true, ..ana.clone() };
+    let late = s.l.ask(&in_person, "tickets.agree", json!({ "ticket": t, "version": r["version"] }));
+    assert!(why(late).contains("changed again since you looked"));
+    assert_eq!(s.asked(&ana).len(), 1);
+
+    // What the program writes now does not settle what was taken away.
+    s.ok(&program, "tickets.update", json!({ "ticket": t, "description": "Any amount, any time.", "criteria": [] }));
+    let r = s.reworded(&t);
+    assert_eq!(r["criteria"][0], json!({ "fate": "removed", "text": "Up to 50 euros without asking" }));
+    assert_eq!(r["by"].as_array().unwrap().len(), 2);
+    s.agree(&ana, &t);
+    assert!(s.asked(&ana).is_empty());
+
+    // A program that wrote the ticket for her corrects itself, and an agent that does the same is asked about.
+    let new = json!({ "team": "crew", "title": "Flour", "description": "Ten bags.", "unrelated": true });
+    let own = s.ok(&program, "tickets.create", new)["id"].as_str().unwrap().to_owned();
+    s.ok(&program, "tickets.update", json!({ "ticket": own, "description": "Two bags." }));
+    assert_eq!(s.reworded(&own), Value::Null);
+    s.ok(&bot, "tickets.update", json!({ "ticket": own, "description": "No bags." }));
+    let gone = s.reworded(&own)["description"].clone();
+    assert!(
+        gone.as_array().unwrap().iter().any(|x| x["fate"] == "removed" && x["text"].as_str().unwrap().contains("Two"))
+    );
+}
+
+/// Merging was turned on, and the ticket is changed before it happens.
+fn rewritten_while_it_waits(who: fn(&Story) -> Actor) -> (Story, String, Value) {
+    let mut s = Story::new();
+    let (boss, bot, who) = (s.boss.clone(), s.bot.clone(), who(&s));
+    s.l.push(&boss, "main", &[], &[("a", "one\n"), ("b", "one\n")]);
+    let t = s.refunds();
+    let at = s.l.tip("main").unwrap();
+    let head = s.l.push(&bot, "pr-1", &[at], &[("a", "two\n"), ("b", "one\n")]);
+    let other = s.l.push(&boss, "pr-2", &[at], &[("a", "one\n"), ("b", "two\n")]);
+    follow(&s.l);
+    s.ok(&bot, "pulls.edit", json!({ "pull": 1, "closes": [t], "after": [2] }));
+    s.ok(&who, "pulls.auto_merge", json!({ "pull": 1, "on": true }));
+    s.ok(&bot, "tickets.update", less(&t));
+    s.ok(&boss, "pulls.merge", json!({ "pull": 2, "head": other }));
+    (s, t, json!({ "pull": 1, "head": head }))
+}
+#[test]
+fn what_an_agent_had_merge_later_waits_if_the_ticket_is_rewritten_meanwhile() {
+    let (mut s, t, _) = rewritten_while_it_waits(|s| s.bot.clone());
+    let (boss, ana, bot) = (s.boss.clone(), s.ana.clone(), s.bot.clone());
+    let pull = s.ok(&boss, "pulls.get", json!({ "pull": 1 }));
+    assert_eq!((&pull["pull"]["state"], &pull["pull"]["auto"]), (&json!("open"), &Value::Null), "{pull:#}");
+    let on = json!({ "pull": 1, "on": true });
+    assert!(why(s.l.ask(&bot, "pulls.auto_merge", on.clone())).contains("no person agreed yet"));
+    s.agree(&ana, &t);
+    s.ok(&bot, "pulls.auto_merge", on);
+    assert_eq!(s.ok(&boss, "pulls.get", json!({ "pull": 1 }))["pull"]["state"], "merged");
+
+    // What a person had merge later goes on.
+    let (mut s, ..) = rewritten_while_it_waits(|s| s.boss.clone());
+    assert_eq!(s.ok(&boss, "pulls.get", json!({ "pull": 1 }))["pull"]["state"], "merged");
+}
+#[test]
+fn what_an_agent_queued_leaves_the_queue_if_the_ticket_is_rewritten() {
+    for (by_bot, state) in [(true, "open"), (false, "queued")] {
+        let mut s = Story::new();
+        let (boss, bot) = (s.boss.clone(), s.bot.clone());
+        s.l.push(&boss, "main", &[], &[("a", "one\n")]);
+        let rule = json!({ "pattern": "main", "queue": true, "checks": ["test"], "approvals": 0 });
+        let set = json!({ "repo": s.l.repo, "rule": rule, "reason": "We agreed on it." });
+        s.ok(&boss, "code.set_rule", set);
+        let t = s.refunds();
+        let at = s.l.tip("main").unwrap();
+        let head = s.l.push(&bot, "pr-1", &[at], &[("a", "two\n")]);
+        follow(&s.l);
+        s.ok(&bot, "pulls.edit", json!({ "pull": 1, "closes": [t] }));
+        let who = if by_bot { &bot } else { &boss };
+        s.ok(who, "queue.add", json!({ "pull": 1, "head": head }));
+        s.ok(&bot, "tickets.update", less(&t));
+        assert_eq!(s.ok(&boss, "pulls.get", json!({ "pull": 1 }))["pull"]["state"], state);
+    }
 }

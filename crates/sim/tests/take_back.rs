@@ -145,6 +145,8 @@ fn a_person_takes_back_in_one_step_what_an_agent_did_since_a_time() {
     assert_eq!(category(l, &bills), "cancelled");
     assert!(!["cancelled", "done"].contains(&category(l, &vegan).as_str()));
     let again = l.ask(&boss, "tickets.get", json!({ "ticket": door })).unwrap();
+    let said = l.ask(&boss, "chat.read", json!({ "conversation": about("ticket", &door) })).unwrap();
+    assert!(said.to_string().contains("We do not sell in dollars."), "{said:#}");
     assert_eq!((&again["ticket"]["title"], &again["reworded"]), (&json!("Hours on the door"), &Value::Null));
     let text = l.ask(&boss, "documents.get", json!({ "document": prices })).unwrap().to_string();
     assert!(text.contains("two euros") && !text.contains("2.20"), "{text}");
