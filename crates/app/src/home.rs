@@ -2769,8 +2769,15 @@ fn had(v: &View, agent: &str, ran_out: Vec<Ticket>, holds: &[Ticket]) -> Result<
     let closed = v.by::<Ticket>("assignee", &(agent, true), None, 1)?.items.into_iter().filter_map(|t| t.closed_at);
     let heard = here.map(|h| h.at).into_iter().chain(heard_from(v, agent)?).chain(held).chain(closed);
     let heard = heard.chain(all.iter().map(|(_, h)| h.heard)).max().unwrap_or_default();
+    // What it said there later was still about this, and not a sign that it does something else.
+    const MEANWHILE: u64 = 10 * 60 * 1000;
+    let word = v.by::<Message>("by", &(agent,), None, 1)?.items.pop();
+    let until = |t: &Ticket, h: &Had| {
+        let said = word.as_ref().filter(|m| m.conversation == t.subject()).map(|m| m.at.saturating_add(MEANWHILE));
+        h.ended.max(said.unwrap_or_default())
+    };
     let mut out = Vec::new();
-    for (t, _) in all.into_iter().filter(|(_, h)| heard <= h.ended) {
+    for (t, _) in all.iter().filter(|(t, h)| heard <= until(t, h)).cloned() {
         let note = v.list::<Note>(&(&t.id,), None, 1)?.items.pop().filter(|n| n.author.member == agent);
         let noted = note.map(|n| n.findings).filter(|x| !x.trim().is_empty()).map(|x| excerpt(&x, BEGINNING));
         let goal = goal(&part_of(v, std::slice::from_ref(&t.id))?);

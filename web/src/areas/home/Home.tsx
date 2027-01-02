@@ -645,8 +645,11 @@ function Agents(p: { home: Screen }) {
   const rests = (a: AgentNow) => a.work.length > 0 && a.work.every((w) => w.rests);
   const more = working.filter(rests).length;
   const waiting = working.filter((a) => !goes(a) && !rests(a) && !a.work.some((w) => w.stuck && (w.waits_for ?? []).length === 0) && a.work.some((w) => (w.waits_for ?? []).length > 0)).length;
+  // Work that nobody does any more looks like work otherwise.
+  const silent = working.filter((a) => !goes(a) && !rests(a) && a.work.some((w) => !w.stuck && w.quiet_since != null) && !a.work.some((w) => w.stuck || (w.waits_for ?? []).length > 0)).length;
   const note = list(
     [
+      silent > 0 && plural(silent, { one: "{n} not heard from for hours", other: "{n} not heard from for hours" }),
       stuck > 0 && plural(stuck, { one: "{n} is stuck", other: "{n} are stuck" }),
       going > 0 && plural(going, { one: "{n} at work", other: "{n} at work" }),
       waiting > 0 && plural(waiting, { one: "{n} waits for someone", other: "{n} wait for someone" }),

@@ -172,17 +172,21 @@ fn an_agent_that_dropped_its_ticket_without_a_word_is_not_without_work() {
     let first = free()["teams"][0]["look_first"][0].clone();
     assert_eq!((&first["ticket"], &first["had"]["holder"]), (&t, &json!(scout.member)), "{first}");
     o.ok(&o.boss, "tickets.update", json!({ "ticket": other_ticket, "assignee": Value::Null }));
+    let before = || o.ok(&o.boss, "tickets.before_giving", json!({ "ticket": t }))["had"]["holder"].clone();
+    assert_eq!(before(), json!(scout.member), "whoever gives it alone hears the same");
     o.later(2 * 60 * MINUTE);
+    assert_eq!(before(), Value::Null);
     assert_eq!((&o.one(&o.boss, "Scout")["state"], &work()["quiet_since"]), (&json!("silent"), &json!(took)));
     let had = o.ok(&o.boss, "tickets.get", json!({ "ticket": t }))["ticket"]["had"].clone();
     assert_eq!((&had["holder"], &had["heard"]), (&json!(scout.member), &json!(took)));
 
-    // Anything that it does shows that it goes on with something else.
-    o.ok(
-        &scout,
-        "chat.post",
-        json!({ "conversation": format!("ticket:{}", t.as_str().unwrap()), "text": "I am back" }),
-    );
+    // What it says there is still about this ticket. Anything else shows that it goes on with something else.
+    let on = |ticket: &Value| format!("ticket:{}", ticket.as_str().unwrap());
+    o.ok(&scout, "chat.post", json!({ "conversation": on(&t), "text": "Halfway" }));
+    let said = o.now.get();
+    o.later(2 * 60 * MINUTE);
+    assert_eq!((&o.one(&o.boss, "Scout")["state"], &work()["quiet_since"]), (&json!("silent"), &json!(said)));
+    o.ok(&scout, "chat.post", json!({ "conversation": on(&other_ticket), "text": "I am back" }));
     o.later(11 * MINUTE);
     assert_eq!(o.one(&o.boss, "Scout")["state"], "idle");
     assert_eq!(free()["agents"], 2);
