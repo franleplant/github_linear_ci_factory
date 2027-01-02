@@ -821,6 +821,8 @@ Checks, deployments, and agent automations are all workflows. This section cover
 - **MCP-3 Exceptions.** Only these have no MCP counterpart: entering or enrolling personal sign-in credentials, viewing the value of a newly created token, and confirmations that ACC-13 or policy reserves for a person. For each, MCP says what is needed and gives a link for the person.
 - **MCP-4 Show me the call.** On any view or action, a person can copy the matching MCP request or command line command.
 - **MCP-5 Agent work appears on screen.** Anything done through MCP is visible in the interface as it happens, with its author and route.
+  - The page of what happened has one line for each piece of work: a ticket, the pull request that closes it, and questions about either. The line says the last that happened and opens to the rest. An agent that gave a ticket back, or was not heard from, is named. The same can be read through MCP, with what belongs to what.
+    - A pull request that closes several tickets has a line of its own, and so has one whose ticket the reader cannot see. That there is such a ticket is not said. Pushes stay with their repository, and a change that takes another one back is not joined to it.
 - **MCP-6 Sign in.** An MCP client connects by the standard authorization flow. The person sees what it asks for, can grant less, and can revoke it later. Organizations can restrict which clients may connect.
 - **MCP-7 Fit for models.** Tools have clear names and descriptions. Related tools can be loaded in groups, so that a client need not take all of them. Results are compact by default, state when they are cut short, and say how to get more.
 - **MCP-8 Useful errors.** Errors say what was wrong, whether trying again can help, and what to do instead.
