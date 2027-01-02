@@ -356,8 +356,15 @@ fn outside(v: &View, project: &str, t: &Ticket) -> Result<Vec<String>, Fault> {
 pub struct HeardFrom(pub fn(&View, &str) -> Result<Option<u64>, Fault>);
 /// Whether an agent stopped at it, or had it until nothing more was heard, and nobody went on with it since.
 pub fn agent_stopped(v: &View, t: &Ticket) -> Result<bool, Fault> {
+    Ok(stopped_by(v, t)?.is_some())
+}
+/// Which agent that was.
+pub fn stopped_by(v: &View, t: &Ticket) -> Result<Option<String>, Fault> {
     let holder = t.stopped().map(|h| v.get::<Member>(&h.holder)).transpose()?.flatten();
-    Ok(holder.is_some_and(|m| m.is_agent()) || given::of(v, &t.id)?.is_some_and(|g| g.still_waits(t)))
+    match holder.filter(Member::is_agent) {
+        Some(m) => Ok(Some(m.id)),
+        None => Ok(given::of(v, &t.id)?.filter(|g| g.still_waits(t)).map(|g| g.agent)),
+    }
 }
 /// Says when a member wrote about a ticket, if that is the last that they wrote anywhere. `crates/app` fills it in.
 pub struct SaidOn(pub fn(&View, &str, &str) -> Result<Option<u64>, Fault>);

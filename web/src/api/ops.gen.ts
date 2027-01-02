@@ -3757,6 +3757,8 @@ export type FreeTeam = {
   ready: (Brief)[];
   /** Which of these goes to which agent, so that each gets one that it can do. */
   gives?: (TicketForAgent)[];
+  /** Those of `gives` that an agent stopped at before, with that agent. Another one gets it where there is one. */
+  stopped?: (TicketForAgent)[];
   /** Those of `gives` that a person should look at before an agent begins. */
   look_first?: (LookFirst)[];
   /** Tickets that are ready and that no agent of the team can do, with what is missing. At most 20. */
@@ -26604,6 +26606,8 @@ export interface Ops {
   "tickets.free_agents": { input: {
   /** Only this agent. */
   agent?: string | null;
+  /** Only for the tickets of this project. Then only teams are listed in which one of them is ready, and with them tickets that an agent was given and stopped at. Agents that could do none of them are left out. */
+  project?: string | null;
 }; output: {
   /** How many agents have nothing left to do that you can see. Paused ones are left out. */
   agents: number;
@@ -26724,7 +26728,7 @@ export interface Ops {
   to: (TicketForAgent)[];
 }; output: {
   given: (TicketForAgent)[];
-  /** Tickets that someone took, that were closed, or that were assigned to someone else before this. */
+  /** Tickets that someone took, that were closed, or that were assigned to someone else before this. What was given to an agent that stopped at it goes to the new one. */
   left: (string)[];
 } };
   /** What a repository tells whoever works in it, in full. */
@@ -29878,7 +29882,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.create": { title: "New ticket", about: "Creates a ticket in a team, ready to start unless you put it in the backlog. From someone without write access it waits in triage. While you hold another ticket, the new one is linked to it as found along the way.", query: false, destructive: false, needs: ["team","title"], fields: {"team":"text","title":"text","description":"text","type":"text","priority":"json","assignee":"text","labels":"texts","estimate":"json","start":"text","due":"text","project":"text","milestone":"text","cycle":"text","repositories":"texts","needs":"texts","fields":"json","criteria":"texts","proof":"text","backlog":"flag","blocked_by":"texts","parent":"text","found_while":"text","unrelated":"flag","temporary_hours":"json"} },
   "tickets.finish": { title: "Finish", about: "Marks a ticket you hold as done, or one that an agent says it is done with. Refused while something is missing, unless you manage the team and say why it is done anyway.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text","epoch":"json","anyway":"text"} },
   "tickets.flagged": { title: "Needs someone now", about: "Tickets that are about to miss a target of the team or already did, and those whose pull request has waited on others for too long. The most pressing first.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
-  "tickets.free_agents": { title: "Agents without work", about: "Agents that have nothing left to do, or whose work only waits for someone to look at it, by team, and why: tickets are ready and nobody took them, the rest waits on something, nothing is planned, or nothing is left. It lists what they could start now, and what has to be done first. Give them tickets with `tickets.give_out`, after a look at those in `look_first`, or let them go on by themselves until a time with `tickets.keep_on`.", query: true, destructive: false, needs: [], fields: {"agent":"text"} },
+  "tickets.free_agents": { title: "Agents without work", about: "Agents that have nothing left to do, or whose work only waits for someone to look at it, by team, and why: tickets are ready and nobody took them, the rest waits on something, nothing is planned, or nothing is left. It lists what they could start now, and what has to be done first. Give them tickets with `tickets.give_out`, after a look at those in `look_first`, or let them go on by themselves until a time with `tickets.keep_on`.", query: true, destructive: false, needs: [], fields: {"agent":"text","project":"text"} },
   "tickets.get": { title: "Ticket", about: "One ticket with what it waits on, what waits on it, its parts, its pull requests, and where the work stands.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text","full":"flag"} },
   "tickets.give": { title: "Give to an agent", about: "Assigns a ticket to an agent, which starts on it by itself: at once, or as soon as nothing holds the ticket up. An agent that runs elsewhere is told that it has the ticket. Give it again to have the agent start once more, and say in `why` what was missing. If you gave it out, or manage the team, you can also give it to another agent than the one that holds it: that one stops, and what it wrote down and pushed stays.", query: false, destructive: false, needs: ["ticket","agent"], fields: {"ticket":"text","agent":"text","more":"texts","why":"text"} },
   "tickets.give_out": { title: "Give out tickets", about: "Assigns several tickets to agents in one step, each to the one you name, which starts on it by itself. An agent that runs elsewhere is told that it has the ticket. What someone else took meanwhile is left as it is.", query: false, destructive: false, needs: ["to"], fields: {"to":"json"} },

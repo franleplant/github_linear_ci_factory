@@ -20,6 +20,8 @@ test("the page of a goal says who can go on with it, and keeps a long list of ti
   const about = `ticket:${tickets[0]}`;
   await cutter.use("decisions_ask", { conversation: about, about: [about], question: "Round or square?", options: [{ label: "Round" }, { label: "Square" }], ask: [person.id] });
 
+  const polisher = await Agent.join(request, "Garnet polisher", "garnet-yard");
+
   const context = await browser.newContext({ baseURL: process.env.E2E_URL! });
   await context.addCookies(person.cookies);
   const page = await context.newPage();
@@ -35,6 +37,20 @@ test("the page of a goal says who can go on with it, and keeps a long list of ti
   await expect(list).toBeHidden();
   await page.getByText("2 in progress and 5 not started").click();
   await expect(list.getByRole("link", { name: "Invite the guild" })).toBeVisible();
+
+  // Whoever is free gets one of them in one step. The others have theirs.
+  await page.getByRole("button", { name: "Give out tickets" }).click();
+  const giving = page.getByRole("dialog", { name: "Give out tickets" });
+  await expect(giving.getByRole("listitem")).toHaveCount(1);
+  await expect(giving.getByRole("listitem")).toContainText("Garnet polisher");
+  await expect(giving.getByText("4 more tickets stay as they are")).toBeVisible();
+  await expect(giving.getByText("Then go on with the next ones")).toHaveCount(0);
+  await giving.getByRole("button", { name: "Give out", exact: true }).click();
+  await expect(page.getByText("1 ticket given out")).toBeVisible();
+  const all = await boss.use("projects_tickets", { project: goal });
+  expect(all.filter((x: { assignee: string | null }) => x.assignee === polisher.id)).toHaveLength(1);
+  // Nobody is free any more.
+  await expect(page.getByRole("button", { name: "Give out tickets" })).toHaveCount(0);
 
   // Nothing was said or written down yet, which is no part of the page. The way to do it is.
   await expect(page.getByRole("heading", { name: "Updates" })).toHaveCount(0);

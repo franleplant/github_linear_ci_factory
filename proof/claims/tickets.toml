@@ -1016,6 +1016,15 @@ check = "the page of a goal says who can go on with it, and keeps a long list of
 limits = "One goal with seven tickets and two agents. That agents stopped at tickets is counted in a simulation and not shown here."
 
 [[claim]]
+supports = ["FAC-21", "PLAN-7"]
+claim = "From the page of a goal, whoever can give out its tickets gives them to all free agents in one step, also those that agents were given and stopped at. Each goes to another agent than the one that stopped, where there is one, and what someone else got meanwhile is left as it is."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "what_agents_stopped_at_for_a_goal_is_given_to_others_at_once"
+limits = "Three agents, two tickets and a model with prepared answers. The browser script of the goal page gives out one ticket that nobody had before."
+
+[[claim]]
 supports = ["PLAN-7"]
 claim = "On a project's page and that of its larger goal, a person sees that it has not begun, moves, waits for a person and for what, who works on it, and that a mark someone set disagrees."
 level = "demonstrated"
