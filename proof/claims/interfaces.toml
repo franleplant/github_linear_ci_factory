@@ -178,6 +178,24 @@ completes = true
 limits = "On the Activity page and the page of a ticket. Other areas say it on their own pages as they are built."
 
 [[claim]]
+supports = ["MCP-5"]
+claim = "What happened says of a pull request which ticket it belongs to, and of a question which ticket or pull request it is about, if that is one and the reader may see it. Nobody learns of a ticket that they cannot see."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "activity_says_which_ticket_a_pull_request_and_a_question_about_it_belong_to"
+limits = "Three pull requests and two questions. One that closes several tickets is part of none, and a push is not counted to its pull request."
+
+[[claim]]
+supports = ["MCP-5"]
+claim = "On the Activity page a ticket, its pull request and a question about it are one line, by the last of what happened, also where more is read from further back. It names the agent that gave the ticket back."
+level = "tested"
+covers = "code"
+file = "web/e2e/one-line-of-work.spec.ts"
+check = "activity has one line for a ticket, its pull request and a question about it"
+limits = "One agent and two tickets, on the page of what that agent did and on the whole page."
+
+[[claim]]
 supports = ["MCP-16"]
 claim = "Everything that happens in a chosen place arrives at an outside address, signed, once it accepts it, and is not sent again after that."
 level = "tested"

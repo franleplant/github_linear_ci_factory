@@ -1,8 +1,9 @@
 // What happened, with what the change carries: which branch, whom, how it ended (MCP-5).
 import { Children, type ReactNode } from "react";
+import { Link } from "react-router";
 import type { ActivityChange as Change, LevelName, RunState, StepState } from "../../api/ops.gen";
 import { events } from "../../api/ops.gen";
-import { fill, t } from "../../text";
+import { fill, rich, t } from "../../text";
 import { By, Commit, Reference, Who, short } from "../../ui";
 import { said } from "./said";
 
@@ -158,6 +159,44 @@ export function line(c: Change): { sentence: ReactNode; named: boolean } | undef
   const [text, values] = typeof what === "string" ? [what, {}] : what;
   const who = c.route === "system" ? t("Plumbline") : <By of={{ member: c.by, client: c.client ?? null, run: null }} />;
   return { sentence: Children.toArray(fill(text, { who, ...values })), named: text.includes("{who}") };
+}
+
+/** What happened to a part of a piece of work, such as its pull request, named so that it is not taken for the work itself. */
+export function ofPart(c: Change, whole: string, sentence: ReactNode | undefined): { sentence: ReactNode; named: boolean } | undefined {
+  const kind = c.subject.split(":")[0];
+  if (c.subject === whole || (kind !== "pull" && kind !== "decision")) return undefined;
+  const d = c.data as Data;
+  const who = c.route === "system" ? t("Plumbline") : <By of={{ member: c.by, client: c.client ?? null, run: null }} />;
+  if (kind === "decision") {
+    const question = <Reference subject={c.subject} plain whenNear />;
+    const text = asked(c.kind);
+    return text ? { sentence: Children.toArray(fill(text, { who, question })), named: text.includes("{who}") } : undefined;
+  }
+  const pull = <Link to={`/pulls/${c.subject.slice("pull:".length)}`}>{t("pull request #{n}", { n: c.subject.slice("pull:".length) })}</Link>;
+  if (c.kind === "pull.created") return { sentence: rich("{who} opened {pull}", { who, pull }), named: true };
+  if (c.kind === "pull.merged") return d.automatic ? { sentence: rich("Merged by itself: {pull}", { pull }), named: false } : { sentence: rich("{who} merged {pull}", { who, pull }), named: true };
+  return sentence === undefined ? { sentence: undefined, named: false } : { sentence: rich("{what} ({pull})", { what: <span key="what">{sentence}</span>, pull }), named: true };
+}
+/** The same as on a line of its own, with what was asked. */
+function asked(kind: string): string | undefined {
+  switch (kind) {
+    case "decision.asked":
+      return t("{who} asked: {question}");
+    case "decision.answered":
+      return t("{who} decided: {question}");
+    case "decision.heard":
+      return t("{who} read the answer: {question}");
+    case "decision.expired":
+      return t("Nobody answered in time: {question}");
+    case "decision.taken":
+      return t("{who} takes care of a question: {question}");
+    case "decision.handed":
+      return t("A question went to someone else: {question}");
+    case "decision.withdrawn":
+      return t("{who} withdrew a question: {question}");
+    default:
+      return undefined;
+  }
 }
 
 /**

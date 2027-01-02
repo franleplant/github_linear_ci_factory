@@ -168,7 +168,7 @@ function Showed(p: { of: SignShown; kind: TroubleKind; stands?: boolean }) {
     <li>
       <Time at={s.at} />
       <div>
-        <Who id={s.agent} /> {s.says ? <Said at={at} says={s.says} /> : p.kind === "passed_on" ? <span className="muted">{t("Did not say why.")}</span> : <>{p.kind === "undone" && s.what && <bdi className="mono small">{s.what}</bdi>} {at && <Reference subject={at} />} {p.stands && <Tag>{t("Stands now")}</Tag>}</>}
+        <Who id={s.agent} /> {s.says ? <Said at={at} says={s.says} /> : p.kind !== "passed_on" && <>{p.kind === "undone" && s.what && <bdi className="mono small">{s.what}</bdi>} {at && <Reference subject={at} />} {p.stands && <Tag>{t("Stands now")}</Tag>}</>}
       </div>
     </li>
   );

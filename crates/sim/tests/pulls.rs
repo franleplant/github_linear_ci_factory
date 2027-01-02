@@ -129,6 +129,37 @@ fn a_ticket_follows_its_pull_request_and_a_pull_request_waits_for_its_ticket() {
 }
 
 /// FAC-36: an agent that proposed what its ticket asks for waits, and the list does not call it at work.
+/// MCP-5: what happened is read by piece of work, and nobody learns of a ticket that they cannot see.
+#[test]
+fn activity_says_which_ticket_a_pull_request_and_a_question_about_it_belong_to() {
+    let o = Org::new();
+    o.ok(&o.boss, "access.create_team", json!({ "name": "H", "handle": "h", "visibility": "private" }));
+    let one = o.ok(&o.boss, "tickets.create", json!({ "team": "h", "title": "First" }))["id"].clone();
+    let (one, other) = (one.as_str().unwrap(), o.ticket("Second"));
+    let (a, _) = o.propose(&o.boss, "one", json!({ "closes": [one] }));
+    let (both, _) = o.propose(&o.boss, "two", json!({ "closes": [one, other] }));
+    let (none, _) = o.propose(&o.boss, "three", json!({}));
+    let ask = |pull: u64| {
+        let q = json!({ "conversation": format!("pull:{pull}"), "question": "Now?", "options": [{ "label": "Yes" }, { "label": "No" }] });
+        format!("decision:{}", o.ok(&o.boss, "decisions.ask", q)["id"].as_str().unwrap())
+    };
+    let (about_a, about_none) = (ask(a), ask(none));
+    let parts = |who: &Actor, input: Value| {
+        let all = o.ok(who, "activity.list", input)["parts"].as_array().cloned().unwrap_or_default();
+        all.iter().map(|p| (p["part"].as_str().unwrap().into(), p["of"].as_str().unwrap().into())).collect()
+    };
+    let (ticket, pull) = (format!("ticket:{one}"), format!("pull:{a}"));
+    let expected: std::collections::BTreeMap<String, String> =
+        [(pull.clone(), ticket.clone()), (about_a.clone(), ticket), (about_none, format!("pull:{none}"))].into();
+    assert_eq!(parts(&o.boss, json!({ "limit": 200 })), expected, "{both} closes two, so it is part of neither");
+    assert_eq!(parts(&o.boss, json!({ "limit": 200, "after": 0 })), expected);
+    // Someone who sees the code and not the team reads of the pull request, and not that there is a ticket.
+    let reader = o.add("Rae", "person", Some("read"));
+    let seen: std::collections::BTreeMap<String, String> = parts(&reader, json!({ "limit": 200 }));
+    assert_eq!(seen.get(&pull), None);
+    assert_eq!(seen.get(&about_a), Some(&pull));
+}
+
 #[test]
 fn an_agent_whose_pull_request_waits_is_not_listed_as_at_work() {
     let o = Org::new();

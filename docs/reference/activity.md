@@ -35,6 +35,7 @@ It answers:
 | `reached` | number | Everything up to here was looked at. Pass it as `after` to go on from here, now or later. |
 | `more` | yes or no | There is more after `reached` already. |
 | `earlier` | number | Optional. Pass it as `before` to look further back. Absent at the beginning, and when reading forwards. |
+| `parts` | list of {part, of} | Optional. What is part of a larger piece of work here: a pull request of the one ticket that it closes, and a question of the ticket or pull request that it is about. Read together they say what became of that work. |
 
 ```sh
 plumbline activity list --after $SEEN

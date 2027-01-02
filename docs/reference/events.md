@@ -3936,6 +3936,8 @@ An agent that works elsewhere gave back a ticket that it was given, or was not h
 | Field | Value | |
 |---|---|---|
 | `ticket` | text |  |
+| `holder` | text | Optional. |
+| `silent` | yes or no | Optional. |
 
 
 ## ticket.linked
