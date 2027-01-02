@@ -65,6 +65,19 @@ pub struct Action {
     /// You, or someone else, gave this answer to the same question before, somewhere else or earlier.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub before: Option<GivenBefore>,
+    /// It gives work again at which agents stopped, here for each reason. Say in the input what is different now, or they
+    /// are likely to stop again: as `why` for one agent, and in `different_now` for several.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stopped: Vec<StoppedFor>,
+}
+/// Agents that stopped for the same reason, and at which tickets.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct StoppedFor {
+    /// In their own words. Left out if they gave none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    pub agents: Vec<String>,
+    pub tickets: Vec<String>,
 }
 /// When the same question was decided, by whom, and where it was asked.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]

@@ -47,13 +47,19 @@ test("a person steers an agent that works elsewhere", { tag: "@film" }, async ({
   await packer.use("tickets_note", { ticket, epoch, progress: "The boxes are ready.", findings: "The van is in repair until Friday." });
   await packer.use("tickets_release", { ticket, epoch });
 
+  // The ticket says why beside who it was, once, and offers to go on.
+  await open(page, `tickets/t/${ticket}`);
+  await expect(page.getByText("The agent stopped before this was finished")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Give it again" })).toBeVisible();
   await open(page, "home");
   await page.getByRole("link", { name: "Pack the van for Saturday" }).first().click();
   await expect(page.getByText("Van packer stopped before this was finished.")).toBeVisible();
   await expect(page.getByText("The van is in repair until Friday.")).toBeVisible();
-  await say(page, "The agent gave the ticket back. Tilda sees that at once, with the reason, and gives it again.");
+  await say(page, "The agent gave the ticket back. Tilda sees that at once, with the reason, and says what is different when giving it again.");
   await look(page);
+  await page.getByRole("textbox", { name: "What is different now" }).fill("Take the small car until Friday.");
   await page.getByRole("button", { name: "Give it again" }).click();
   await expect.poll(async () => (await owner.use("tickets_get", { ticket })).ticket.assignee).toBe(packer.id);
   expect(await hears(`ticket:${ticket}`)).toMatchObject({ what: "This ticket was assigned to you." });
+  expect(JSON.stringify(await packer.use("tickets_context", { ticket }))).toContain("Take the small car until Friday.");
 });

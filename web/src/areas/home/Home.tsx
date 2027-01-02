@@ -26,6 +26,7 @@ import { ServiceNeed } from "../agents/Stopped";
 import { JumpNeed } from "../agents/Jump";
 import { DoneNeed, FirstOne, ToLookAt } from "./Done";
 import { Line } from "./Line";
+import { StoppedNeed } from "./Stopped";
 import { TakenBack } from "./TakenBack";
 import { type Item, gather, isTakenBack, unlike } from "./alike";
 import "./home.css";
@@ -437,7 +438,8 @@ function NeedBody(p: { need: Need }) {
       {need.kind === "look" && <Preview subject={need.about} />}
       {/* Those who ask the same are listed below, each with what it is about. */}
       {need.for && <AskedFor of={need.same?.length ? { ...need.for, waits: [] } : need.for} />}
-      {need.said && (
+      {/* The reasons of several stand below, each with room for an answer. */}
+      {need.said && !(need.actions[0]?.stopped && need.actions[0].op === "tickets.give_out") && (
         <blockquote className="home-said">
           {need.said_by && <By of={{ ...need.said_by, run: null }} />}
           <Said text={need.said} />
@@ -477,6 +479,10 @@ function NeedBody(p: { need: Need }) {
         <KeyNeed actions={need.actions}>
           <Open about={need.about} />
         </KeyNeed>
+      ) : need.actions[0]?.stopped ? (
+        <StoppedNeed action={need.actions[0]}>
+          <Open about={need.about} />
+        </StoppedNeed>
       ) : need.actions.some((a) => a.op === "usage.expected") ? (
         <JumpNeed of={need.about}>
           <Open about={need.about} />

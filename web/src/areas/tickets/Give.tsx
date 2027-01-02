@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import { useAct, useRead } from "../../api/client";
 import type { Scope } from "../../api/ops.gen";
 import { inOrder, list, plural, rich, t } from "../../text";
-import { Act, FormButton, Menu, Notice, Reference, TextField, Time, Who, toast } from "../../ui";
+import { Act, FormButton, Menu, Notice, Reference, TextField, Time, Who, toast, useMembers } from "../../ui";
 import { isClosed } from "./state";
 import type { Detail } from "./types";
 
@@ -66,12 +66,13 @@ function LastHad(p: { detail: Detail }) {
 /** Who tried it before. Several that stopped at it say more than the last one, each with its reason, because a person has to answer them. */
 export function Tried(p: { detail: Detail; canWrite: boolean }) {
   const { given: g, ticket: x } = p.detail;
-  const left = useRead("tickets.before_giving", { ticket: x.id }).data?.left ?? [];
+  const before = useRead("tickets.before_giving", { ticket: x.id }).data;
+  const left = before?.left ?? [];
   const is_free = !x.hold && (!x.assignee || (g?.ended && g.agent === x.assignee));
   if (left.length === 0 || !is_free)
     return (
       <>
-        <Given detail={p.detail} />
+        <Given detail={p.detail} why={before?.stopped?.why} />
         <LastHad detail={p.detail} />
       </>
     );
@@ -107,7 +108,7 @@ export function Tried(p: { detail: Detail; canWrite: boolean }) {
 }
 
 /** What became of giving it, until the agent holds it. */
-function Given(p: { detail: Detail }) {
+function Given(p: { detail: Detail; why?: string | null | undefined }) {
   const { given: g, ticket: x, ready } = p.detail;
   if (!g || x.hold) return null;
   // It let go of the ticket when it stopped. Why, and how far it came, is in the run and in its note.
@@ -120,6 +121,7 @@ function Given(p: { detail: Detail }) {
           {g.run && <Reference subject={`run:${g.run}`} />}
           {!g.silent && <Time at={g.ended} />}
         </p>
+        {!g.silent && p.why && <p dir="auto">{p.why}</p>}
       </Notice>
     );
   if (x.assignee !== g.agent) return null;
@@ -146,6 +148,21 @@ export const NobodyAble = (p: { about: string }) => (
   <p className="muted">
     {p.about} <Link to="/agents/ready">{t("Add a ready-made one")}</Link>
   </p>
+);
+
+/** It was given to an agent that stopped and said so. Nobody has it since, and the agent still works here. */
+export function useStopped(d: Detail): string | undefined {
+  const { given: g, ticket: x } = d;
+  const members = useMembers();
+  const several = (useRead("tickets.before_giving", { ticket: x.id }).data?.left ?? []).length > 0;
+  const has = !x.hold && (!x.assignee || x.assignee === g?.agent) && x.category === "not_started";
+  return g?.ended && !g.silent && !g.not_started && has && !several && members.get(g.agent)?.active ? g.agent : undefined;
+}
+/** The same agent goes on. Without a word about what is different now, it is likely to stop again. */
+export const GiveAgain = (p: { ticket: string; agent: string }) => (
+  <FormButton op="tickets.give" label={t("Give it again")} submit={t("Give it again")} primary input={(form) => ({ ticket: p.ticket, agent: p.agent, why: String(form.get("why")).trim() || null })}>
+    <TextField name="why" label={t("What is different now")} hint={t("It is read first.")} maxLength={2000} autoFocus rows={3} />
+  </FormButton>
 );
 
 /** Whoever looked at what an agent handed in says what is missing, and it reads that first. */

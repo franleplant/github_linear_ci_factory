@@ -248,6 +248,7 @@ It answers:
 | `same_as` | {ticket, title, with} | Optional. Another open ticket that someone has and that has nearly the same title. If this is given too, the same is done twice. Link the two if both are needed, or close one as a duplicate. |
 | `same_unseen` | yes or no | Optional. There is such a ticket in a place that you cannot see. |
 | `had` | {holder, heard, ended} | Optional. Someone had it until their hold ran out, less than two hours after they were last heard from. They may still be at it, and then the same is done twice. |
+| `stopped` | {ticket, agent, could_not_begin, heard, why} | Optional. The agent that had it last stopped there, and nobody went on with it since. Say what is missing as `why` in `tickets.give` if you give it again. |
 | `left_by` | list of text | Optional. Several agents took it one after the other in the last seven days and left it unfinished, the latest last, and no person has said anything on it or changed what it asks for since. What stopped them may stop the next one. |
 | `left` | list of {agent, at, run, why} | Optional. The same agents in the same order, with what each said when it left. Read this before you say what is missing. |
 | `nobody` | {needs, repositories, gave_up} | Optional. What keeps every agent of the team that is not paused from doing it, if none can. |
@@ -999,6 +1000,7 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `to` | list of {ticket, agent} | Each ticket with the agent that should do it. `tickets.free_agents` lists tickets that are ready and agents without work. At most 100. |
+| `different_now` | list of {tickets, what} | Optional. What you put right, or what they have to know, for those of them at which agents stopped. Agents that stopped for different reasons need different answers. |
 
 It answers:
 

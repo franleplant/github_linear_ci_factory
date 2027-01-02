@@ -13,6 +13,7 @@ use crate::{operation, ops};
 use kernel::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// That a ticket was given to an agent, and what came of it.
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
@@ -398,6 +399,18 @@ pub struct GiveOutIn {
     /// Each ticket with the agent that should do it. `tickets.free_agents` lists tickets that are ready
     /// and agents without work. At most 100.
     pub to: Vec<ForAgent>,
+    /// What you put right, or what they have to know, for those of them at which agents stopped. Agents that stopped for
+    /// different reasons need different answers.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub different_now: Vec<DifferentNow>,
+}
+/// What is different now for tickets at which agents stopped.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct DifferentNow {
+    /// Some of those that are given out.
+    pub tickets: Vec<String>,
+    /// Whoever goes on with one of them reads this first. At most 2000 characters.
+    pub what: String,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct GiveOutOut {
@@ -412,6 +425,16 @@ impl Command for GiveOut {
         if i.to.is_empty() || i.to.len() > MOST {
             return Err(Fault::invalid("Name at least one ticket with its agent, and at most 100."));
         }
+        let mut different = BTreeMap::new();
+        for d in i.different_now {
+            let what = crate::work::reason(&d.what)?;
+            different.extend(d.tickets.into_iter().map(|t| (t, what.clone())));
+        }
+        if let Some(other) = different.keys().find(|t| !i.to.iter().any(|one| one.ticket == **t)) {
+            return Err(Fault::invalid(format!(
+                "The ticket {other} is in `different_now` and not in `to`. Name it in both, or leave it out."
+            )));
+        }
         let mut out = GiveOutOut { given: vec![], left: vec![] };
         for one in i.to {
             let t = load(tx, &one.ticket)?;
@@ -421,6 +444,8 @@ impl Command for GiveOut {
                 && !t.category.is_closed()
                 && (t.assignee.as_ref().is_none_or(|a| *a == one.agent) || was_left(tx, &t)?);
             if is_free {
+                let why = different.get(&t.id).cloned();
+                let t = if why.is_some() { comes_back(tx, t, why.as_deref())? } else { t };
                 give(tx, t, &one.agent)?;
                 out.given.push(one);
             } else {

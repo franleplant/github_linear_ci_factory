@@ -2719,6 +2719,13 @@ export type Device = {
   /** The one you are asking from. */
   this: boolean;
 };
+/** What is different now for tickets at which agents stopped. */
+export type DifferentNow = {
+  /** Some of those that are given out. */
+  tickets: (string)[];
+  /** Whoever goes on with one of them reads this first. At most 2000 characters. */
+  what: string;
+};
 /** Which side decides. */
 export type Direction = "from" | "to";
 export type DirectionAgreedBy = {
@@ -5849,6 +5856,8 @@ export type NeedAction = {
   recommended?: boolean;
   /** You, or someone else, gave this answer to the same question before, somewhere else or earlier. */
   before?: GivenBefore | null;
+  /** It gives work again at which agents stopped, here for each reason. Say in the input what is different now, or they are likely to stop again: as `why` for one agent, and in `different_now` for several. */
+  stopped?: (StoppedFor)[];
 };
 /** What a question is for, as far as you may see it. */
 export type NeedFor = {
@@ -9103,6 +9112,13 @@ export type StoppedAt = {
   heard?: number | null;
   /** Why, in its words or those of Plumbline, as far as you may know that. */
   why?: string | null;
+};
+/** Agents that stopped for the same reason, and at which tickets. */
+export type StoppedFor = {
+  /** In their own words. Left out if they gave none. */
+  why?: string | null;
+  agents: (string)[];
+  tickets: (string)[];
 };
 export type Storage = {
   /** When it was measured, which is once a day. Absent if it was not yet. */
@@ -26148,6 +26164,8 @@ export interface Ops {
   same_unseen?: boolean;
   /** Someone had it until their hold ran out, less than two hours after they were last heard from. They may still be at it, and then the same is done twice. */
   had?: Had | null;
+  /** The agent that had it last stopped there, and nobody went on with it since. Say what is missing as `why` in `tickets.give` if you give it again. */
+  stopped?: StoppedAt | null;
   /** Several agents took it one after the other in the last seven days and left it unfinished, the latest last, and no person has said anything on it or changed what it asks for since. What stopped them may stop the next one. */
   left_by?: (string)[];
   /** The same agents in the same order, with what each said when it left. Read this before you say what is missing. */
@@ -26776,6 +26794,8 @@ export interface Ops {
   "tickets.give_out": { input: {
   /** Each ticket with the agent that should do it. `tickets.free_agents` lists tickets that are ready and agents without work. At most 100. */
   to: (TicketForAgent)[];
+  /** What you put right, or what they have to know, for those of them at which agents stopped. Agents that stopped for different reasons need different answers. */
+  different_now?: (DifferentNow)[];
 }; output: {
   given: (TicketForAgent)[];
   /** Tickets that someone took, that were closed, or that were assigned to someone else before this. What was given to an agent that stopped at it goes to the new one. */
@@ -29935,7 +29955,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.free_agents": { title: "Agents without work", about: "Agents that have nothing left to do, or whose work only waits for someone to look at it, by team, and why: tickets are ready and nobody took them, the rest waits on something, nothing is planned, or nothing is left. It lists what they could start now, and what has to be done first. Give them tickets with `tickets.give_out`, after a look at those in `look_first`, or let them go on by themselves until a time with `tickets.keep_on`.", query: true, destructive: false, needs: [], fields: {"agent":"text","project":"text"} },
   "tickets.get": { title: "Ticket", about: "One ticket with what it waits on, what waits on it, its parts, its pull requests, and where the work stands.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text","full":"flag"} },
   "tickets.give": { title: "Give to an agent", about: "Assigns a ticket to an agent, which starts on it by itself: at once, or as soon as nothing holds the ticket up. An agent that runs elsewhere is told that it has the ticket. Give it again to have the agent start once more, and say in `why` what was missing. If you gave it out, or manage the team, you can also give it to another agent than the one that holds it: that one stops, and what it wrote down and pushed stays.", query: false, destructive: false, needs: ["ticket","agent"], fields: {"ticket":"text","agent":"text","more":"texts","why":"text"} },
-  "tickets.give_out": { title: "Give out tickets", about: "Assigns several tickets to agents in one step, each to the one you name, which starts on it by itself. An agent that runs elsewhere is told that it has the ticket. What someone else took meanwhile is left as it is.", query: false, destructive: false, needs: ["to"], fields: {"to":"json"} },
+  "tickets.give_out": { title: "Give out tickets", about: "Assigns several tickets to agents in one step, each to the one you name, which starts on it by itself. An agent that runs elsewhere is told that it has the ticket. What someone else took meanwhile is left as it is.", query: false, destructive: false, needs: ["to"], fields: {"to":"json","different_now":"json"} },
   "tickets.guidance": { title: "Repository guidance", about: "What a repository tells whoever works in it, in full.", query: true, destructive: false, needs: ["repository","path"], fields: {"repository":"text","path":"text"} },
   "tickets.hand_back": { title: "Hand back for review", about: "Says that the open pull request for a ticket you hold is ready to be looked at again.", query: false, destructive: false, needs: ["ticket","epoch"], fields: {"ticket":"text","epoch":"json"} },
   "tickets.history": { title: "Ticket history", about: "Everything that happened to a ticket, latest first, with who did it, for whom, and through which route.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text","before":"json"} },

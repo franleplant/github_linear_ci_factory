@@ -13,7 +13,7 @@ use ::chat::text::excerpt;
 use ::fleet::steer::SteerKind;
 use ::inbox::home::{
     Action, AgentNow, AgentWork, AllFinished, AskedAlike, Desk, Finished, GivenBefore, HandedIn, Need, NeedFor,
-    NeedKind, SameQuestion, TAKEN_BACK,
+    NeedKind, SameQuestion, StoppedFor, TAKEN_BACK,
 };
 use ::pulls::model::Verdict;
 use ::pulls::others::{Merges, Unasked};
@@ -77,7 +77,7 @@ pub fn desk() -> Desk {
     }
 }
 pub(crate) fn action(op: &str, input: Value) -> Action {
-    Action { label: None, op: op.into(), input, then: None, recommended: false, before: None }
+    Action { label: None, op: op.into(), input, then: None, recommended: false, before: None, stopped: vec![] }
 }
 
 fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
@@ -214,6 +214,8 @@ fn left(v: &View, me: &str) -> Result<Vec<(Given, Ticket)>, Fault> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Way {
     Stopped,
+    /// Nothing was heard from it for hours, so there is no reason that could be put right.
+    Silent,
     NotStarted,
     /// It says that it is done, and nobody has looked.
     Done,
@@ -225,11 +227,13 @@ struct Left {
     /// The most urgent first.
     its: Vec<(Given, Ticket)>,
     why: Vec<String>,
+    /// That of each ticket, in the same order.
+    each: Vec<Option<String>>,
 }
 impl Left {
     /// It works elsewhere, and that nothing was heard from it is all that is known.
     fn is_silent(&self) -> bool {
-        self.its.iter().all(|(g, _)| g.silent.is_some())
+        self.how == Way::Silent
     }
     fn tickets(&self) -> String {
         /// So many are named.
@@ -256,7 +260,8 @@ fn handed_in(v: &View, agent: &Member, g: &Given, t: &Ticket) -> Result<Need, Fa
     let back = action("tickets.give", json!({ "ticket": t.id, "agent": g.agent }));
     let back = Action { label: Some("Send back".into()), ..back };
     let what = format!("{} says that this is done. Look at it, and finish it if it is.", agent.name);
-    let one = Left { agent: agent.clone(), how: Way::Done, its: vec![(g.clone(), t.clone())], why: vec![] };
+    let one =
+        Left { agent: agent.clone(), how: Way::Done, its: vec![(g.clone(), t.clone())], why: vec![], each: vec![] };
     let need = lost(v, t.title.clone(), what, last.said, &[one], vec![finish, back])?;
     let alike = AskedAlike { key: "done".into(), workflow: None, tickets: false, maker: None, after: vec![] };
     let handed_in = HandedIn {
@@ -329,6 +334,7 @@ fn unfinished(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
         let how = match () {
             () if g.done => Way::Done,
             () if g.not_started.is_some() => Way::NotStarted,
+            () if g.silent.is_some() => Way::Silent,
             () => Way::Stopped,
         };
         by_agent.entry((how, g.agent.clone())).or_default().push((g, t));
@@ -343,14 +349,17 @@ fn unfinished(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             }
             continue;
         }
-        let mut why = Vec::new();
-        for (g, t) in &its {
-            why.extend(why_left(v, g, t)?.filter(|w| !why.contains(w)));
+        let each = its.iter().map(|(g, t)| why_left(v, g, t)).collect::<Result<Vec<_>, _>>()?;
+        let mut why: Vec<String> = Vec::new();
+        for w in each.iter().flatten() {
+            if !why.contains(w) {
+                why.push(w.clone());
+            }
         }
         why.truncate(2);
-        all.push(Left { agent, how, its, why });
+        all.push(Left { agent, how, its, why, each });
     }
-    for how in [Way::Stopped, Way::NotStarted] {
+    for how in [Way::Stopped, Way::Silent, Way::NotStarted] {
         let some: Vec<Left> = all.extract_if(.., |l| l.how == how).collect();
         let same = some.len() > 1 && some.iter().all(|l| !l.why.is_empty() && l.why == some[0].why);
         if same || some.len() >= MANY {
@@ -363,6 +372,27 @@ fn unfinished(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
     }
     Ok(needs)
 }
+/// Each reason once, with whoever stopped for it, of those tickets that are given again.
+fn stopped_for(all: &[Left], again: &[&String]) -> Vec<StoppedFor> {
+    let mut out: Vec<StoppedFor> = Vec::new();
+    for l in all.iter().filter(|l| l.how == Way::Stopped) {
+        for ((_, t), why) in l.its.iter().zip(&l.each).filter(|((_, t), _)| again.contains(&&t.id)) {
+            match out.iter_mut().find(|o| why.is_some() && o.why == *why) {
+                Some(o) => {
+                    if !o.agents.contains(&l.agent.id) {
+                        o.agents.push(l.agent.id.clone());
+                    }
+                    o.tickets.push(t.id.clone());
+                }
+                None => {
+                    let (agents, tickets) = (vec![l.agent.id.clone()], vec![t.id.clone()]);
+                    out.push(StoppedFor { why: why.clone(), agents, tickets });
+                }
+            }
+        }
+    }
+    out
+}
 fn of_one(v: &View, l: Left) -> Result<Need, Fault> {
     let (name, n) = (&l.agent.name, l.its.len());
     let (g, t) = &l.its[0];
@@ -373,7 +403,13 @@ fn of_one(v: &View, l: Left) -> Result<Need, Fault> {
         0 => "Give it again",
         _ => "Give all of them again",
     };
-    let again = action("tickets.give", json!({ "ticket": t.id, "agent": g.agent, "more": more }));
+    // Its tickets may have stopped it for different reasons, and then each needs an answer of its own.
+    let again = if l.how == Way::Stopped && !more.is_empty() {
+        give_out_again(std::slice::from_ref(&l)).0
+    } else {
+        let stopped = stopped_for(std::slice::from_ref(&l), &[&t.id]);
+        Action { stopped, ..action("tickets.give", json!({ "ticket": t.id, "agent": g.agent, "more": more })) }
+    };
     let (title, what) = match (n, l.how == Way::NotStarted) {
         (1, true) => (t.title.clone(), format!("{name} could not start on this.")),
         (1, false) => (t.title.clone(), format!("{name} stopped before this was finished.")),
@@ -388,9 +424,17 @@ fn of_one(v: &View, l: Left) -> Result<Need, Fault> {
     said.extend((n > 1).then(|| l.tickets()));
     lost(v, title, what, said.join("\n\n"), &[l], vec![Action { label: Some(label.into()), ..again }])
 }
-fn of_many(v: &View, all: Vec<Left>) -> Result<Need, Fault> {
+/// Gives all of it to those who had it, and says to how many tickets that comes.
+fn give_out_again(all: &[Left]) -> (Action, usize) {
     /// As many as can be given out in one step.
     const STEP: usize = 100;
+    let to: Vec<_> = all.iter().filter(|l| l.agent.active).flat_map(|l| &l.its).take(STEP).collect();
+    let stopped = stopped_for(all, &to.iter().map(|(_, t)| &t.id).collect::<Vec<_>>());
+    let n = to.len();
+    let to: Vec<_> = to.into_iter().map(|(g, t)| json!({ "ticket": t.id, "agent": g.agent })).collect();
+    (Action { stopped, ..action("tickets.give_out", json!({ "to": to })) }, n)
+}
+fn of_many(v: &View, all: Vec<Left>) -> Result<Need, Fault> {
     let each = |l: &Left| {
         let why = if l.why.is_empty() { "It did not say why.".into() } else { l.why.join(" / ") };
         let n = l.its.len();
@@ -407,16 +451,15 @@ fn of_many(v: &View, all: Vec<Left>) -> Result<Need, Fault> {
         true => format!("{agents} agents could not start on {n} tickets"),
         false => format!("{agents} agents stopped before {n} tickets were finished"),
     };
-    let to = all.iter().filter(|l| l.agent.active).flat_map(|l| &l.its).take(STEP);
-    let to: Vec<_> = to.map(|(g, t)| json!({ "ticket": t.id, "agent": g.agent })).collect();
-    let label = if silent && to.len() == n {
+    let (again, given) = give_out_again(&all);
+    let label = if silent && given == n {
         "Wait longer for all".into()
-    } else if to.len() < n {
-        format!("Give {} of them again", to.len())
+    } else if given < n {
+        format!("Give {given} of them again")
     } else {
         "Give all of them again".into()
     };
-    let again = Action { label: Some(label), ..action("tickets.give_out", json!({ "to": to })) };
+    let again = Action { label: Some(label), ..again };
     let what = match silent {
         true => "They work elsewhere, so Plumbline cannot see whether they still run.",
         false => "Put right what stopped them first, or it stops them again.",
@@ -782,6 +825,7 @@ fn question(v: &View, me: &str, same: &[Decision]) -> Result<Need, Fault> {
             then: Some(o.consequence.clone()).filter(|c| alike && !c.trim().is_empty()),
             recommended: recommended == Some(i),
             before: given.get(&o.label).filter(|_| !o.approves).cloned(),
+            stopped: vec![],
         }
     });
     let what = match (one, first.ask.len()) {
@@ -991,6 +1035,7 @@ fn passed_on(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             then: None,
             recommended: false,
             before: None,
+            stopped: vec![],
         };
         Need {
             about: format!("agent:{}", h.agent),
