@@ -16,7 +16,7 @@ import { CancelTicket, GiveInstead, HearsOfIt } from "./Change";
 import { ConflictsOf } from "./Conflicts";
 import { promiseFacts } from "./Flagged";
 import { Exchange } from "./Outside";
-import { GiveTo, Given, LastHad, SendBack, isGiven, isHandedIn, useAble } from "./Give";
+import { GiveTo, SendBack, Tried, isGiven, isHandedIn, useAble } from "./Give";
 import { AskForTickets } from "./Proposals";
 import { Suggestions } from "./Triage";
 import { ChangedSince } from "../chat/Decision";
@@ -826,8 +826,7 @@ export function One() {
             needs={
               x.category === "not_started" && (
                 <>
-                  <Given detail={d} />
-                  <LastHad detail={d} />
+                  <Tried detail={d} canWrite={writes === true} />
                   {writes && !x.hold && !x.assignee && <BeforeGiving ticket={x.id} />}
                   {!d.ready && <WhyNot ticket={x} given={isGiven(d)} />}
                 </>

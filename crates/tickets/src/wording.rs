@@ -295,6 +295,15 @@ fn is_agent(v: &View, member: &str) -> Result<bool, Fault> {
 fn in_person(v: &View, by: &Author) -> Result<bool, Fault> {
     Ok(by.run.is_none() && by.client.is_none() && !is_agent(v, &by.member)?)
 }
+/// When a person last changed what a ticket asks for.
+pub fn changed_by_a_person(v: &View, ticket: &str) -> Result<Option<u64>, Fault> {
+    for w in v.list::<Wording>(&(ticket,), None, usize::MAX)?.items {
+        if in_person(v, &w.by)? {
+            return Ok(Some(w.last));
+        }
+    }
+    Ok(None)
+}
 /// Each time someone changes what it asks for, this is another number.
 fn version(t: &Ticket) -> u64 {
     ASKS.iter().filter_map(|f| t.changed.get(*f)).copied().max().unwrap_or(t.created_seq)

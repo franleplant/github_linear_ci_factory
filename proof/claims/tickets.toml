@@ -1025,6 +1025,24 @@ check = "what_agents_stopped_at_for_a_goal_is_given_to_others_at_once"
 limits = "Three agents, two tickets and a model with prepared answers. That an agent is paused is the one reason tried why it could not begin. The browser script of the goal page gives out two tickets, one of which an agent gave back."
 
 [[claim]]
+supports = ["FAC-21", "FAC-37"]
+claim = "Before a ticket is given to an agent, whoever gives it reads that several agents took it one after the other and left it, and who. It is no longer said once a person has said something on the ticket or changed what it asks for."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_ticket_that_agents_take_and_leave_one_after_the_other_is_shown_once"
+limits = "Three agents and one ticket, within seven days. Whether what the person said helps is not known. An agent from whom a ticket was taken by a person does not count."
+
+[[claim]]
+supports = ["FAC-21"]
+claim = "In the browser, a ticket that two agents left one after the other is not ticked where tickets are given out, and its page has one button to say what is missing. After that it is given out like any other."
+level = "tested"
+covers = "code"
+file = "web/e2e/tried-by-several.spec.ts"
+check = "a ticket at which several agents stopped says so, until a person says what is missing"
+limits = "Two agents that work elsewhere and say why they stop."
+
+[[claim]]
 supports = ["PLAN-7"]
 claim = "On a project's page and that of its larger goal, a person sees that it has not begun, moves, waits for a person and for what, who works on it, and that a mark someone set disagrees."
 level = "demonstrated"

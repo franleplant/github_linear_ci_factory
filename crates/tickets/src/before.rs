@@ -28,6 +28,10 @@ pub struct BeforeGiving {
     /// at it, and then the same is done twice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub had: Option<Had>,
+    /// Several agents took it one after the other in the last seven days and left it unfinished, the latest last, and no
+    /// person has said anything on it or changed what it asks for since. What stopped them may stop the next one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub left_by: Vec<String>,
     /// What keeps every agent of the team that is not paused from doing it, if none can.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nobody: Option<Lacks>,
@@ -39,7 +43,7 @@ pub struct BeforeGiving {
     /// least to do.
     pub agents: Vec<ForTicket>,
 }
-operation!(Before: Which => BeforeGiving, "tickets.before_giving", "Before you give it", "What stands against giving a ticket to an agent now: that it is only a title, that someone already has one that asks for the same, that whoever had it may still be at it, or that no agent can do it and why. And the agents of the team, with what each lacks for it and how many tickets each has already.");
+operation!(Before: Which => BeforeGiving, "tickets.before_giving", "Before you give it", "What stands against giving a ticket to an agent now: that it is only a title, that someone already has one that asks for the same, that whoever had it may still be at it, that several agents left it one after the other, or that no agent can do it and why. And the agents of the team, with what each lacks for it and how many tickets each has already.");
 impl Query for Before {
     fn run(v: &View, i: Which) -> Result<BeforeGiving, Fault> {
         let t = v.get::<Ticket>(&i.ticket)?.ok_or_else(|| Fault::not_found("such ticket"))?.at(v.now());
@@ -73,11 +77,18 @@ impl Query for Before {
             same_as: same.map(SameAs::from),
             same_unseen,
             had: may_be_at_it(v, &t)?,
+            left_by: left_by(v, &t.id)?,
             nobody,
             paused,
             agents,
         })
     }
+}
+/// Says which agents left a ticket unfinished since a person last said something about it, if they are several.
+/// `crates/app` fills it in.
+pub struct LeftBy(pub fn(&View, &str) -> Result<Vec<String>, Fault>);
+pub(crate) fn left_by(v: &View, ticket: &str) -> Result<Vec<String>, Fault> {
+    v.service::<LeftBy>().map_or_else(|_| Ok(vec![]), |f| (f.0)(v, ticket))
 }
 /// Other tickets that it works on or is to begin, as far as the reader can see them. What waits for a look does not
 /// keep it busy.

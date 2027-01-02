@@ -1649,10 +1649,17 @@ fn a_ticket_that_agents_take_and_leave_one_after_the_other_is_shown_once() {
         follow();
         does(who, "trouble.list", json!({}))["items"].as_array().unwrap().clone()
     };
+    // Whoever is about to give it out is told from the second one on.
+    let left_by = || {
+        follow();
+        does(&ana, "tickets.before_giving", json!({ "ticket": ticket }))["left_by"].clone()
+    };
     // One that takes it again and again may have a reason.
     (0..3).for_each(|_| leaves(&robots[0], ""));
     assert!(shown(&ana).is_empty());
+    assert_eq!(left_by(), Value::Null);
     leaves(&robots[1], "I cannot reach it.");
+    assert_eq!(left_by(), json!([robots[0], robots[1]]));
     let all = shown(&ana);
     assert_eq!((all.len(), &all[0]["kind"], all[0]["signs"].as_array().unwrap().len()), (1, &json!("passed_on"), 4));
     assert_eq!(all[0]["signs"][3]["says"], "I cannot reach it.");
@@ -1665,6 +1672,7 @@ fn a_ticket_that_agents_take_and_leave_one_after_the_other_is_shown_once() {
     assert_eq!(all.len(), 1, "one line, however many take it");
     let says = |n: usize| all[0]["signs"][n]["says"].clone();
     assert_eq!([says(4), says(5)], ["It is too high.", "Nobody can reach it."]);
+    assert_eq!(left_by(), json!([robots[1], robots[2], robots[0]]), "the latest last");
     // It is over while a person has it.
     does(&ana, "tickets.update", json!({ "ticket": ticket, "assignee": ana }));
     assert!(shown(&ana).is_empty());
@@ -1672,6 +1680,7 @@ fn a_ticket_that_agents_take_and_leave_one_after_the_other_is_shown_once() {
     assert_eq!(shown(&ana).len(), 1);
     let say = json!({ "trouble": all[0]["id"], "say": "The ladder is in the yard." });
     o.here(clock.get(), &ana, "trouble.settle", say).unwrap();
+    assert_eq!(left_by(), Value::Null, "a person said what the next one has to know");
     // For whoever takes it next, and for those who had it.
     let talk = json!({ "conversation": format!("ticket:{}", ticket.as_str().unwrap()) });
     assert!(does(&bo, "chat.read", talk).to_string().contains("The ladder is in the yard."));
@@ -1682,6 +1691,13 @@ fn a_ticket_that_agents_take_and_leave_one_after_the_other_is_shown_once() {
     assert!(shown(&ana).is_empty());
     leaves(&robots[2], "");
     assert_eq!(shown(&ana).len(), 1);
+    // What a robot writes there changes nothing. A person who changes what it asks for does.
+    let more = format!("ticket:{}", ticket.as_str().unwrap());
+    does(&robots[0], "chat.post", json!({ "conversation": more, "text": "Still too high." }));
+    assert_eq!(left_by().as_array().unwrap().len(), 3);
+    clock.set(clock.get() + 1);
+    o.here(clock.get(), &ana, "tickets.update", json!({ "ticket": ticket, "description": "Use the ladder." })).unwrap();
+    assert_eq!(left_by(), Value::Null);
 }
 
 /// FAC-11: a run in which nothing broke still says when an agent in it did only a part of its work.
@@ -6238,6 +6254,11 @@ fn what_agents_stopped_at_for_a_goal_is_given_to_others_at_once() {
     settle(12);
     let t = json!({ "team": "core", "title": "Clean the oven", "description": "All of it.", "project": goal["id"] });
     let oven = o.at(13, &rosa, "tickets.create", t).unwrap()["id"].clone();
+    // What someone wrote on it before is not why an agent stopped.
+    let epoch = o.at(13, &rosa, "tickets.claim", json!({ "ticket": oven })).unwrap()["hold"]["epoch"].clone();
+    let note = json!({ "ticket": oven, "epoch": epoch, "progress": "", "findings": "It smells.", "next": "" });
+    o.at(13, &rosa, "tickets.note", note).unwrap();
+    o.at(13, &rosa, "tickets.release", json!({ "ticket": oven, "epoch": epoch })).unwrap();
     give(13, &json!([{ "ticket": oven, "agent": cid }]));
     o.here(13, &o.owner, "agents.pause", json!({ "agent": cid, "why": "It costs too much." })).unwrap();
     settle(13);
@@ -6249,6 +6270,12 @@ fn what_agents_stopped_at_for_a_goal_is_given_to_others_at_once() {
     let held = third["stopped"].as_array().unwrap().iter().find(|s| s["ticket"] == oven).unwrap();
     assert_eq!((&held["agent"], &held["could_not_begin"]), (&cid, &json!(true)), "{third}");
     assert!(held["why"].as_str().unwrap().contains("paused"), "{held}");
+    o.script.answers(|_| vec![("finish", json!({ "outcome": "failed", "summary": "" }))]);
+    give(15, &json!([{ "ticket": oven, "agent": cid }]));
+    settle(15);
+    let fourth = free(16);
+    let held = fourth["stopped"].as_array().unwrap().iter().find(|s| s["ticket"] == oven).unwrap();
+    assert!(!held.to_string().contains("It smells."), "{held}");
 }
 
 /// The same for one ticket, before it is given: what stands against it, and what each agent lacks and has already.

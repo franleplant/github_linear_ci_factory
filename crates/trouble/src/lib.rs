@@ -27,7 +27,7 @@ mod watch;
 
 pub use model::*;
 pub use ops::*;
-pub use watch::{Act, Did, Named, Piece, Watch};
+pub use watch::{Act, Did, Named, Piece, Watch, left_by};
 
 use kernel::*;
 
