@@ -135,3 +135,8 @@
 .cause-assumed { flex-basis: 100%; margin: 0; }
 .cause-when { margin-inline-start: var(--s2); }
 .cause-critical { color: var(--warn); }
+
+/* The agents that stopped at a ticket, each with its reason below its name. */
+.left-it { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--s3); }
+.left-it > li { display: grid; gap: var(--s1); justify-items: start; overflow-wrap: anywhere; }
+.left-it > li > [dir] { color: var(--text); }

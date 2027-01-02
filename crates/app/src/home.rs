@@ -270,6 +270,14 @@ fn handed_in(v: &View, agent: &Member, g: &Given, t: &Ticket) -> Result<Need, Fa
     };
     Ok(Need { said_by: Some(by), alike: Some(alike), handed_in: Some(handed_in), ..need })
 }
+/// What of a note says why its author went no further.
+pub fn why_in(n: Note) -> Option<String> {
+    [n.findings, n.next, n.progress].into_iter().find(|s| !s.trim().is_empty())
+}
+/// Its beginning on one line, because it stands in a list.
+pub fn in_a_line(said: &str) -> String {
+    excerpt(&said.split_whitespace().collect::<Vec<_>>().join(" "), BEGINNING)
+}
 /// The same for whoever gives the ticket to another agent. One that took it by itself and fell silent may have left
 /// a note.
 pub fn why_stopped(v: &View, t: &Ticket, agent: &str) -> Result<Option<String>, Fault> {
@@ -279,8 +287,8 @@ pub fn why_stopped(v: &View, t: &Ticket, agent: &str) -> Result<Option<String>, 
         return why_left(v, &g, t);
     }
     let note = last_note(v, t)?.filter(|n| n.author.member == agent && n.author.run.is_none());
-    let said = note.and_then(|n| [n.findings, n.next, n.progress].into_iter().find(|s| !s.trim().is_empty()));
-    Ok(said.map(|w| excerpt(&w.split_whitespace().collect::<Vec<_>>().join(" "), BEGINNING)))
+    let said = note.and_then(why_in);
+    Ok(said.map(|w| in_a_line(&w)))
 }
 /// Why an agent stopped on a ticket, in its own words or those of its run.
 fn why_left(v: &View, g: &Given, t: &Ticket) -> Result<Option<String>, Fault> {
@@ -307,11 +315,9 @@ fn why_left(v: &View, g: &Given, t: &Ticket) -> Result<Option<String>, Fault> {
     // An agent that works elsewhere has no last words, only its note.
     // What someone wrote before it got the ticket is not its reason.
     let own = last_note(v, t)?.filter(|n| n.at >= g.at && n.author.member == g.agent);
-    let noted = own.map(|n| [n.findings, n.next, n.progress].into_iter().find(|s| !s.trim().is_empty()));
-    let noted = noted.flatten();
+    let noted = own.and_then(why_in);
     let said = why.filter(|w| !w.trim().is_empty()).or(noted).filter(|w| !w.trim().is_empty());
-    // On one line, because it stands in a list.
-    Ok(said.map(|w| excerpt(&w.split_whitespace().collect::<Vec<_>>().join(" "), BEGINNING)))
+    Ok(said.map(|w| in_a_line(&w)))
 }
 /// One thing often stops many tickets and many agents, so what one agent left is one line, and so is what
 /// many left, with the reason of each (ACC-4).

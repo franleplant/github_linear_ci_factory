@@ -1650,9 +1650,15 @@ fn a_ticket_that_agents_take_and_leave_one_after_the_other_is_shown_once() {
         does(who, "trouble.list", json!({}))["items"].as_array().unwrap().clone()
     };
     // Whoever is about to give it out is told from the second one on.
-    let left_by = || {
+    let before = || {
         follow();
-        does(&ana, "tickets.before_giving", json!({ "ticket": ticket }))["left_by"].clone()
+        does(&ana, "tickets.before_giving", json!({ "ticket": ticket }))
+    };
+    let left_by = || before()["left_by"].clone();
+    // Each with its own reason, in the same order.
+    let why = || {
+        let left = before()["left"].as_array().cloned().unwrap_or_default();
+        left.iter().map(|l| (l["agent"].clone(), l["why"].clone())).collect::<Vec<_>>()
     };
     // One that takes it again and again may have a reason.
     (0..3).for_each(|_| leaves(&robots[0], ""));
@@ -1660,6 +1666,7 @@ fn a_ticket_that_agents_take_and_leave_one_after_the_other_is_shown_once() {
     assert_eq!(left_by(), Value::Null);
     leaves(&robots[1], "I cannot reach it.");
     assert_eq!(left_by(), json!([robots[0], robots[1]]));
+    assert_eq!(why(), [(json!(robots[0]), Value::Null), (json!(robots[1]), json!("I cannot reach it."))]);
     let all = shown(&ana);
     assert_eq!((all.len(), &all[0]["kind"], all[0]["signs"].as_array().unwrap().len()), (1, &json!("passed_on"), 4));
     assert_eq!(all[0]["signs"][3]["says"], "I cannot reach it.");
@@ -1673,6 +1680,8 @@ fn a_ticket_that_agents_take_and_leave_one_after_the_other_is_shown_once() {
     let says = |n: usize| all[0]["signs"][n]["says"].clone();
     assert_eq!([says(4), says(5)], ["It is too high.", "Nobody can reach it."]);
     assert_eq!(left_by(), json!([robots[1], robots[2], robots[0]]), "the latest last");
+    let words = ["I cannot reach it.", "It is too high.", "Nobody can reach it."].map(|w| json!(w));
+    assert_eq!(why().into_iter().map(|(_, w)| w).collect::<Vec<_>>(), words);
     // It is over while a person has it.
     does(&ana, "tickets.update", json!({ "ticket": ticket, "assignee": ana }));
     assert!(shown(&ana).is_empty());
@@ -1695,6 +1704,8 @@ fn a_ticket_that_agents_take_and_leave_one_after_the_other_is_shown_once() {
     let more = format!("ticket:{}", ticket.as_str().unwrap());
     does(&robots[0], "chat.post", json!({ "conversation": more, "text": "Still too high." }));
     assert_eq!(left_by().as_array().unwrap().len(), 3);
+    // What they said before the person answered is no reason now.
+    assert!(why().iter().all(|(_, w)| w.is_null()), "{:?}", why());
     clock.set(clock.get() + 1);
     o.here(clock.get(), &ana, "tickets.update", json!({ "ticket": ticket, "description": "Use the ladder." })).unwrap();
     assert_eq!(left_by(), Value::Null);
@@ -6252,6 +6263,12 @@ fn what_agents_stopped_at_for_a_goal_is_given_to_others_at_once() {
 
     // One that cannot even begin did not stop at it, and what kept it from that is said before the next one gets it.
     settle(12);
+    // Before a third one gets it, each of the two that had it says why it stopped, and where that can be read.
+    world::follow(&o.engine, "r", 12).unwrap();
+    let before = o.at(12, &rosa, "tickets.before_giving", json!({ "ticket": again["gives"][0]["ticket"] })).unwrap();
+    let left = before["left"].as_array().unwrap();
+    assert!(left.len() == 2 && left.iter().all(|l| l["why"] == "I found no oven." && l["run"].is_string()), "{before}");
+    assert_eq!(left[1]["agent"], again["gives"][0]["agent"]);
     let t = json!({ "team": "core", "title": "Clean the oven", "description": "All of it.", "project": goal["id"] });
     let oven = o.at(13, &rosa, "tickets.create", t).unwrap()["id"].clone();
     // What someone wrote on it before is not why an agent stopped.

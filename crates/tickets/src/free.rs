@@ -370,7 +370,7 @@ fn hand_out(
         let same = overlap::same_as(v, x, &known, |o| overlap::is_taken(o) || earlier.contains(&o.id.as_str()))?;
         let only_title = only_title(v, x)?;
         let had = had.remove(&x.id);
-        let left_by = before::left_by(v, &x.id)?;
+        let left_by: Vec<_> = before::left(v, &x.id)?.into_iter().map(|l| l.agent).collect();
         if only_title || same.is_some() || had.is_some() || !left_by.is_empty() {
             let same_as = same.map(SameAs::from);
             t.look_first.push(LookFirst { ticket: x.id.clone(), only_title, same_as, had, left_by });

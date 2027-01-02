@@ -394,12 +394,12 @@ fn directs(tx: &mut Tx, at: u64, on: &str, by: &Author, text: &str) -> Result<()
     Ok(())
 }
 
-/// Which agents took a ticket and left it unfinished in the last days, and when, the latest last. Ask first whether
+/// How agents took a ticket and left it unfinished in the last days, the latest last. Ask first whether
 /// whoever reads it may see the ticket.
-pub fn left_by(v: &View, ticket: &str) -> Result<Vec<(u64, String)>, Fault> {
+pub fn left_by(v: &View, ticket: &str) -> Result<Vec<Sign>, Fault> {
     let known = v.as_system("who had it is in its history", |v| v.get::<Leaves>(&ticket.to_owned()))?;
     let lately = |s: &Sign| s.at > v.now().saturating_sub(LATELY);
-    Ok(known.map_or(vec![], |l| l.signs.into_iter().filter(lately).map(|s| (s.at, s.agent)).collect()))
+    Ok(known.map_or(vec![], |l| l.signs.into_iter().filter(lately).collect()))
 }
 fn left(tx: &mut Tx, at: u64, did: &Did, ticket: &str) -> Result<(), Fault> {
     let known = tx.get::<Leaves>(&ticket.to_owned())?;
