@@ -142,7 +142,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `first` | {project, why, by, at, until, teams, ended_at, ended_by, origin} | Optional. Absent if it is not first now. The rest then says what would happen. |
-| `ready` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, word, wanted, created_at, updated_at, closed_at, fields} | Its tickets that someone can take now, in the order they are taken. |
+| `ready` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, word, stopped, wanted, created_at, updated_at, closed_at, fields} | Its tickets that someone can take now, in the order they are taken. |
 | `needs` | list of {ticket, counts} | What they wait on that belongs to something else. |
 | `needs_unseen` | number | How many more such tickets there are that you cannot see. |
 | `free` | list of text | Agents of the teams that hold no ticket, and would take one next. |
@@ -359,7 +359,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `first` | {project, why, by, at, until, teams, ended_at, ended_by, origin} | Optional. Absent if it is not first now. The rest then says what would happen. |
-| `ready` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, word, wanted, created_at, updated_at, closed_at, fields} | Its tickets that someone can take now, in the order they are taken. |
+| `ready` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, word, stopped, wanted, created_at, updated_at, closed_at, fields} | Its tickets that someone can take now, in the order they are taken. |
 | `needs` | list of {ticket, counts} | What they wait on that belongs to something else. |
 | `needs_unseen` | number | How many more such tickets there are that you cannot see. |
 | `free` | list of text | Agents of the teams that hold no ticket, and would take one next. |
@@ -437,7 +437,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `first` | {project, why, by, at, until, teams, ended_at, ended_by, origin} | Optional. Absent if it is not first now. The rest then says what would happen. |
-| `ready` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, word, wanted, created_at, updated_at, closed_at, fields} | Its tickets that someone can take now, in the order they are taken. |
+| `ready` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, word, stopped, wanted, created_at, updated_at, closed_at, fields} | Its tickets that someone can take now, in the order they are taken. |
 | `needs` | list of {ticket, counts} | What they wait on that belongs to something else. |
 | `needs_unseen` | number | How many more such tickets there are that you cannot see. |
 | `free` | list of text | Agents of the teams that hold no ticket, and would take one next. |

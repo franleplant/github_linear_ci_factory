@@ -73,7 +73,7 @@
 .back-one { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: center; column-gap: var(--s2); min-block-size: 24px; overflow-wrap: anywhere; }
 .back-one > input { inline-size: 18px; block-size: 18px; margin: 3px; accent-color: var(--text); }
 .back-all > .field { max-inline-size: 44rem; }
-.back-one > [role="alert"] { grid-column: 2; }
+.back-one > :is(.back-with, [role="alert"]) { grid-column: 2; }
 /* Many questions of one kind, one below the other, each with its answers beside it. */
 .each { display: grid; grid-template-columns: minmax(0, 1fr); margin-block-start: var(--s2); }
 .each > .bulk { margin-block-start: var(--s4); }

@@ -34,9 +34,9 @@ test("whoever gives out many tickets sees first which of them need a look", asyn
 
   await open(page, "agents");
   const more = page.getByRole("button", { name: /^Show \d+ more teams?$/ });
-  await expect(page.getByRole("list", { name: "Without work" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Free for work" })).toBeVisible();
   if (await more.isVisible()) await more.click();
-  const row = page.getByRole("list", { name: "Without work" }).getByRole("listitem").filter({ has: page.getByRole("link", { name: "Pumice yard", exact: true }) });
+  const row = page.getByRole("list", { name: "Free for work" }).getByRole("listitem").filter({ has: page.getByRole("link", { name: "Pumice yard", exact: true }) });
   await row.getByRole("button", { name: "Give out tickets" }).click();
   const dialog = page.getByRole("dialog", { name: "Give out tickets" });
   const line = (n: number) => dialog.getByRole("listitem").nth(n);

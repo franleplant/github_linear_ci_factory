@@ -166,6 +166,13 @@ fn an_agent_that_dropped_its_ticket_without_a_word_is_not_without_work() {
     assert_eq!(free()["teams"][0]["agents"], json!([other.member]));
     assert_eq!((&free()["teams"][0]["ready_count"], &free()["teams"][0]["stopped_at"]), (&json!(2), &json!(1)));
     assert_eq!(free()["at_work"], Value::Null, "nobody is asked to let it go on");
+    // The list of tickets tells it from one that nobody has begun.
+    let stopped = || -> Vec<(Value, Value)> {
+        let all = o.ok(&o.boss, "tickets.list", json!({ "team": "core" }))["items"].clone();
+        all.as_array().unwrap().iter().map(|x| (x["id"].clone(), x["stopped"].clone())).collect()
+    };
+    assert!(stopped().contains(&(t.clone(), json!(scout.member))), "{:?}", stopped());
+    assert!(stopped().contains(&(other_ticket.clone(), Value::Null)), "{:?}", stopped());
     // One agent is free, and gets the ticket that nobody may still be at.
     assert_eq!(free()["teams"][0]["gives"][0]["ticket"], other_ticket);
     o.ok(&o.boss, "tickets.update", json!({ "ticket": other_ticket, "assignee": o.boss.member }));

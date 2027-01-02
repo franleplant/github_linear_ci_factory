@@ -725,7 +725,10 @@ impl Query for List {
                 }
                 let here = i.team.as_ref().is_none_or(|team| *team == t.team);
                 if here && i.temporary == t.temporary_until.is_some() && f.matches(&t, v.now()) {
-                    items.push(t.brief(v.now()));
+                    // Otherwise it looks like one that nobody has begun yet.
+                    let free = t.category == Category::NotStarted;
+                    let stopped = if free { crate::standing::stopped_by(v, &t)? } else { None };
+                    items.push(Brief { stopped, ..t.brief(v.now()) });
                 }
             }
             after = page.next;

@@ -3,10 +3,24 @@
 import { useState } from "react";
 import { type Refused, useStart } from "../../api/client";
 import type { Need, Ops } from "../../api/ops.gen";
-import { fromServer, plural, t } from "../../text";
+import { fromServer, plural, rich, t } from "../../text";
 import { By, Reference, Said, StatusMark, TextField, toast } from "../../ui";
 
 type Which = Ops["pulls.approve"]["input"];
+
+/** Two that are on the same lines go together: the earlier change cannot be taken back while the later one stays. */
+function without(all: Need[], out: Set<string>, need: Need, leave: boolean): Set<string> {
+  const next = new Set(out);
+  const walk = (n: Need | undefined) => {
+    if (!n || next.has(n.about) === leave) return;
+    if (leave) next.add(n.about);
+    else next.delete(n.about);
+    const along = leave ? all.filter((o) => o.alike?.after?.includes(n.about)) : all.filter((o) => n.alike?.after?.includes(o.about));
+    along.forEach(walk);
+  };
+  walk(need);
+  return next;
+}
 
 export function TakenBack(p: { each: Need[] }) {
   const start = useStart();
@@ -54,17 +68,17 @@ export function TakenBack(p: { each: Need[] }) {
               type="checkbox"
               id={`back-${need.about}`}
               checked={!out.has(need.about)}
-              onChange={(e) => {
-                const next = new Set(out);
-                if (e.target.checked) next.delete(need.about);
-                else next.add(need.about);
-                setOut(next);
-              }}
+              onChange={(e) => setOut(without(p.each, out, need, !e.target.checked))}
             />
             <label htmlFor={`back-${need.about}`} className="unseen">
               {need.title}
             </label>
             <Reference subject={need.about} title={need.title} plain />
+            {(need.alike?.after ?? []).map((a) => (
+              <span key={a} className="back-with muted small">
+                {rich("Only together with {other}", { other: <bdi key="o">{p.each.find((n) => n.about === a)?.title ?? a}</bdi> })}
+              </span>
+            ))}
             {problems[need.about] && (
               <p role="alert">
                 <StatusMark mark="failed" tone="bad">

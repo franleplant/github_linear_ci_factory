@@ -65,9 +65,11 @@ test("all that is taken back at once is one decision", async ({ browser, request
   await boss.use("access_give", { place: `repo:${code.id}`, to: { member: agent.id }, level: "write" });
   await boss.use("access_set_sponsor", { agent: agent.id, sponsor: { member: person.id } });
   const titles = ["Print coral prices", "Print coral hours", "Print the coral menu"];
+  // The menu is on the line that the hours wrote.
+  const files = [{ "prices.md": "In dollars\n" }, { "hours.md": "Nine to five\n" }, { "hours.md": "Nine to five, with a menu\n" }];
   for (const [n, title] of titles.entries()) {
     code.fetch();
-    const head = code.push(`page-${n}`, { [`page-${n}.md`]: "In dollars\n" }, title, "origin/main", { token: agent.token, email: "coral@example.com" });
+    const head = code.push(`page-${n}`, files[n]!, title, "origin/main", { token: agent.token, email: "coral@example.com" });
     const { pull } = await agent.use("pulls_create", { repo: code.id, branch: `page-${n}`, title, description: "As asked.", unsure: {} });
     await boss.use("pulls_merge", { pull: pull.id, head });
   }
@@ -78,11 +80,11 @@ test("all that is taken back at once is one decision", async ({ browser, request
   const at = await theirs.newPage();
   await open(at, `agents/a/${agent.id}`);
   await at.getByRole("button", { name: "Take back" }).click();
-  const box = at.getByRole("dialog");
-  await box.getByRole("checkbox", { name: "All 3" }).check();
-  await box.getByRole("textbox", { name: "Why" }).fill("We do not sell in dollars.");
-  await box.getByRole("button", { name: "Take back 3" }).click();
-  await expect(box.getByRole("link", { name: `Revert: ${titles[0]}` })).toBeVisible();
+  const dialog = at.getByRole("dialog");
+  await dialog.getByRole("checkbox", { name: "All 3" }).check();
+  await dialog.getByRole("textbox", { name: "Why" }).fill("We do not sell in dollars.");
+  await dialog.getByRole("button", { name: "Take back 3" }).click();
+  await expect(dialog.getByRole("link", { name: `Revert: ${titles[0]}` })).toBeVisible();
   await theirs.close();
 
   const context = await browser.newContext({ baseURL: process.env.E2E_URL!, viewport: { width: 390, height: 844 } });
@@ -94,8 +96,15 @@ test("all that is taken back at once is one decision", async ({ browser, request
   const need = page.getByRole("article", { name: line });
   await expect(need.getByText("We do not sell in dollars.")).toHaveCount(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  // The hours cannot go while the menu stays, so they are chosen and left out together.
+  const box = (title: string | undefined) => need.getByRole("checkbox", { name: `Revert: ${title}` });
+  await expect(need.getByText(`Only together with Revert: ${titles[2]}`)).toBeVisible();
+  await box(titles[2]).uncheck();
+  await expect(box(titles[1])).not.toBeChecked();
+  await box(titles[1]).check();
+  await expect(box(titles[2])).toBeChecked();
   // One of them may stay, so it is left out.
-  await need.getByRole("checkbox", { name: `Revert: ${titles[1]}` }).uncheck();
+  await box(titles[1]).uncheck();
   await need.getByRole("button", { name: "Approve 2" }).click();
   await expect(page.getByText("2 approved")).toBeVisible();
   // That one waits by itself then.

@@ -329,6 +329,7 @@ impl Ticket {
         let t = self.clone().at(now);
         Brief {
             word: t.on_word(),
+            stopped: None,
             ready: t.is_ready(now),
             holder: t.hold.map(|h| h.holder),
             supported: u32::try_from(t.criteria.iter().filter(|c| c.supported).count()).unwrap_or(u32::MAX),
@@ -399,6 +400,9 @@ pub struct Brief {
     /// something that it was built on was opened again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub word: Option<crate::word::OnWord>,
+    /// The agent that stopped at it, if nobody went on with it since. Only `tickets.list` says so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stopped: Option<String>,
     /// How many customers want it.
     #[serde(default)]
     pub wanted: u32,

@@ -1222,10 +1222,7 @@ fn pull(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
                         } else {
                             "your agent"
                         };
-                        let what = format!(
-                            "Someone wants to take back {} changes that {whose} made. You were asked to review them.",
-                            theirs.len()
-                        );
+                        let what = several_taken_back(theirs.len(), whose);
                         tell(tx, h, &m, why.clone(), &Notice { what, ..n.clone() })?;
                     }
                     continue;
@@ -1326,6 +1323,10 @@ pub fn taken_back_with(v: &View, p: &Pull, asked: &Subject) -> Result<Vec<Pull>,
     }
     all.sort_by_key(|q| q.id);
     Ok(all)
+}
+/// The same for several at once. `whose`: "you" or "your agent".
+pub fn several_taken_back(n: usize, whose: &str) -> String {
+    format!("Someone wants to take back {n} changes that {whose} made. You were asked to review them.")
 }
 /// What someone is asked when a change takes back their own work or that of their agent.
 pub fn taken_back(v: &View, p: &Pull, asked: &Subject) -> Result<Option<&'static str>, Fault> {

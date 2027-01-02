@@ -379,8 +379,8 @@ export function WithoutWork() {
   const FIRST = 6;
   const shown = every ? teams : teams.slice(0, FIRST);
   return (
-    <Section title={t("Without work")} note={number(all.agents)} about={t("Agents with nothing left to do. Work that only waits for a look does not count. What a program elsewhere does without saying so here is not known.")}>
-      <Rows label={t("Without work")}>
+    <Section title={t("Free for work")} note={number(all.agents)} about={t("Agents without work, and those whose work only waits for a look. What a program elsewhere does without saying so here is not known.")}>
+      <Rows label={t("Free for work")}>
         {shown.map((x) => (
           <TeamRow key={x.team} team={x} all={all} />
         ))}

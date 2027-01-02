@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import type { Brief, Category, FieldType, ProposalState, Ticket } from "../../api/ops.gen";
 import { useAll, useRead } from "../../api/client";
 import { dayAt, dayRange, plural, rich, shortDate, t } from "../../text";
-import { Facts, type Mark, Peek, Reference, Rows, StatusMark, Tag, Time, type Tone, Who, WishMark, useNames, usePrefs } from "../../ui";
+import { Facts, type Mark, Peek, Reference, Rows, StatusMark, Tag, Time, type Tone, Who, WishMark, useMembers, useNames, usePrefs } from "../../ui";
 import { Choose } from "./Choose";
 import type { Flow } from "./types";
 
@@ -193,6 +193,12 @@ function MoreOf(p: { ticket: Brief }) {
   );
 }
 
+/** An agent had it and nobody goes on with it, which looks like a new one otherwise. */
+function Stopped(p: { agent: string }) {
+  const name = useMembers().get(p.agent)?.name;
+  return <span>{name ? rich("{who} stopped", { who: <bdi key="who">{name}</bdi> }) : t("An agent stopped")}</span>;
+}
+
 /** Tickets in columns that line up. `plain` where all of them are in the same state, which is said above them. */
 export function TicketRows(p: { label: string; tickets: Brief[]; fields?: string[]; plain?: boolean }) {
   // Someone who looks over a list sees which work goes no further without an answer.
@@ -220,6 +226,11 @@ export function TicketRows(p: { label: string; tickets: Brief[]; fields?: string
               {asked.has(`ticket:${x.id}`) && <Tag tone="wait">{t("Waits for an answer")}</Tag>}
               {x.holder && !few && <WishMark subject={`ticket:${x.id}`} />}
               <OnWord ticket={x} />
+              {x.stopped && (
+                <Tag long>
+                  <Stopped agent={x.stopped} />
+                </Tag>
+              )}
               {p.plain && x.waiting && <Tag tone="wait">{t("Waiting")}</Tag>}
             </span>
             {!p.plain && (

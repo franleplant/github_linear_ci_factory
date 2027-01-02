@@ -13,7 +13,7 @@ use ::chat::text::excerpt;
 use ::fleet::steer::SteerKind;
 use ::inbox::home::{
     Action, AgentNow, AgentWork, AllFinished, AskedAlike, Desk, Finished, GivenBefore, HandedIn, Need, NeedFor,
-    NeedKind, SameQuestion,
+    NeedKind, SameQuestion, TAKEN_BACK,
 };
 use ::pulls::model::Verdict;
 use ::pulls::others::{Merges, Unasked};
@@ -258,7 +258,7 @@ fn handed_in(v: &View, agent: &Member, g: &Given, t: &Ticket) -> Result<Need, Fa
     let what = format!("{} says that this is done. Look at it, and finish it if it is.", agent.name);
     let one = Left { agent: agent.clone(), how: Way::Done, its: vec![(g.clone(), t.clone())], why: vec![] };
     let need = lost(v, t.title.clone(), what, last.said, &[one], vec![finish, back])?;
-    let alike = AskedAlike { key: "done".into(), workflow: None, tickets: false, maker: None };
+    let alike = AskedAlike { key: "done".into(), workflow: None, tickets: false, maker: None, after: vec![] };
     let handed_in = HandedIn {
         made: last.made,
         evidence: last.evidence,
@@ -852,7 +852,13 @@ fn alike(v: &View, d: &Decision) -> Result<Option<AskedAlike>, Fault> {
         return Ok(None);
     }
     if d.step.is_none() && is_about_its_ticket(v, d)? {
-        return Ok(Some(AskedAlike { key: "tickets".into(), workflow: None, tickets: true, maker: None }));
+        return Ok(Some(AskedAlike {
+            key: "tickets".into(),
+            workflow: None,
+            tickets: true,
+            maker: None,
+            after: vec![],
+        }));
     }
     // Of a step that asks about each of several things, the number of the thing is no difference.
     let step = d.step.as_deref().map(|s| s.split('/').next().unwrap_or_default());
@@ -867,6 +873,7 @@ fn alike(v: &View, d: &Decision) -> Result<Option<AskedAlike>, Fault> {
         workflow: d.workflow.as_ref().filter(|_| step.is_some()).map(|w| format!("workflow:{w}")),
         tickets: false,
         maker: None,
+        after: vec![],
     }))
 }
 /// An agent asks about the ticket that it was given, so what each asks is another thing.
@@ -2325,14 +2332,38 @@ fn reviews(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             same: vec![],
             others: vec![],
             alike: with.first().filter(|_| with.len() > 1).map(|first| AskedAlike {
-                key: format!("taken_back:{}", first.id),
+                key: format!("{TAKEN_BACK}{}", first.id),
                 workflow: None,
                 tickets: false,
                 maker: original,
+                after: p
+                    .after
+                    .iter()
+                    .filter(|a| with.iter().any(|q| q.id == **a))
+                    .map(|a| format!("pull:{a}"))
+                    .collect(),
             }),
             handed_in,
             title: Some(p.title),
         });
+    }
+    // Those that were answered are left out. One alone is a question like any other.
+    let of = |n: &Need| n.alike.as_ref().filter(|a| a.key.starts_with(TAKEN_BACK)).map(|a| a.key.clone());
+    let waits: BTreeSet<String> = all.iter().map(|n| n.about.clone()).collect();
+    let mut left = BTreeMap::<String, usize>::new();
+    for key in all.iter().filter_map(of) {
+        *left.entry(key).or_default() += 1;
+    }
+    for n in &mut all {
+        let Some(count) = of(n).and_then(|key| left.get(&key).copied()) else { continue };
+        if count > 1 {
+            let mine = n.alike.as_ref().is_some_and(|a| a.maker.as_deref() == Some(me));
+            n.what = crate::inbox::several_taken_back(count, if mine { "you" } else { "your agent" });
+            n.alike.iter_mut().for_each(|a| a.after.retain(|x| waits.contains(x)));
+        } else {
+            n.alike = None;
+            n.actions = vec![];
+        }
     }
     Ok(all)
 }

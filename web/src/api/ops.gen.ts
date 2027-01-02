@@ -788,6 +788,8 @@ export type AskedAlike = {
   tickets?: boolean;
   /** Whose changes are to be taken back, where that is what they have in common. */
   maker?: string | null;
+  /** Which others of them have to go first, such as `pull:12`, because they are on the same lines. Without those this one cannot go either. */
+  after?: (string)[];
 };
 /** What a question was, without its answer. */
 export type AskedBefore = {
@@ -1075,6 +1077,8 @@ export type Brief = {
   supported: number;
   /** It is done, and only the agent that did it says so, or that agent says that something is left, or something that it was built on was opened again. */
   word?: OnWord | null;
+  /** The agent that stopped at it, if nobody went on with it since. Only `tickets.list` says so. */
+  stopped?: string | null;
   /** How many customers want it. */
   wanted?: number;
   created_at: number;

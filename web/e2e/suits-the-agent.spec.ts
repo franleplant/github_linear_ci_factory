@@ -49,7 +49,7 @@ test("tickets go to the agents that can do them, and what is missing is put righ
     await page.keyboard.press("Escape");
 
     await open(page, "agents");
-    const free = page.getByRole("list", { name: "Without work" }).getByRole("listitem").filter({ hasText: "Porcelain yard" });
+    const free = page.getByRole("list", { name: "Free for work" }).getByRole("listitem").filter({ hasText: "Porcelain yard" });
     await free.getByRole("button", { name: "No agent there can do 1 of them" }).click();
     const gap = page.getByRole("dialog", { name: "What is missing" });
     await expect(gap.getByRole("link", { name: "Glue the handle" })).toBeVisible();

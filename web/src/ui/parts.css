@@ -563,10 +563,10 @@ html:has(.overlay .dialog) { scroll-padding-block: 0; }
 @media (min-width: 721px) {
   .ticket-rows.few > .row, .ticket-rows.few > .row:not(:has(> .choose)), .ticket-rows.few > .row:has(> .priority) { grid-template-columns: [choose priority] 14px [id] 46px [title] minmax(0, 1fr) [state] 124px [who] clamp(116px, 14vw, 180px); }
   .ticket-rows.few.plain-state > .row, .ticket-rows.few.plain-state > .row:not(:has(> .choose)), .ticket-rows.few.plain-state > .row:has(> .priority) { grid-template-columns: [choose priority] 14px [id] 46px [title] minmax(0, 1fr) [state who] clamp(116px, 14vw, 180px); }
-  .pull-rows.few > .row { grid-template-columns: 40px minmax(0, 1fr) minmax(190px, 300px) 180px; }
-  .pull-rows.few > .row:has(> .pull-repo) { grid-template-columns: 40px minmax(0, 1fr) minmax(0, 112px) minmax(190px, 300px) 180px; }
-  .pull-rows.few.plain-state > .row { grid-template-columns: 40px minmax(0, 1fr) minmax(190px, 300px); }
-  .pull-rows.few.plain-state > .row:has(> .pull-repo) { grid-template-columns: 40px minmax(0, 1fr) minmax(0, 112px) minmax(190px, 300px); }
+  .pull-rows.few > .row { grid-template-columns: 40px minmax(0, 1fr) minmax(190px, 300px) 180px 48px; }
+  .pull-rows.few > .row:has(> .pull-repo) { grid-template-columns: 40px minmax(0, 1fr) minmax(0, 112px) minmax(190px, 300px) 180px 48px; }
+  .pull-rows.few.plain-state > .row { grid-template-columns: 40px minmax(0, 1fr) minmax(190px, 300px) 48px; }
+  .pull-rows.few.plain-state > .row:has(> .pull-repo) { grid-template-columns: 40px minmax(0, 1fr) minmax(0, 112px) minmax(190px, 300px) 48px; }
   .pull-rows.few.aged.plain-state > .row { grid-template-columns: 40px minmax(0, 1fr) minmax(190px, 300px) 84px 48px; }
   .pull-rows.few.aged.plain-state > .row:has(> .pull-repo) { grid-template-columns: 40px minmax(0, 1fr) minmax(0, 112px) minmax(190px, 300px) 84px 48px; }
 }
