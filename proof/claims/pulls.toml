@@ -757,3 +757,21 @@ covers = "code"
 file = "crates/sim/tests/pulls.rs"
 check = "what_was_sent_back_does_not_merge_before_someone_looked"
 limits = "Two stories without a branch rule, a merge queue or a policy. After a correction of an assumption, any new commit lifts the hold, and whoever may merge can turn merging by itself on again. Whoever corrected it is asked to look again, and the merge does not wait for that."
+
+[[claim]]
+supports = ["PR-7"]
+claim = "When someone opens a pull request that takes an earlier one back, whoever made that one is asked to review it, and for an agent whoever answers for it. They are asked once, are told whose work it is, and are not asked if they or their agent take it back."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "whoever_made_a_change_is_asked_when_someone_takes_it_back"
+limits = "One agent with a person who answers for it, and one person. A team that answers for an agent is not tried. Nothing waits for their review unless a rule of the branch asks for one."
+
+[[claim]]
+supports = ["PR-7"]
+claim = "In the browser, whoever answers for an agent finds in the inbox that its merged change is to be taken back, sees whose it is and why, and approves."
+level = "tested"
+covers = "code"
+file = "web/e2e/asked-before-taken-back.spec.ts"
+check = "whoever answers for an agent is asked before its work is taken back"
+limits = "One agent, and a repository without rules."

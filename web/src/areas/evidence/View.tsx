@@ -365,14 +365,14 @@ class Steady {
 const many = (to: string, n: number, name: (n: number) => string): [string, string][] => (n > 0 ? [[to, name(n)]] : []);
 
 /** What someone should know about the evidence at the moment they approve a change. */
-export function BeforeApproving(p: { subject: string }) {
+export function BeforeApproving(p: { subject: string; /** What it does, if it makes no claims because it needs none. */ without?: string }) {
   const v = useRead("evidence.view", { on: p.subject }).data;
   if (!v) return null;
   const weaker = v.warnings.filter((w) => !w.accepted).length;
   return (
     <div className="aside">
       <p>
-        {sentences(v.claims, v.claims_not_shown).join(" ")} {weaker > 0 && plural(weaker, { one: "{n} check was weakened, and nobody said why that is right.", other: "{n} checks were weakened, and nobody said why that is right." })}
+        {p.without && v.claims.length + v.claims_not_shown === 0 ? p.without : sentences(v.claims, v.claims_not_shown).join(" ")} {weaker > 0 && plural(weaker, { one: "{n} check was weakened, and nobody said why that is right.", other: "{n} checks were weakened, and nobody said why that is right." })}
       </p>
     </div>
   );

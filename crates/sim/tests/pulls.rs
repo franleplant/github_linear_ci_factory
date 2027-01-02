@@ -129,6 +129,50 @@ fn a_ticket_follows_its_pull_request_and_a_pull_request_waits_for_its_ticket() {
 }
 
 /// FAC-36: an agent that proposed what its ticket asks for waits, and the list does not call it at work.
+/// PR-7: nothing is taken back behind the back of whoever made it. For an agent whoever answers for it is asked.
+#[test]
+fn whoever_made_a_change_is_asked_when_someone_takes_it_back() {
+    let o = Org::new();
+    let (ana, cy) = (o.add("Ana", "person", Some("write")), o.add("Cy", "person", Some("write")));
+    let bot = o.add("Bot", "agent", Some("write"));
+    let sponsor = json!({ "agent": bot.member, "sponsor": { "member": ana.member } });
+    o.ok(&o.boss, "access.set_sponsor", sponsor);
+    let reviewers = |pull: &Value| {
+        o.settle();
+        let all = o.get(pull["pull"]["id"].as_u64().unwrap())["pull"]["reviewers"].clone();
+        all.as_array().unwrap().iter().map(|a| a["who"]["member"].clone()).collect::<Vec<_>>()
+    };
+    let back = |who: &Actor, of: u64| o.ok(who, "pulls.revert", json!({ "pull": of, "reason": "It is wrong." }));
+    let merged = |who: &Actor, branch: &str| {
+        let (p, head) = o.propose(who, branch, json!({}));
+        o.merge(&o.boss, p, head).unwrap();
+        p
+    };
+    let asked = |who: &Actor| {
+        while world::follow(&o.engine, "r", 10).unwrap() {}
+        o.ok(who, "inbox.list", json!({})).to_string()
+    };
+
+    let by_bot = merged(&bot, "one");
+    let taken = back(&cy, by_bot);
+    assert_eq!(reviewers(&taken), [json!(ana.member)]);
+    assert!(asked(&ana).contains("take back what your agent made"), "{}", asked(&ana));
+    let need = o.ok(&ana, "home.show", json!({}))["needs"][0].clone();
+    assert!(need["what"].as_str().unwrap().contains("what your agent made"), "{need}");
+    assert_eq!((&need["said"], &need["said_by"]["member"]), (&json!("It is wrong."), &json!(cy.member)));
+    // She is asked once. Who takes her request away means it.
+    let n = taken["pull"]["id"].clone();
+    o.ok(&cy, "pulls.ask_review", json!({ "pull": n, "who": [{ "member": ana.member }], "take_back": true }));
+    assert_eq!(reviewers(&taken), Vec::<Value>::new());
+
+    let by_ana = merged(&ana, "two");
+    assert_eq!(reviewers(&back(&cy, by_ana)), [json!(ana.member)]);
+    assert!(asked(&ana).contains("take back what you merged"), "{}", asked(&ana));
+    // Whoever does it themselves knows.
+    let own = merged(&bot, "three");
+    assert_eq!(reviewers(&back(&ana, own)), Vec::<Value>::new());
+}
+
 /// MCP-5: what happened is read by piece of work, and nobody learns of a ticket that they cannot see.
 #[test]
 fn activity_says_which_ticket_a_pull_request_and_a_question_about_it_belong_to() {

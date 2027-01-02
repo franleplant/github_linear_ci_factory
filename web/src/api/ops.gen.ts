@@ -6762,6 +6762,8 @@ export type PullRequest = {
   reviewers: (ReviewAsked)[];
   /** Owners of changed files who were asked because of that. Each is asked once, so taking a request back lasts. */
   owners_asked?: (Subject)[];
+  /** It takes an earlier change back, and whoever made that was asked, or needs not be. */
+  maker_asked?: boolean;
   auto?: Auto | null;
   /** Someone wants a person to merge it, so no policy does. */
   by_hand?: boolean;

@@ -57,7 +57,7 @@ export function sentence(h: Happened): ReactNode | undefined {
     case "pull.merged":
       return d.automatic ? t("It merged by itself, because nothing was missing") : rich("{who} merged it", { who });
     case "pull.reverted":
-      return rich("{who} proposed to take it back: {other}", { who, other: <Reference subject={`pull:${String(d.by)}`} plain /> });
+      return rich("{who} took it back: {other}", { who, other: <Reference subject={`pull:${String(d.by)}`} plain /> });
     case "pull.handed_over":
       return rich("{who} asked {other} to settle something", { who, other: <Who id={String(d.to)} /> });
     case "spot_check.looked":

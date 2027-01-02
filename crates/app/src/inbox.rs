@@ -1205,7 +1205,7 @@ fn pull(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
                     (team(tx, t.as_str())?, Why::Team(t.clone()), "Your team was asked to review this pull request.")
                 }
             };
-            let n = asks(h, Kind::Request, what, &review(&who));
+            let n = asks(h, Kind::Request, taken_back(tx, &p, &who)?.unwrap_or(what), &review(&who));
             for m in to.into_iter().filter(|m| *m != author) {
                 tell(tx, h, &m, why.clone(), &n)?;
             }
@@ -1277,6 +1277,16 @@ fn pull(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         _ => return Ok(()),
     };
     news(tx, h, &e.subject, &e.scope, what)
+}
+/// What someone is asked when a change takes back their own work or that of their agent.
+pub fn taken_back(v: &View, p: &Pull, asked: &Subject) -> Result<Option<&'static str>, Fault> {
+    let Some(original) = p.reverts.map(|r| v.get::<Pull>(&r)).transpose()?.flatten() else { return Ok(None) };
+    if *asked == Subject::Member(original.author.member.clone()) {
+        return Ok(Some("Someone wants to take back what you merged. You were asked to review that."));
+    }
+    let behind = v.get::<Member>(&original.author.member)?.and_then(|m| m.sponsor);
+    Ok((behind.as_ref() == Some(asked))
+        .then_some("Someone wants to take back what your agent made. You were asked to review that."))
 }
 /// An agent was asked to settle something, or that is over.
 fn handed_over(tx: &mut Tx, h: &Happened, pull: u64) -> Result<(), Fault> {

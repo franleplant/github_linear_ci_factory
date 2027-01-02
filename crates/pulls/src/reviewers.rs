@@ -158,6 +158,29 @@ pub(crate) fn ask_owners(tx: &mut Tx, id: u64) -> Result<(), Fault> {
     if p.owners_asked.len() > before { crate::life::save(tx, &mut p) } else { Ok(()) }
 }
 
+/// What someone made is not taken back behind their back: whoever made the change that this one reverts is asked to
+/// review it, and for an agent whoever answers for it, each once. Called as the system.
+pub(crate) fn ask_who_made(tx: &mut Tx, id: u64) -> Result<(), Fault> {
+    let Some(mut p) = tx.get::<Pull>(&id)?.filter(|p| p.state == State::Open && !p.maker_asked) else { return Ok(()) };
+    let Some(original) = p.reverts.map(|r| tx.get::<Pull>(&r)).transpose()?.flatten() else { return Ok(()) };
+    let Some(maker) = tx.get::<Member>(&original.author.member)? else { return Ok(()) };
+    let who = if maker.is_agent() { maker.sponsor } else { Some(Subject::Member(maker.id)) };
+    let Some(who) = who else { return Ok(()) };
+    p.maker_asked = true;
+    let mut can = false;
+    for m in members(tx, &who)? {
+        // Whoever takes it back themselves, or has an agent do so, knows.
+        let knows = p.worked_on_by(&m) || access::person_behind(tx, &p.author.member)?.is_some_and(|s| s == m);
+        can |= !knows
+            && tx.get::<Member>(&m)?.is_some_and(|m| m.active)
+            && tx.level_for(&Actor::member(&m, "system"), &p.scope())? >= Level::Read;
+    }
+    if can && !p.reviewers.iter().any(|a| a.who == who) {
+        ask(tx, &mut p, who)?;
+    }
+    crate::life::save(tx, &mut p)
+}
+
 /// Members who own some of the files, or had a part in them as author or approver of what was
 /// merged lately. How busy they are is left open.
 fn who_knows(v: &View, p: &Pull) -> Result<BTreeMap<String, SuggestedReviewer>, Fault> {

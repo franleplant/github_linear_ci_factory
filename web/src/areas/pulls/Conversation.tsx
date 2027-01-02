@@ -3,8 +3,9 @@ import { Bot, Megaphone } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
 import type { Discounted, MessageShown, PullThreadView, Review } from "../../api/ops.gen";
+import { useRead } from "../../api/client";
 import { plural, rich, t } from "../../text";
-import { By, Act, Anchored, Form, FormButton, Reference, Said, Section, StatusMark, Tag, TextField, Time, useMembers } from "../../ui";
+import { By, Act, Anchored, Form, FormButton, Reference, Said, Section, StatusMark, Tag, TextField, Time, Who, useMembers } from "../../ui";
 import { ThreadBox, partOfThread, useComments } from "./Comments";
 import { HandOver, Requests } from "./Requests";
 import { home, isFinished, tabOf, verdicts } from "./state";
@@ -24,11 +25,7 @@ export function Intent(p: { detail: Detail }) {
           ))}
         </p>
       )}
-      {x.reverts != null && (
-        <p className="linked">
-          <span className="muted">{t("Takes back")}</span> <Reference subject={`pull:${x.reverts}`} /> <Link to={home(x.reverts)}>{t("What showed that it worked")}</Link>
-        </p>
-      )}
+      {x.reverts != null && <TakesBack pull={x.reverts} />}
       {x.description ? <Said text={x.description} /> : <p className="muted">{t("The ticket says what was asked. Nobody added how this answers it.")}</p>}
       {description_is_old && !isFinished(x) && (
         <div className="old-intent">
@@ -39,6 +36,16 @@ export function Intent(p: { detail: Detail }) {
       )}
       <Unsure detail={p.detail} />
     </>
+  );
+}
+
+/** Whose work goes, because they, or whoever answers for them, are asked about it. */
+function TakesBack(p: { pull: number }) {
+  const author = useRead("pulls.get", { pull: p.pull }).data?.pull.author;
+  return (
+    <p className="linked">
+      <span className="muted">{t("Takes back")}</span> <Reference subject={`pull:${p.pull}`} plain /> {author && <Who id={author.member} />} <Link to={home(p.pull)}>{t("What showed that it worked")}</Link>
+    </p>
   );
 }
 
