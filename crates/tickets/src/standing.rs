@@ -84,6 +84,9 @@ pub struct Movement {
     /// Those of them of whom nothing was heard for hours.
     #[serde(default)]
     pub silent: Vec<String>,
+    /// Those of them who cannot go on: all that they hold of it waits for a person's answer or review.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub held_up: Vec<String>,
     /// How many of its tickets wait for a person's answer or review.
     pub waiting: u32,
     /// What they wait for, such as `decision:…` or `pull:…`. The first few that the reader can see.
@@ -96,6 +99,12 @@ pub struct Movement {
     pub on_agents: Vec<String>,
     /// Tickets that anyone could start now.
     pub ready: u32,
+    /// Of those, how many an agent stopped at or had until nothing more was heard, and nobody went on with them.
+    #[serde(default)]
+    pub stopped: u32,
+    /// Which they are, such as `ticket:…`. The first few.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stopped_at: Vec<String>,
     /// Tickets that wait on other work.
     pub blocked: u32,
     /// When a ticket was last begun, handed on or finished. Only for a goal that nobody works on.
@@ -132,10 +141,13 @@ pub struct Count {
     facts: plan::Facts,
     workers: BTreeSet<String>,
     silent: BTreeSet<String>,
+    /// Who holds one that does not wait for a person.
+    busy: BTreeSet<String>,
     waits_for: BTreeSet<String>,
     for_you: BTreeSet<String>,
     on_agents: BTreeSet<String>,
     ready: u32,
+    stopped: BTreeSet<String>,
     blocked: u32,
     unsupported: bool,
     behind: BTreeSet<String>,
@@ -156,17 +168,26 @@ impl Count {
                 continue;
             }
             self.facts.open += 1;
-            self.ready += u32::from(t.is_ready(v.now()));
+            let ready = t.is_ready(v.now());
+            self.ready += u32::from(ready);
+            if ready && agent_stopped(v, &t)? {
+                self.stopped.insert(format!("ticket:{}", t.id));
+            }
             self.blocked += u32::from(t.waiting);
             if !given::is_handed_in(v, &t)? {
                 self.workers.extend(t.hold.as_ref().map(|h| h.holder.clone()));
             }
+            let holder = t.hold.as_ref().map(|h| h.holder.clone());
             if direction::is_stopped(v, &t.id)? {
+                self.busy.extend(holder);
                 // What is still open of it, such as a change, waits for nobody.
                 self.facts.paused += 1;
                 continue;
             }
             let asked = asked(v, &t.id)?;
+            if asked.is_empty() || asked.iter().any(|a| a.by_agents.is_some()) {
+                self.busy.extend(holder);
+            }
             if asked.is_empty() {
                 let queued = v.as_system("whether it moves is told, and not where", |v| links::closers(v, &t.id))?;
                 let queued = queued.iter().any(|p| p.state == PullState::Queued);
@@ -185,6 +206,7 @@ impl Count {
                 } else if let Some(g) = given::of(v, &t.id)?.filter(|g| g.run.is_some() && g.ended.is_none()) {
                     // It is at work, and has only not taken the ticket yet.
                     self.facts.working += 1;
+                    self.busy.insert(g.agent.clone());
                     self.workers.insert(g.agent);
                 }
             } else if let Some(since) = asked.iter().map(|a| a.by_agents).min().flatten() {
@@ -241,6 +263,8 @@ impl Count {
         self.facts = self.facts.and(other.facts);
         self.workers.extend(other.workers.iter().cloned());
         self.silent.extend(other.silent.iter().cloned());
+        self.busy.extend(other.busy.iter().cloned());
+        self.stopped.extend(other.stopped.iter().cloned());
         self.waits_for.extend(other.waits_for.iter().cloned());
         self.for_you.extend(other.for_you.iter().cloned());
         self.on_agents.extend(other.on_agents.iter().cloned());
@@ -258,6 +282,7 @@ impl Count {
             stand: stand.into(),
             doubt: plan::doubt(typed, self.facts, stand, self.unsupported, late).map(Into::into),
             quiet_since: self.facts.last_move.filter(|_| self.facts.working == 0),
+            held_up: self.workers.difference(&self.busy).cloned().collect(),
             workers: self.workers.into_iter().collect(),
             silent: self.silent.into_iter().collect(),
             waiting: u32::try_from(self.facts.waiting).unwrap_or(u32::MAX),
@@ -265,6 +290,8 @@ impl Count {
             for_you: self.for_you.into_iter().take(NAMED).collect(),
             on_agents: self.on_agents.into_iter().take(NAMED).collect(),
             ready: self.ready,
+            stopped: u32::try_from(self.stopped.len()).unwrap_or(u32::MAX),
+            stopped_at: self.stopped.into_iter().take(NAMED).collect(),
             blocked: self.blocked,
             after: vec![],
             comes_later,
@@ -325,6 +352,25 @@ fn outside(v: &View, project: &str, t: &Ticket) -> Result<Vec<String>, Fault> {
 }
 /// Says when something that a member did last shows, whatever it was for. `crates/app` fills it in.
 pub struct HeardFrom(pub fn(&View, &str) -> Result<Option<u64>, Fault>);
+/// Whether an agent stopped at it, or had it until nothing more was heard, and nobody went on with it since.
+pub fn agent_stopped(v: &View, t: &Ticket) -> Result<bool, Fault> {
+    let holder = t.stopped().map(|h| v.get::<Member>(&h.holder)).transpose()?.flatten();
+    Ok(holder.is_some_and(|m| m.is_agent()) || given::of(v, &t.id)?.is_some_and(|g| g.still_waits(t)))
+}
+/// Says when a member wrote about a ticket, if that is the last that they wrote anywhere. `crates/app` fills it in.
+pub struct SaidOn(pub fn(&View, &str, &str) -> Result<Option<u64>, Fault>);
+/// Who had a ticket until the hold ran out. What they wrote there since is a sign of life as well.
+pub fn last_had(v: &View, t: &Ticket) -> Result<Option<Had>, Fault> {
+    let Some(mut had) = t.stopped().cloned() else { return Ok(None) };
+    if let Ok(f) = v.service::<SaidOn>() {
+        had.heard = had.heard.max((f.0)(v, &had.holder, &t.id)?.unwrap_or_default());
+    }
+    Ok(Some(had))
+}
+/// The same, if they were heard from so lately that they may still be at it.
+pub fn may_be_at_it(v: &View, t: &Ticket) -> Result<Option<Had>, Fault> {
+    Ok(last_had(v, t)?.filter(|h| v.now() < h.heard.saturating_add(plan::SILENT)))
+}
 /// Says whether a question or a change, such as `decision:…`, waits for whoever reads. `crates/app` fills
 /// it in.
 pub struct ForYou(pub fn(&View, &str) -> Result<bool, Fault>);

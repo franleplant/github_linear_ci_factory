@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { useAct, useAll, useRead } from "../../api/client";
 import type { Category, DelayCause, Forecast, Health, Ops, ProjectState } from "../../api/ops.gen";
-import { number, plural, rich, t } from "../../text";
+import { list, number, plural, rich, t } from "../../text";
 import { Act, By, Day, Facts, FormButton, Loaded, Menu, ObjectPage, Reference, RefusalText, Row, Rows, Said, Section, SelectField, Share, Side, StatusMark, SteerButton, Steered, TextField, Time, usePrefs, Who } from "../../ui";
 import { TicketRows, dayName, isClosed } from "../tickets/state";
 import { NewTicket } from "../tickets/NewTicket";
@@ -196,18 +196,27 @@ function Milestones(p: { detail: Detail }) {
   );
 }
 
+function PostUpdate(p: { project: Detail["project"] }) {
+  const { project } = p;
+  return (
+    <FormButton op="projects.post_update" icon={<Megaphone aria-hidden="true" />} submit={t("Post")} input={(form) => ({ project: project.id, health: form.get("health") as Health, text: String(form.get("text")) })}>
+      <SelectField name="health" label={t("How is it going")} defaultValue={project.health ?? "on_track"} options={Object.entries(healths).map(([value, h]) => ({ value, name: h.name }))} />
+      <TextField name="text" label={t("What to know")} rows={5} required autoFocus />
+    </FormButton>
+  );
+}
+/** Where nobody has said anything yet, the way to do so is behind "More", and a part that says so takes no room. */
 function Updates(p: { detail: Detail }) {
   const { updates, project } = p.detail;
+  const { full } = usePrefs();
+  if (updates.length === 0 && !full) return null;
   return (
     <Section
       title={t("Updates")}
       folded
       note={number(updates.length)}
       actions={
-        <FormButton op="projects.post_update" icon={<Megaphone aria-hidden="true" />} submit={t("Post")} input={(form) => ({ project: project.id, health: form.get("health") as Health, text: String(form.get("text")) })}>
-          <SelectField name="health" label={t("How is it going")} defaultValue={project.health ?? "on_track"} options={Object.entries(healths).map(([value, h]) => ({ value, name: h.name }))} />
-          <TextField name="text" label={t("What to know")} rows={5} required autoFocus />
-        </FormButton>
+        <PostUpdate project={project} />
       }
     >
       {updates.length === 0 && <p className="muted">{t("Nobody has said how it is going. The numbers above come by themselves, and an update says what they do not.")}</p>}
@@ -232,8 +241,11 @@ function Updates(p: { detail: Detail }) {
   );
 }
 
+const usePapers = (project: string) => useAll("documents.list", { project }).data?.items ?? [];
 function Papers(p: { project: string }) {
-  const all = useAll("documents.list", { project: p.project }).data?.items ?? [];
+  const all = usePapers(p.project);
+  const { full } = usePrefs();
+  if (all.length === 0 && !full) return null;
   return (
     <Section title={t("Documents")} folded note={number(all.length)} actions={<NewDocument at={`project:${p.project}`} />}>
       {all.length > 0 ? <DocumentRows label={t("Documents")} documents={all} /> : <p className="muted">{t("Nothing is written down yet. A specification says what the tickets together should achieve.")}</p>}
@@ -269,12 +281,27 @@ function Proposed(p: { all: Detail["proposals"] }) {
   );
 }
 
+/** So many tickets are read at a glance. Of more, how they stand is said first, and each is one press away. */
+const FEW = 6;
+const byState = (all: { category: Category }[]): string => {
+  const n = (c: Category) => all.filter((x) => x.category === c).length;
+  const parts = [
+    n("in_review") > 0 && t("{n} in review", { n: n("in_review") }),
+    n("in_progress") > 0 && t("{n} in progress", { n: n("in_progress") }),
+    n("not_started") > 0 && t("{n} not started", { n: n("not_started") }),
+    n("backlog") + n("triage") > 0 && t("{n} not planned", { n: n("backlog") + n("triage") }),
+  ];
+  return list(parts.filter((x) => x !== false));
+};
+
 export function OneProject() {
   const { id = "" } = useParams();
   const change = useAct("projects.edit");
   const read = useRead("projects.get", { project: id });
   const known = useRead("projects.tickets", { project: id }).data;
   const tickets = known ?? [];
+  const papers = usePapers(id);
+  const { full } = usePrefs();
   const roadmap = useRead("initiatives.roadmap", {}).data ?? [];
   const spent = useRead("usage.costs", { goal: `project:${id}`, days: 1 }).data?.goals?.[0]?.cost;
   const cost = spent && spent.models + spent.machines;
@@ -333,6 +360,8 @@ export function OneProject() {
             more={
               <>
                 <SteerButton of={`project:${id}`} />
+                {d.updates.length === 0 && !full && <PostUpdate project={x} />}
+                {papers.length === 0 && !full && <NewDocument at={`project:${id}`} />}
                 <FormButton op="projects.edit" icon={<Pencil aria-hidden="true" />} editing={`project:${id}`} submit={t("Save")} input={(form) => ({ project: id, clear: cleared(form), ...fieldsOf(form) })}>
                   <ProjectFields project={x} />
                 </FormButton>
@@ -366,7 +395,7 @@ export function OneProject() {
               </Section>
             )}
             {(open.length > 0 || (begun && !isOver(x) && !d.outcome)) && (
-              <Section title={t("Open tickets")} actions={<Add project={x} first={false} />}>
+              <Section title={t("Open tickets")} {...(open.length > FEW ? { folded: true, note: byState(open) } : {})} actions={<Add project={x} first={false} />}>
                 {open.length > 0 ? <TicketRows label={t("Open tickets")} tickets={open} /> : <p className="muted">{t("None that you can see.")}</p>}
               </Section>
             )}

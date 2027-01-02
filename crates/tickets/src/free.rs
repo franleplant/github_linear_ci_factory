@@ -9,6 +9,7 @@ use crate::keeps_on::{self, KeptOnTeam};
 use crate::life::Pauses;
 use crate::links::{self, On};
 use crate::model::*;
+use crate::standing::{agent_stopped, may_be_at_it};
 use crate::suits::{self, Able, Lacks};
 use crate::{operation, overlap, triage, work};
 use kernel::access::{Grant, TeamMember};
@@ -269,7 +270,11 @@ fn hand_out(
         tickets.extend(v.get::<Ticket>(&b.id)?.map(|x| x.at(now)));
     }
     // Others come first, as long as whoever had one may still be at it.
-    tickets.sort_by_key(|x| x.may_be_at_it(now).is_some());
+    let mut had = BTreeMap::new();
+    for x in &tickets {
+        had.extend(may_be_at_it(v, x)?.map(|h| (x.id.clone(), h)));
+    }
+    tickets.sort_by_key(|x| had.contains_key(&x.id));
     t.ready.sort_by_key(|b| tickets.iter().position(|x| x.id == b.id));
     for a in all.iter().chain(&t.agents).chain(paused) {
         if !able.contains_key(a) {
@@ -295,7 +300,7 @@ fn hand_out(
     for x in &tickets {
         let same = overlap::same_as(v, x, &known, |o| overlap::is_taken(o) || before.contains(&o.id.as_str()))?;
         let only_title = only_title(v, x)?;
-        let had = x.may_be_at_it(now).cloned();
+        let had = had.remove(&x.id);
         if only_title || same.is_some() || had.is_some() {
             let same_as = same.map(SameAs::from);
             t.look_first.push(LookFirst { ticket: x.id.clone(), only_title, same_as, had });
@@ -427,9 +432,7 @@ fn how_it_stands(v: &View, team: &str) -> Result<FreeTeam, Fault> {
     let mut stopped_at = 0;
     for t in ready {
         if pauses.map(|p| p(v, &t)).transpose()?.flatten().is_none() {
-            let gave_up = || Ok::<_, Fault>(crate::given::of(v, &t.id)?.is_some_and(|g| g.still_waits(&t)));
-            let agent = t.stopped().map(|h| v.get::<Member>(&h.holder)).transpose()?.flatten();
-            stopped_at += usize::from(agent.is_some_and(|m| m.is_agent()) || gave_up()?);
+            stopped_at += usize::from(agent_stopped(v, &t)?);
             free.push(t.brief(now));
         }
     }

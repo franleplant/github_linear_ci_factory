@@ -102,7 +102,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `initiative` | {id, name, goal, owner, target, over, over_by, created_at, origin} | Optional. Absent for projects that serve no larger goal. |
-| `now` | {stand, workers, silent, waiting, waits_for, for_you, on_agents, ready, blocked, quiet_since, doubt, after, comes_later, behind, until} | Whether it moves, waits for a person or is stuck, and who works on it, over all its projects that you can see. |
+| `now` | {stand, workers, silent, held_up, waiting, waits_for, for_you, on_agents, ready, stopped, stopped_at, blocked, quiet_since, doubt, after, comes_later, behind, until} | Whether it moves, waits for a person or is stuck, and who works on it, over all its projects that you can see. |
 | `percent` | number | The average of its projects, by how many tickets they have. |
 | `projects` | list of {project, now, percent, tickets, forecast, likely_late, slip, first} |  |
 | `late` | {at_least, at_most} | Optional. By how much it is likely to miss its target, by the project that ends last. Absent if it is likely to be in time, or aims for no date. |

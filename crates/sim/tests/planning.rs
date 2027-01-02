@@ -486,8 +486,9 @@ fn a_goal_says_whether_it_moves_waits_for_a_person_or_is_stuck() {
     let d = text(&o.at(&bo, "decisions.ask", ask).unwrap()["id"]);
     let n = is("waits_for_person", Value::Null);
     assert_eq!((&n["waiting"], &n["waits_for"]), (&json!(1), &json!([format!("decision:{d}")])));
+    assert_eq!((&n["workers"], &n["held_up"]), (&json!([bo.member]), &json!([bo.member])), "so nobody works on it");
     o.ok("decisions.answer", json!({ "decision": d, "option": 0 }));
-    is("moves", Value::Null);
+    assert_eq!(is("moves", Value::Null)["held_up"], Value::Null);
 
     // Given back, it is not stuck at once. After a day it is, whatever was typed.
     o.at(&bo, "tickets.release", json!({ "ticket": a, "epoch": 1 })).unwrap();

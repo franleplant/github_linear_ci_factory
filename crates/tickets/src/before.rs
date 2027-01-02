@@ -5,6 +5,7 @@ use crate::free::{SameAs, agents_of, only_title};
 use crate::model::*;
 use crate::ops::Which;
 use crate::overlap::{self, is_taken, same_as};
+use crate::standing::may_be_at_it;
 use crate::suits::{ForTicket, Lacks, able, nobody};
 use crate::{operation, triage};
 use kernel::*;
@@ -71,7 +72,7 @@ impl Query for Before {
             only_title: only_title(v, &t)?,
             same_as: same.map(SameAs::from),
             same_unseen,
-            had: t.may_be_at_it(v.now()).cloned(),
+            had: may_be_at_it(v, &t)?,
             nobody,
             paused,
             agents,
