@@ -14,7 +14,7 @@ import "./away.css";
 import "./home.css";
 
 const DAY = 24 * 60 * 60_000;
-const PARTS: AwayWhole[] = ["waits", "decided", "alone", "flags"];
+const PARTS: AwayWhole[] = ["decided", "alone", "flags"];
 type Happened = Ops["home.away"]["output"];
 
 export function Away() {
@@ -150,10 +150,10 @@ function Happenings(p: { since: number }) {
   );
 }
 
-function Part(p: { title: string; none: string; empty: boolean; more?: ReactNode; children: ReactNode }) {
+function Part(p: { title: string; more?: ReactNode; children: ReactNode[] }) {
   return (
     <Section title={p.title}>
-      {p.empty ? <p className="muted small">{p.none}</p> : <Rows label={p.title}>{p.children}</Rows>}
+      {p.children.length > 0 && <Rows label={p.title}>{p.children}</Rows>}
       {p.more}
     </Section>
   );
@@ -217,16 +217,16 @@ function Ordinary(p: { n: number; to: string }) {
     </details>
   );
 }
-function Lines(p: { title: string; none: string; part: AwayPart; to: string; all: boolean }) {
+/** Nothing at all if nothing of this kind happened: a heading over a sentence that says so takes the room of something that did. */
+function Lines(p: { title: string; part: AwayPart; to: string; all: boolean }) {
   const { at_least, ordinary = 0 } = p.part;
   // All of them, if someone asked for all. Otherwise those that nothing stands out about are one line.
   const lines = p.all ? p.part.lines : outstanding(p.part);
   const rest = p.all ? 0 : ordinary;
+  if (lines.length === 0 && rest === 0 && !at_least) return null;
   return (
     <Part
       title={p.title}
-      none={p.none}
-      empty={lines.length === 0 && rest === 0}
       more={
         <>
           <More n={p.all ? p.part.more : leftOut(p.part)} atLeast={at_least} to={p.to} />
@@ -276,46 +276,60 @@ function Lines(p: { title: string; none: string; part: AwayPart; to: string; all
 
 function Parts(p: { all: Happened; whole: AwayWhole | null; allOf: (part: AwayWhole) => string }) {
   const { all, allOf } = p;
+  // They are in the Inbox, which is one press away, and need no second list here.
+  const waits = all.waits.lines.length + all.waits.more;
+  const is = (x: AwayPart) => x.lines.length + x.more > 0 || Boolean(x.at_least);
+  const nothing = ![all.alone, all.decided, all.flags].some(is) && all.goals.length === 0;
   return (
     <>
       <p className="muted">
         {t("Since {day}, {time}", { day: shortDate(all.since), time: clock(all.since) })}
+        {waits > 0 && (
+          <>
+            {" · "}
+            <Link to="/home">{plural(waits, { one: "{n} thing waits for you", other: "{n} things wait for you" })}</Link>
+          </>
+        )}
       </p>
+      {nothing && <p>{t("Nothing that needs a word.")}</p>}
       <div className="home-away">
-        <Lines title={t("Waits for you now")} none={t("Nothing waits for you.")} part={all.waits} to={allOf("waits")} all={p.whole === "waits"} />
-        <Lines title={t("Merged or deployed without a person")} none={t("Nothing of yours merged or was deployed without a person.")} part={all.alone} to={allOf("alone")} all={p.whole === "alone"} />
-        <Lines title={t("Decided without you")} none={t("Nothing that concerns you was decided without you.")} part={all.decided} to={allOf("decided")} all={p.whole === "decided"} />
-        <Part title={t("How your goals moved")} none={t("No goal that you lead or follow moved, and none is stuck.")} empty={all.goals.length === 0} more={<More n={all.more_goals} to="/plans" />}>
-          {all.goals.map((g) => (
-            <Line
-              key={g.about}
-              about={g.about}
-              title={g.title}
-              what=""
-              more={
-                <>
-                  {g.stuck && (
-                    <StatusMark mark="warn" tone="bad">
-                      {t("Stuck")}
-                    </StatusMark>
-                  )}
-                  <span>{plural(g.added, { one: "{n} added", other: "{n} added" })}</span>
-                  <span>{plural(g.open, { one: "{n} still open", other: "{n} still open" })}</span>
-                  <Finished goal={g} />
-                </>
-              }
-            />
-          ))}
-        </Part>
-        <Lines title={t("Flags on the work of agents")} none={t("Nothing was flagged.")} part={all.flags} to={allOf("flags")} all={p.whole === "flags"} />
-        <Section title={t("Spent")}>
-          <p className="home-spent">
-            <strong>{dollars(all.spent.cost)}</strong> <span className="muted">{plural(all.spent.runs, { one: "for {n} run", other: "for {n} runs" })}</span>
-          </p>
-          <p className="muted small">
-            {t("By everything that you can see. It is added up by day, so it begins on {day}.", { day: shortDate(all.spent.since) })} <Link to="/workflows/usage">{t("Where it went")}</Link>
-          </p>
-        </Section>
+        <Lines title={t("Merged or deployed without a person")} part={all.alone} to={allOf("alone")} all={p.whole === "alone"} />
+        <Lines title={t("Decided without you")} part={all.decided} to={allOf("decided")} all={p.whole === "decided"} />
+        {all.goals.length > 0 && (
+          <Part title={t("How your goals moved")} more={<More n={all.more_goals} to="/plans" />}>
+            {all.goals.map((g) => (
+              <Line
+                key={g.about}
+                about={g.about}
+                title={g.title}
+                what=""
+                more={
+                  <>
+                    {g.stuck && (
+                      <StatusMark mark="warn" tone="bad">
+                        {t("Stuck")}
+                      </StatusMark>
+                    )}
+                    {g.added > 0 && <span>{plural(g.added, { one: "{n} added", other: "{n} added" })}</span>}
+                    <span>{plural(g.open, { one: "{n} still open", other: "{n} still open" })}</span>
+                    <Finished goal={g} />
+                  </>
+                }
+              />
+            ))}
+          </Part>
+        )}
+        <Lines title={t("Flags on the work of agents")} part={all.flags} to={allOf("flags")} all={p.whole === "flags"} />
+        {(all.spent.runs > 0 || all.spent.cost > 0) && (
+          <Section title={t("Spent")}>
+            <p className="home-spent">
+              <strong>{dollars(all.spent.cost)}</strong> <span className="muted">{plural(all.spent.runs, { one: "for {n} run", other: "for {n} runs" })}</span>
+            </p>
+            <p className="muted small">
+              {t("By everything that you can see. It is added up by day, so it begins on {day}.", { day: shortDate(all.spent.since) })} <Link to="/workflows/usage">{t("Where it went")}</Link>
+            </p>
+          </Section>
+        )}
       </div>
     </>
   );

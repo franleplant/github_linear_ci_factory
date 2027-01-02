@@ -329,9 +329,14 @@ impl Standing {
 /// First what became of it, then what it was like when it merged. `fails` has the changes after which the
 /// checks of a main branch began to fail.
 fn standing(v: &View, p: &Pull, fails: &BTreeSet<String>, measure: bool) -> Result<Standing, Fault> {
-    let back = v.by::<Pull>("reverts", &(p.id,), None, 100)?.items.into_iter().find(|r| r.landed.is_some());
-    if let Some(r) = back {
+    let reverts = v.by::<Pull>("reverts", &(p.id,), None, 100)?.items;
+    if let Some(r) = reverts.iter().find(|r| r.landed.is_some()) {
         return Ok(Standing { see: Some(r.subject()), ..Standing::new(4, "It was taken back since.") });
+    }
+    // It is still in there, and someone has said that it should not be.
+    if let Some(r) = reverts.iter().find(|r| !r.state.is_finished()) {
+        let what = "Someone proposed to take it back, and that is not merged yet.";
+        return Ok(Standing { see: Some(r.subject()), ..Standing::new(Standing::WRONG, what) });
     }
     let mut repaired = None;
     let brought = <tickets::cause::BroughtBy as Query>::run(v, tickets::cause::BroughtByIn { pull: p.id })?.tickets;

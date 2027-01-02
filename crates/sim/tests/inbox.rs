@@ -1792,6 +1792,11 @@ fn whoever_was_away_sees_how_what_happened_turned_out() {
     o.ok(&ada, "tickets.name_cause", json!({ "ticket": bug, "pull": faulty }));
     let revert = o.ok(&ada, "pulls.revert", json!({ "pull": back, "reason": "It is not wanted." }));
     let revert = revert.get("pull").unwrap_or(&revert).clone();
+    // Until that is merged, what should be gone is still there.
+    let wanted =
+        alone()["lines"].as_array().unwrap().iter().find(|l| l["about"] == json!(format!("pull:{back}"))).cloned();
+    let wanted = wanted.unwrap();
+    assert_eq!((&wanted["wrong"], &wanted["see"]), (&json!(true), &json!(format!("pull:{}", revert["id"]))));
     o.ok(&ada, "pulls.merge", json!({ "pull": revert["id"], "head": revert["head"] }));
     let all = alone();
     let line = |n: usize| {

@@ -269,8 +269,7 @@ fn hand_out(
         tickets.extend(v.get::<Ticket>(&b.id)?.map(|x| x.at(now)));
     }
     // Others come first, as long as whoever had one may still be at it.
-    let may_be_at_it = |x: &Ticket| x.stopped().filter(|h| now < h.heard.saturating_add(rules::plan::SILENT)).cloned();
-    tickets.sort_by_key(|x| may_be_at_it(x).is_some());
+    tickets.sort_by_key(|x| x.may_be_at_it(now).is_some());
     t.ready.sort_by_key(|b| tickets.iter().position(|x| x.id == b.id));
     for a in all.iter().chain(&t.agents).chain(paused) {
         if !able.contains_key(a) {
@@ -296,7 +295,7 @@ fn hand_out(
     for x in &tickets {
         let same = overlap::same_as(v, x, &known, |o| overlap::is_taken(o) || before.contains(&o.id.as_str()))?;
         let only_title = only_title(v, x)?;
-        let had = may_be_at_it(x);
+        let had = x.may_be_at_it(now).cloned();
         if only_title || same.is_some() || had.is_some() {
             let same_as = same.map(SameAs::from);
             t.look_first.push(LookFirst { ticket: x.id.clone(), only_title, same_as, had });

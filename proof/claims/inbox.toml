@@ -464,7 +464,7 @@ completes = true
 
 [[claim]]
 supports = ["NAV-13"]
-claim = "Of what merged with no person involved, a change that is said to have brought a fault that is still there comes first and leads to it, one that was taken back leads to what took it back, and one about which nothing stands out is told apart. A decision that was changed since is there once, as it holds now."
+claim = "Of what merged with no person involved, a change that is said to have brought a fault that is still there comes first and leads to it, one that someone proposed to take back counts as wrong until that is merged, one that was taken back leads to what took it back, and one about which nothing stands out is told apart. A decision that was changed since is there once, as it holds now."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/inbox.rs"
@@ -482,7 +482,7 @@ limits = "One person. Having the page open counts as having read it."
 
 [[claim]]
 supports = ["NAV-13"]
-claim = "In the browser, whoever was away sees what went wrong first, what nothing stands out about as one line, and changes an answer that someone else gave from there."
+claim = "In the browser, whoever was away sees what went wrong first, what nothing stands out about as one line, and changes an answer that someone else gave from there. A part in which nothing happened is not there."
 level = "tested"
 covers = "code"
 file = "web/e2e/turned-out-at-hand.spec.ts"
