@@ -2367,6 +2367,15 @@ check = "agents without work are seen with the reason, and given tickets in one 
 limits = "Five agents in three teams, in Chromium, on a computer and at the width of a phone."
 
 [[claim]]
+supports = ["ACC-4", "FAC-21"]
+claim = "When several agents stopped at what one person gave them, that person says once what is different now and gives all of it again. Each agent finds these words with its ticket. A ticket at which no agent stopped is refused with them."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "work_waits_for_a_model_that_does_not_answer_and_goes_on_by_itself"
+limits = "Three agents that stopped for reasons of their own. Whether an agent heeds the words is up to its model, and no real model took part."
+
+[[claim]]
 supports = ["FAC-2", "FAC-11"]
 claim = "Work whose model does not answer waits instead of failing. One of the runs that wait tries again now and then, and all of them go on by themselves when one gets an answer or the settings of the provider change. Those who can put it right and those whose work it is have one line for all of it."
 level = "tested"
@@ -2791,7 +2800,7 @@ limits = "One message and one refusal. An agent that asks for nothing hears noth
 
 [[claim]]
 supports = ["ACC-4", "FAC-8"]
-claim = "In the browser, someone gives a ticket to an agent that works elsewhere and writes to it. The agent hears both with the next thing it does, gives the ticket back, and that person sees why on Now and gives it again."
+claim = "In the browser, someone gives a ticket to an agent that works elsewhere and writes to it. The agent hears both with the next thing it does, gives the ticket back, and that person sees why in the Inbox, says what is different now and gives it again. The agent reads that with the ticket."
 level = "demonstrated"
 covers = "code"
 file = "web/e2e/works-elsewhere.spec.ts"

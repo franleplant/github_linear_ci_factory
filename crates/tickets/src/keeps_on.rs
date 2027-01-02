@@ -269,7 +269,7 @@ fn begin_with(tx: &mut Tx, first: Vec<ForAgent>, agents: &[String]) -> Result<()
     if first.iter().any(|f| !agents.contains(&f.agent)) {
         return Err(Fault::invalid("Name in `first` only agents that are also in `agents`."));
     }
-    for one in GiveOut::run(tx, GiveOutIn { to: first })?.given {
+    for one in GiveOut::run(tx, GiveOutIn { to: first, different_now: vec![] })?.given {
         if let Some(mut k) = of(tx, &one.agent)? {
             k.took.push(one.ticket);
             tx.put(&k)?;

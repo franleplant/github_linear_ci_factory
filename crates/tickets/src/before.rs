@@ -1,7 +1,7 @@
 //! What someone should know before they give a ticket to an agent (TKT-11, TKT-25, FAC-21). Giving out several says
 //! the same in `tickets.free_agents`. Nothing here is refused: whoever gives it decides.
 
-use crate::free::{SameAs, agents_of, only_title};
+use crate::free::{SameAs, StoppedAt, agents_of, only_title, stopped_at};
 use crate::model::*;
 use crate::ops::Which;
 use crate::overlap::{self, is_taken, same_as};
@@ -28,6 +28,10 @@ pub struct BeforeGiving {
     /// at it, and then the same is done twice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub had: Option<Had>,
+    /// The agent that had it last stopped there, and nobody went on with it since. Say what is missing as `why` in
+    /// `tickets.give` if you give it again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stopped: Option<StoppedAt>,
     /// Several agents took it one after the other in the last seven days and left it unfinished, the latest last, and no
     /// person has said anything on it or changed what it asks for since. What stopped them may stop the next one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -94,6 +98,7 @@ impl Query for Before {
             same_as: same.map(SameAs::from),
             same_unseen,
             had: may_be_at_it(v, &t)?,
+            stopped: stopped_at(v, &t)?,
             left_by: left.iter().map(|l| l.agent.clone()).collect(),
             left,
             nobody,

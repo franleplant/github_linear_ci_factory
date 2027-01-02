@@ -16,7 +16,7 @@ import { CancelTicket, GiveInstead, HearsOfIt } from "./Change";
 import { ConflictsOf } from "./Conflicts";
 import { promiseFacts } from "./Flagged";
 import { Exchange } from "./Outside";
-import { GiveTo, SendBack, Tried, isGiven, isHandedIn, useAble } from "./Give";
+import { GiveAgain, GiveTo, SendBack, Tried, isGiven, isHandedIn, useAble, useStopped } from "./Give";
 import { AskForTickets } from "./Proposals";
 import { Suggestions } from "./Triage";
 import { ChangedSince } from "../chat/Decision";
@@ -154,7 +154,10 @@ function LatestNote(p: { detail: Detail; mine: number | undefined }) {
     [t("Next"), isPast ? undefined : note?.next],
   ];
   const mine = p.mine;
-  if (!note && mine === undefined) return null;
+  // Why its agent stopped stands above already, where that is all there is.
+  const stopped = useRead("tickets.before_giving", { ticket: ticket.id }, ticket.category === "not_started").data?.stopped;
+  const said = parts.flatMap(([, text]) => (text?.trim() ? [text.trim()] : []));
+  if (mine === undefined && (!note || (stopped?.why && note.author.member === stopped.agent && said.length === 1 && said[0] === stopped.why))) return null;
   return (
     <Section
       title={t("Where it stands")}
@@ -625,12 +628,14 @@ function Reopen(p: { detail: Detail; agent: { name: string } | undefined }) {
   );
 }
 
-function Actions(p: { detail: Detail; mine: number | undefined }) {
+function Actions(p: { detail: Detail; mine: number | undefined; writes: boolean }) {
   const { mine, detail: d } = p;
   const x = d.ticket;
   const moved = useMoved(x);
   const me = useRead("access.me", {}).data?.id;
   const { agents } = useAble("tickets.claim", x.team);
+  const stopped = useStopped(d);
+  const again = p.writes ? stopped : undefined;
   // These show at once where nothing is known that stands against them.
   const canClaim = me !== undefined && d.ready && (!x.assignee || x.assignee === me);
   const canFinish = d.blocked_by.length + d.waits_on.length + d.pulls.length + x.criteria.length === 0;
@@ -657,11 +662,12 @@ function Actions(p: { detail: Detail; mine: number | undefined }) {
   if (x.category === "not_started") {
     // An agent that has it already starts by itself. Until then, someone else can still take it.
     const given = isGiven(d);
-    const offered = given ? [] : agents.filter((a) => a.id !== me);
+    const offered = given ? [] : agents.filter((a) => a.id !== me && a.id !== again);
     return (
       <>
-        {!(given && !d.ready) && <Act op="tickets.claim" input={{ ticket: x.id }} primary={offered.length === 0 && !given && (!x.assignee || x.assignee === me)} now={canClaim ? moved("in_progress", { holder: me, epoch: COMING }) : undefined} />}
-        <GiveTo ticket={x.id} agents={offered} />
+        {again && <GiveAgain ticket={x.id} agent={again} />}
+        {!(given && !d.ready) && <Act op="tickets.claim" input={{ ticket: x.id }} primary={!again && offered.length === 0 && !given && (!x.assignee || x.assignee === me)} now={canClaim ? moved("in_progress", { holder: me, epoch: COMING }) : undefined} />}
+        <GiveTo ticket={x.id} agents={offered} {...(again ? { quiet: true } : {})} />
       </>
     );
   }
@@ -799,7 +805,7 @@ export function One() {
                 {d.done_without_support && !d.word?.on_word && <Tag tone="wait">{t("Done, but not all of it is supported by evidence")}</Tag>}
               </>
             }
-            actions={<Actions detail={d} mine={mine} />}
+            actions={<Actions detail={d} mine={mine} writes={writes === true} />}
             more={
               <>
                 <MoreActions detail={d} mine={mine} />

@@ -2975,8 +2975,40 @@ fn work_waits_for_a_model_that_does_not_answer_and_goes_on_by_itself() {
     );
     let again = &all[0]["actions"][0];
     assert_eq!(again["op"], "tickets.give_out");
-    o.at(now, &rosa, "tickets.give_out", again["input"].clone()).unwrap();
+    // Two reasons, so there are two things to put right.
+    let reasons = again["stopped"].as_array().unwrap();
+    let of = |why: &str| reasons.iter().find(|r| r["why"] == why).unwrap();
+    assert_eq!((reasons.len(), &of("The list did not load.")["agents"]), (2, &json!([agents[0]])));
+    assert_eq!(of("The list answers 503.")["tickets"].as_array().unwrap().len(), 2);
+    // What was put right is said once for each reason, and each of them reads it before it begins again.
+    let ticket = again["input"]["to"][0]["ticket"].clone();
+    let stopped = o.at(now, &rosa, "tickets.before_giving", json!({ "ticket": ticket })).unwrap()["stopped"].clone();
+    assert_eq!((&stopped["ticket"], &stopped["agent"]), (&ticket, &again["input"]["to"][0]["agent"]));
+    assert_eq!(stopped["why"], "The list did not load.");
+    let fresh = json!({ "team": "core", "title": "Nobody tried this", "unrelated": true });
+    let fresh = o.at(now, &rosa, "tickets.create", fresh).unwrap()["id"].clone();
+    let words = "The list moved to the new server.";
+    let none = json!({ "to": [{ "ticket": fresh, "agent": agents[0] }], "different_now": [{ "tickets": [fresh], "what": words }] });
+    let refused = format!("{:?}", o.at(now, &rosa, "tickets.give_out", none).unwrap_err());
+    assert!(refused.contains("nothing to send back"), "{refused}");
+    o.at(now, &rosa, "tickets.cancel", json!({ "ticket": fresh, "reason": "Not needed." })).unwrap();
+    let mut input = again["input"].clone();
+    let answers = [("The list did not load.", words), ("The list answers 503.", "The server is up again.")];
+    let say = |(why, what): &(&str, &str)| json!({ "tickets": of(why)["tickets"], "what": what });
+    input["different_now"] = answers.iter().map(say).collect();
+    let mut other = input.clone();
+    other["different_now"][0]["tickets"] = json!(["elsewhere"]);
+    let refused = format!("{:?}", o.at(now, &rosa, "tickets.give_out", other).unwrap_err());
+    assert!(refused.contains("is in `different_now` and not in `to`"), "{refused}");
+    o.at(now, &rosa, "tickets.give_out", input.clone()).unwrap();
     assert_eq!(needs(now, &rosa), Vec::<Value>::new());
+    for given in input["to"].as_array().unwrap() {
+        let read = json!({ "ticket": given["ticket"] });
+        let read = o.at(now, given["agent"].as_str().unwrap(), "tickets.context", read).unwrap();
+        let heard = answers.map(|(_, what)| read.to_string().contains(what));
+        let is_ann = given["agent"] == json!(agents[0]);
+        assert_eq!(heard, [is_ann, !is_ann], "each reads the answer to its own reason: {read}");
+    }
     // Whoever gave it hears of each agent once.
     let items = o.at(now, &rosa, "inbox.list", json!({})).unwrap()["items"].as_array().unwrap().clone();
     let stopped = items.iter().filter(|i| i["notifications"].to_string().contains("It stopped before a ticket"));
@@ -5141,6 +5173,7 @@ fn whoever_gave_work_to_an_agent_elsewhere_hears_that_it_fell_silent() {
     let one = lines(3 * HOUR);
     assert_eq!(one.len(), 1, "{one:?}");
     assert_eq!(one[0]["actions"][0]["label"], "Wait longer");
+    assert_eq!(one[0]["actions"][0]["stopped"], Value::Null, "nothing stopped it that could be put right");
     assert!(one[0]["said"].as_str().unwrap().contains("cannot see whether it still runs"), "{one:?}");
     let inbox = e.as_rosa(3 * HOUR, "inbox.list", json!({})).to_string();
     assert!(inbox.contains("Nothing was heard for hours from the agent"), "{inbox}");
@@ -5163,6 +5196,7 @@ fn whoever_gave_work_to_an_agent_elsewhere_hears_that_it_fell_silent() {
         (back.len(), &back[0]["said"], &back[0]["actions"][0]["label"]),
         (1, &json!(why), &json!("Give it again"))
     );
+    assert_eq!(back[0]["actions"][0]["stopped"][0]["why"], why);
 
     // One that it never took. While the ticket waits, nobody expects anything of it.
     let base = e.ticket(5 * HOUR, "Prices");

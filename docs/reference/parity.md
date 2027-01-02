@@ -1124,8 +1124,8 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Needs someone now | tickets | `tickets_flagged` | `plumbline tickets flagged` |
 | Agents without work | agents | `tickets_free_agents` | `plumbline tickets free-agents` |
 | Ticket | agents, chat, everywhere, pulls, tickets, workflows | `tickets_get` | `plumbline tickets get` |
-| Give to an agent | agents, tickets | `tickets_give` | `plumbline tickets give` |
-| Give out tickets | agents | `tickets_give_out` | `plumbline tickets give-out` |
+| Give to an agent | agents, home, tickets | `tickets_give` | `plumbline tickets give` |
+| Give out tickets | agents, home | `tickets_give_out` | `plumbline tickets give-out` |
 | Repository guidance | Not on screen | `tickets_guidance` | `plumbline tickets guidance` |
 | Hand back for review | tickets | `tickets_hand_back` | `plumbline tickets hand-back` |
 | Ticket history | tickets | `tickets_history` | `plumbline tickets history` |

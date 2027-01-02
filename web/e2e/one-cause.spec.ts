@@ -68,9 +68,21 @@ test("a model that refuses its key holds work up, and what several agents could 
     await look(page);
     fails = false;
     epoch = 2;
-    await page.getByRole("button", { name: "Give all of them again" }).click();
+    // Each reason has room for its own answer, and only whoever stopped for it reads that.
+    const table = page.getByRole("group", { name: WHY["Lens polisher"]! });
+    await expect(table).toContainText("2 tickets");
+    await table.getByRole("textbox", { name: "What is different now" }).fill("The tide table is up again.");
+    // Those without an answer would only stop again, so they are left out until they have one.
+    await page.getByRole("button", { name: "Give 2 tickets again" }).click();
+    await done(second.slice(2, 4));
+    for (const who of ["Wick trimmer", "Bell ringer"]) {
+      await open(page, "home");
+      await page.getByRole("link", { name: `${who} stopped before 2 tickets were finished` }).click();
+      await expect(page.getByRole("group", { name: WHY[who]! })).toBeVisible();
+      await page.getByRole("button", { name: "Give all of them again" }).click();
+    }
     await done(second);
-    await say(page, "Once that is put right, one press gives all of it again.");
+    await say(page, "Each gets its tickets back with what is different now, and all of it is done.");
   } finally {
     if (provider) await owner.use("providers_disconnect", { provider: provider.id });
     mind.stop();

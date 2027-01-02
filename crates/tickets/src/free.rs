@@ -350,17 +350,9 @@ fn hand_out(
         left.push(not.or(stopped_by(v, x)?));
     }
     t.gives = suits::pair(v, &of(&t.agents), &tickets, &left)?;
-    let why = v.service::<WhyLeft>().map(|f| f.0).ok();
     for (x, agent) in tickets.iter().zip(left) {
         let Some(agent) = agent.filter(|_| t.gives.iter().any(|g| g.ticket == x.id)) else { continue };
-        let why = why.map(|f| f(v, x, &agent)).transpose()?.flatten();
-        let given = given::of(v, &x.id)?.filter(|g| g.agent == agent && g.still_waits(x));
-        let heard = match given {
-            Some(g) => g.silent,
-            None => last_had(v, x)?.map(|h| h.heard),
-        };
-        let could_not_begin = could_not.contains(&x.id);
-        t.stopped.push(StoppedAt { ticket: x.id.clone(), agent, could_not_begin, heard, why });
+        t.stopped.push(how_it_stopped(v, x, agent, could_not.contains(&x.id))?);
     }
     let given: BTreeSet<&String> = t.gives.iter().map(|g| &g.ticket).collect();
     t.ready.retain(|b| given.contains(&b.id));
@@ -378,6 +370,20 @@ fn hand_out(
         earlier.push(&x.id);
     }
     Ok(())
+}
+fn how_it_stopped(v: &View, t: &Ticket, agent: String, could_not_begin: bool) -> Result<StoppedAt, Fault> {
+    let why = v.service::<WhyLeft>().map(|f| f.0).ok();
+    let why = why.map(|f| f(v, t, &agent)).transpose()?.flatten();
+    let given = given::of(v, &t.id)?.filter(|g| g.agent == agent && g.still_waits(t));
+    let heard = match given {
+        Some(g) => g.silent,
+        None => last_had(v, t)?.map(|h| h.heard),
+    };
+    Ok(StoppedAt { ticket: t.id.clone(), agent, could_not_begin, heard, why })
+}
+/// The agent that had the ticket last, if it stopped there and nobody went on with it.
+pub(crate) fn stopped_at(v: &View, t: &Ticket) -> Result<Option<StoppedAt>, Fault> {
+    stopped_by(v, t)?.map(|agent| how_it_stopped(v, t, agent, false)).transpose()
 }
 pub(crate) fn only_title(v: &View, t: &Ticket) -> Result<bool, Fault> {
     if !t.description.trim().is_empty() || !t.criteria.is_empty() || t.parent.is_some() || t.reopened_why.is_some() {

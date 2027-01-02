@@ -43,6 +43,12 @@
 .home-askers li > span { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); }
 .home-do + .folded { margin-block-start: var(--s4); }
 .home-do { display: flex; flex-wrap: wrap; align-items: start; gap: var(--s2); margin-block-start: var(--s3); }
+.home-stopped { display: grid; gap: var(--s2); margin-block-start: var(--s3); justify-items: start; max-inline-size: 44rem; }
+.home-stopped > .form { inline-size: 100%; padding: 0; }
+.home-stopped textarea { min-block-size: calc(var(--control) + 4px); }
+.home-stopped .end { justify-content: start; }
+.stopped-for { display: grid; gap: var(--s2); margin: 0; padding: 0 0 var(--s4); border: 0; border-block-end: 1px solid var(--line); min-inline-size: 0; }
+.stopped-who { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
 .home-answer { display: grid; gap: var(--s2); }
 .home-answer textarea { min-block-size: calc(var(--control) + 4px); resize: none; }
 .home-answer > .home-do { margin-block-start: 0; }
