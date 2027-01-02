@@ -66,7 +66,7 @@ const LEFT_OUT = () => t("They leave out tickets that an agent stopped at, those
 
 /** Why someone should look at a ticket before an agent begins on it. */
 function LookFirst(p: { of: NonNullable<FreeTeam["look_first"]>[number] }) {
-  const { same_as: same, only_title, had } = p.of;
+  const { same_as: same, only_title, had, left_by = [] } = p.of;
   return (
     <p className="give-look small muted">
       {same ? (
@@ -75,6 +75,10 @@ function LookFirst(p: { of: NonNullable<FreeTeam["look_first"]>[number] }) {
         </>
       ) : had ? (
         rich("{who} had this, was heard from {when}, and may still be at it", { who: <Who key="who" id={had.holder} />, when: <Time key="when" at={had.heard} /> })
+      ) : left_by.length > 0 ? (
+        <>
+          {plural(left_by.length, { one: "{n} agent stopped at it.", other: "{n} agents stopped at it one after the other." })} <Link to={`/tickets/t/${p.of.ticket}`}>{t("Say what is missing")}</Link>
+        </>
       ) : (
         only_title && (
           <>
@@ -85,6 +89,9 @@ function LookFirst(p: { of: NonNullable<FreeTeam["look_first"]>[number] }) {
     </p>
   );
 }
+
+/** Giving this one out is likely in vain, so a person agrees to it first. */
+const doubtful = (x: NonNullable<FreeTeam["look_first"]>[number] | undefined): boolean => Boolean(x?.same_as ?? x?.had) || (x?.left_by ?? []).length > 0;
 
 /** Who had it before, and why they went no further: what kept one from it may keep the next from it too. */
 function Stopped(p: { of: NonNullable<FreeTeam["stopped"]>[number] | undefined }) {
@@ -120,7 +127,7 @@ function GiveOut(p: { team: FreeTeam; all: FreeAgents; goal?: string }) {
     return ticket ? [{ agent: g.agent, ticket, look: p.team.look_first?.find((x) => x.ticket === g.ticket) }] : [];
   });
   // What needs a look is not far down in a long list.
-  pairs.sort((a, b) => Number(Boolean(b.look?.same_as ?? b.look?.had)) - Number(Boolean(a.look?.same_as ?? a.look?.had)) || Number(Boolean(b.look)) - Number(Boolean(a.look)));
+  pairs.sort((a, b) => Number(doubtful(b.look)) - Number(doubtful(a.look)) || Number(Boolean(b.look)) - Number(Boolean(a.look)));
   const stopped = (ticket: string) => p.team.stopped?.find((x) => x.ticket === ticket);
   const over = (p.all.ready_count ?? 0) - pairs.length;
   const others = agents.filter((a) => !pairs.some((x) => x.agent === a));
@@ -152,7 +159,7 @@ function GiveOut(p: { team: FreeTeam; all: FreeAgents; goal?: string }) {
         {pairs.map(({ agent, ticket, look }) => (
           <li key={ticket.id}>
             <label>
-              <input type="checkbox" name={ticket.id} defaultChecked={!look?.same_as && !look?.had && !stopped(ticket.id)?.could_not_begin} />
+              <input type="checkbox" name={ticket.id} defaultChecked={!doubtful(look) && !stopped(ticket.id)?.could_not_begin} />
               <Who id={agent} />
               <span dir="auto">{ticket.title}</span>
             </label>

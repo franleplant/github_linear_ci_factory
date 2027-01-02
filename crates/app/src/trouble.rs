@@ -5,7 +5,7 @@ use crate::find;
 use crate::objects::Product;
 use ::chat::channels::{OpenDirect, OpenDirectIn};
 use ::chat::messages::{Post, PostIn};
-use ::chat::model::Channel;
+use ::chat::model::{Channel, Message};
 use ::chat::spot;
 use ::chat::text::references;
 use ::exchanges::{Kind, Line, Talk};
@@ -174,6 +174,25 @@ fn left(v: &View, h: &Happened) -> Result<Option<Did>, Fault> {
         notes.into_iter().find(|n| n.author.member == agent && n.seq <= h.seq).map(|n| format!("note:{id}/{}", n.seq));
     let on = note.or_else(|| run.as_ref().map(|r| format!("reported:{r}"))).unwrap_or_else(|| subject.clone());
     Ok(Some(Did { agent, run, on, place: t.scope(), act: Act::Left { ticket: subject } }))
+}
+/// The agents that left a ticket unfinished one after the other, each once and the latest last, if they are several
+/// and no person has said anything on it or changed what it asks for since.
+pub fn left_by(v: &View, ticket: &str) -> Result<Vec<String>, Fault> {
+    let subject = format!("ticket:{ticket}");
+    let mut all = ::trouble::left_by(v, &subject)?;
+    if all.iter().all(|(_, agent)| *agent == all[0].1) {
+        return Ok(vec![]);
+    }
+    let said = v.list::<Message>(&(&subject,), None, usize::MAX)?.items;
+    let said = said.into_iter().filter(|m| !m.automatic && !m.workflow).map(|m| m.at).max();
+    let since = said.max(::tickets::wording::changed_by_a_person(v, ticket)?).unwrap_or_default();
+    all.retain(|(at, _)| *at > since);
+    let mut agents: Vec<String> = Vec::new();
+    for (_, agent) in all {
+        agents.retain(|a| *a != agent);
+        agents.push(agent);
+    }
+    Ok(if agents.len() > 1 { agents } else { vec![] })
 }
 fn wrote(v: &View, l: Line) -> Result<Did, Fault> {
     let (mut to, mut lines) = (None, Vec::new());

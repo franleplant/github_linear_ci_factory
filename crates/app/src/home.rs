@@ -305,7 +305,9 @@ fn why_left(v: &View, g: &Given, t: &Ticket) -> Result<Option<String>, Fault> {
         });
     }
     // An agent that works elsewhere has no last words, only its note.
-    let noted = last_note(v, t)?.map(|n| [n.findings, n.next, n.progress].into_iter().find(|s| !s.trim().is_empty()));
+    // What someone wrote before it got the ticket is not its reason.
+    let own = last_note(v, t)?.filter(|n| n.at >= g.at && n.author.member == g.agent);
+    let noted = own.map(|n| [n.findings, n.next, n.progress].into_iter().find(|s| !s.trim().is_empty()));
     let noted = noted.flatten();
     let said = why.filter(|w| !w.trim().is_empty()).or(noted).filter(|w| !w.trim().is_empty());
     // On one line, because it stands in a list.

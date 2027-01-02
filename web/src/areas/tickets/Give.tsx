@@ -56,15 +56,43 @@ export const isGiven = (d: Detail): boolean => d.given !== null && d.given !== u
 export const isHandedIn = (d: Detail): boolean => d.given?.done === true && d.ticket.category === "in_review" && d.ticket.hold?.holder === d.given.agent;
 
 /** Whoever had it let their hold run out without a word. Nobody has it since. */
-export function LastHad(p: { detail: Detail }) {
+function LastHad(p: { detail: Detail }) {
   const { given, ticket: x } = p.detail;
   // What became of giving it says the same.
   if (!x.had || x.hold || x.assignee || given?.ended) return null;
   return <p className="muted">{rich("{who} had this and last did something for it {when}", { who: <Who key="who" id={x.had.holder} />, when: <Time key="when" at={x.had.heard} /> })}</p>;
 }
 
+/** Who tried it before. Several that stopped at it say more than the last one, and a person ends that with a word. */
+export function Tried(p: { detail: Detail; canWrite: boolean }) {
+  const { given: g, ticket: x } = p.detail;
+  const left = useRead("tickets.before_giving", { ticket: x.id }).data?.left_by ?? [];
+  const is_free = !x.hold && (!x.assignee || (g?.ended && g.agent === x.assignee));
+  if (left.length === 0 || !is_free)
+    return (
+      <>
+        <Given detail={p.detail} />
+        <LastHad detail={p.detail} />
+      </>
+    );
+  return (
+    <Notice title={plural(left.length, { one: "{n} agent stopped at this", other: "{n} agents stopped at this, one after the other" })}>
+      <p className="ticket-meta finger">
+        {left.map((a) => (
+          <Who key={a} id={a} />
+        ))}
+      </p>
+      {p.canWrite && (
+        <FormButton op="chat.post" label={t("Say what is missing")} submit={t("Say it")} about={`ticket:${x.id}`} input={(form) => ({ conversation: `ticket:${x.id}`, text: String(form.get("text")).trim() })}>
+          <TextField name="text" label={t("What the next one has to know")} required autoFocus rows={4} />
+        </FormButton>
+      )}
+    </Notice>
+  );
+}
+
 /** What became of giving it, until the agent holds it. */
-export function Given(p: { detail: Detail }) {
+function Given(p: { detail: Detail }) {
   const { given: g, ticket: x, ready } = p.detail;
   if (!g || x.hold) return null;
   // It let go of the ticket when it stopped. Why, and how far it came, is in the run and in its note.

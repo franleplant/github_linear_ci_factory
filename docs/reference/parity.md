@@ -222,7 +222,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Chat | chat | `chat_overview` | `plumbline chat overview` |
 | Pin | chat | `chat_pin` | `plumbline chat pin` |
 | Pinned | chat | `chat_pinned` | `plumbline chat pinned` |
-| Send | agents, chat, home, pulls | `chat_post` | `plumbline chat post` |
+| Send | agents, chat, home, pulls, tickets | `chat_post` | `plumbline chat post` |
 | Previews | chat | `chat_previews` | `plumbline chat previews` |
 | React | chat | `chat_react` | `plumbline chat react` |
 | Conversation | chat, pulls | `chat_read` | `plumbline chat read` |

@@ -11,7 +11,7 @@ use crate::links::{self, On};
 use crate::model::*;
 use crate::standing::{agent_stopped, last_had, may_be_at_it, stopped_by};
 use crate::suits::{self, Able, Lacks};
-use crate::{operation, overlap, projects, triage, work};
+use crate::{before, operation, overlap, projects, triage, work};
 use kernel::access::{Grant, TeamMember};
 use kernel::*;
 use schemars::JsonSchema;
@@ -131,6 +131,10 @@ pub struct LookFirst {
     /// it, and then the same is done twice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub had: Option<Had>,
+    /// Several agents took it one after the other in the last seven days and left it unfinished, the latest last, and no
+    /// person has said anything on it or changed what it asks for since. What stopped them may stop the next one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub left_by: Vec<String>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SameAs {
@@ -361,16 +365,17 @@ fn hand_out(
     let given: BTreeSet<&String> = t.gives.iter().map(|g| &g.ticket).collect();
     t.ready.retain(|b| given.contains(&b.id));
     tickets.retain(|x| given.contains(&x.id));
-    let (known, mut before) = (triage::Known::default(), Vec::<&str>::new());
+    let (known, mut earlier) = (triage::Known::default(), Vec::<&str>::new());
     for x in &tickets {
-        let same = overlap::same_as(v, x, &known, |o| overlap::is_taken(o) || before.contains(&o.id.as_str()))?;
+        let same = overlap::same_as(v, x, &known, |o| overlap::is_taken(o) || earlier.contains(&o.id.as_str()))?;
         let only_title = only_title(v, x)?;
         let had = had.remove(&x.id);
-        if only_title || same.is_some() || had.is_some() {
+        let left_by = before::left_by(v, &x.id)?;
+        if only_title || same.is_some() || had.is_some() || !left_by.is_empty() {
             let same_as = same.map(SameAs::from);
-            t.look_first.push(LookFirst { ticket: x.id.clone(), only_title, same_as, had });
+            t.look_first.push(LookFirst { ticket: x.id.clone(), only_title, same_as, had, left_by });
         }
-        before.push(&x.id);
+        earlier.push(&x.id);
     }
     Ok(())
 }
