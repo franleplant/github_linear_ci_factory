@@ -856,13 +856,14 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `agent` | text | Optional. Only this agent. |
+| `project` | text | Optional. Only for the tickets of this project. Then only teams are listed in which one of them is ready, and with them tickets that an agent was given and stopped at. Agents that could do none of them are left out. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
 | `agents` | number | How many agents have nothing left to do that you can see. Paused ones are left out. |
-| `teams` | list of {team, agents, why, ready, gives, look_first, suits_none, suits_none_count, ready_count, stopped_at, waiting, first, paused, put_off, until, not_planned, taken, can_give} | Teams where you can give out tickets come first, and among them those whose agents have something to do. |
+| `teams` | list of {team, agents, why, ready, gives, stopped, look_first, suits_none, suits_none_count, ready_count, stopped_at, waiting, first, paused, put_off, until, not_planned, taken, can_give} | Teams where you can give out tickets come first, and among them those whose agents have something to do. |
 | `not_begun` | list of {agent, ticket} | Agents that have a ticket already and did not begin. One ticket for each. |
 | `no_team` | list of text | Agents that can change tickets in no team that you can see. |
 | `at_work` | list of {team, agents, ready_count, can_give} | Optional. Agents at work whose team has more tickets that are ready, and that do not take the next one by themselves. |
@@ -1001,7 +1002,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `given` | list of {ticket, agent} |  |
-| `left` | list of text | Tickets that someone took, that were closed, or that were assigned to someone else before this. |
+| `left` | list of text | Tickets that someone took, that were closed, or that were assigned to someone else before this. What was given to an agent that stopped at it goes to the new one. |
 
 ```sh
 plumbline tickets give-out "[{\"ticket\":\"$MORE\",\"agent\":\"$IDLE\"}]"

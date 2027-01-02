@@ -86,8 +86,8 @@ function LookFirst(p: { of: NonNullable<FreeTeam["look_first"]>[number] }) {
   );
 }
 
-/** Which agent gets which ticket, before anyone agrees to it. */
-function GiveOut(p: { team: FreeTeam; all: FreeAgents }) {
+/** Which agent gets which ticket, before anyone agrees to it. Of a goal, only its tickets. */
+function GiveOut(p: { team: FreeTeam; all: FreeAgents; goal?: string }) {
   const { agents, ready } = p.team;
   const holdsUp = new Set(p.all.teams.flatMap((x) => x.first.map((f) => f.about)));
   const helps = ready[0] !== undefined && holdsUp.has(`ticket:${ready[0].id}`);
@@ -106,6 +106,8 @@ function GiveOut(p: { team: FreeTeam; all: FreeAgents }) {
   });
   // What needs a look is not far down in a long list.
   pairs.sort((a, b) => Number(Boolean(b.look?.same_as ?? b.look?.had)) - Number(Boolean(a.look?.same_as ?? a.look?.had)) || Number(Boolean(b.look)) - Number(Boolean(a.look)));
+  const stoppedBy = (ticket: string) => p.team.stopped?.find((x) => x.ticket === ticket)?.agent;
+  const over = p.team.ready_count - pairs.length;
   const others = agents.filter((a) => !pairs.some((x) => x.agent === a));
   const picked = (form: FormData) => pairs.filter((x) => form.get(x.ticket.id) !== null);
   return (
@@ -113,7 +115,7 @@ function GiveOut(p: { team: FreeTeam; all: FreeAgents }) {
       op={on ? "tickets.keep_on" : "tickets.give_out"}
       label={t("Give out tickets")}
       submit={t("Give out")}
-      about={p.team.team}
+      about={p.goal ?? p.team.team}
       input={(form) =>
         on
           ? {
@@ -140,10 +142,13 @@ function GiveOut(p: { team: FreeTeam; all: FreeAgents }) {
               <span dir="auto">{ticket.title}</span>
             </label>
             {look && <LookFirst of={look} />}
+            {/* That it may still be at it says so already. */}
+            {p.goal && stoppedBy(ticket.id) && !look?.had && <p className="give-look small muted">{rich("{who} stopped at it", { who: <Who key="who" id={stoppedBy(ticket.id)!} /> })}</p>}
           </li>
         ))}
       </ul>
-      <CheckField name="on" label={t("Then go on with the next ones")} defaultChecked={on} onChange={setOn} />
+      {/* They would go on with whatever the team has, and not only with this goal. */}
+      {!p.goal && <CheckField name="on" label={t("Then go on with the next ones")} defaultChecked={on} onChange={setOn} />}
       {on && <Until />}
       {on && mayTake.length > 0 && (
         <CheckField
@@ -169,11 +174,31 @@ function GiveOut(p: { team: FreeTeam; all: FreeAgents }) {
           <>
         {pairs.some((x) => x.look) ? t("Those that need a look come first, then the most urgent.") : helps ? t("What other teams wait for comes first, then the most urgent.") : t("The most urgent first.")} {t("Agents that Plumbline runs begin at once. Others get it when they next ask for work.")}
         {others.length > 0 && <> {plural(others.length, { one: "For {n} agent nothing is left.", other: "For {n} agents nothing is left." })}</>}
+        {p.goal && over > 0 && <> {plural(over, { one: "{n} more ticket stays as it is, because no agent is free that can do it.", other: "{n} more tickets stay as they are, because no agent is free that can do them." })}</>}
           </>
         )}
       </p>
     </FormButton>
   );
+}
+
+/** On the page of a goal: who is free takes its tickets, also those that an agent stopped at, in one step. */
+export function GiveOutOfGoal(p: { project: string }) {
+  const all = useRead("tickets.free_agents", { project: p.project }).data;
+  const [first, ...rest] = (all?.teams ?? []).filter((x) => x.can_give && (x.gives ?? []).length > 0);
+  if (!all || !first) return null;
+  // Whoever gives them out thinks of the goal, and not of whose team each ticket is in.
+  const both = <T,>(of: (x: FreeTeam) => T[] | undefined): T[] => [first, ...rest].flatMap((x) => of(x) ?? []);
+  const team: FreeTeam = {
+    ...first,
+    agents: both((x) => x.agents),
+    ready: both((x) => x.ready),
+    gives: both((x) => x.gives),
+    stopped: both((x) => x.stopped),
+    look_first: both((x) => x.look_first),
+    ready_count: [first, ...rest].reduce((n, x) => n + x.ready_count, 0),
+  };
+  return <GiveOut team={team} all={all} goal={`project:${p.project}`} />;
 }
 
 /** The one step that gives them something to do, where there is one. */

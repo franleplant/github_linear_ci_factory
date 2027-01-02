@@ -171,7 +171,7 @@ fn an_agent_that_dropped_its_ticket_without_a_word_is_not_without_work() {
     o.ok(&o.boss, "tickets.update", json!({ "ticket": other_ticket, "assignee": o.boss.member }));
     let first = free()["teams"][0]["look_first"][0].clone();
     assert_eq!((&first["ticket"], &first["had"]["holder"]), (&t, &json!(scout.member)), "{first}");
-    o.ok(&o.boss, "tickets.update", json!({ "ticket": other_ticket, "assignee": Value::Null }));
+    o.ok(&o.boss, "tickets.update", json!({ "ticket": other_ticket, "clear": ["assignee"] }));
     // The goal that it is for says so as well.
     let goal = o.ok(&o.boss, "projects.create", json!({ "name": "A dry house", "teams": ["core"] }))["id"].clone();
     o.ok(&o.boss, "tickets.update", json!({ "ticket": t, "project": goal }));
@@ -179,6 +179,13 @@ fn an_agent_that_dropped_its_ticket_without_a_word_is_not_without_work() {
     let now = o.ok(&o.boss, "projects.get", json!({ "project": goal }))["now"].clone();
     assert_eq!((&now["ready"], &now["stopped"], &now["workers"]), (&json!(2), &json!(1), &json!([])), "{now}");
     assert_eq!(now["stopped_at"], json!([format!("ticket:{}", t.as_str().unwrap())]), "{now}");
+    // Of its tickets, the one that nobody may still be at goes out first here too. The other goal has none.
+    let of = |goal: &Value| o.ok(&o.boss, "tickets.free_agents", json!({ "project": goal }));
+    let team = of(&goal)["teams"][0].clone();
+    assert_eq!((&team["gives"][0]["ticket"], &team["ready_count"]), (&other_ticket, &json!(2)), "{team}");
+    let empty = o.ok(&o.boss, "projects.create", json!({ "name": "A dry barn", "teams": ["core"] }))["id"].clone();
+    assert_eq!(of(&empty), json!({ "agents": 0, "teams": [], "not_begun": [], "no_team": [] }));
+    assert!(o.no(&o.boss, "tickets.free_agents", &json!({ "project": "nothere" })).contains("such project"));
     // While a person has it paused, nobody is missed at it, and the list of agents says the same.
     let pause =
         json!({ "of": format!("project:{}", goal.as_str().unwrap()), "kind": "pause", "why": "The roof comes first" });

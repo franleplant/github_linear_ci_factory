@@ -13,6 +13,7 @@ import { AskForTickets } from "../tickets/Proposals";
 import { ProposalMark, titleOfGoal } from "../tickets/state";
 import { DocumentRows, NewDocument } from "../documents/Documents";
 import { WantedBy } from "./Customers";
+import { GiveOutOfGoal } from "../agents/Free";
 import { dollars } from "../agents/parts";
 import { ChangeDirection, EarlierGoals, OpenDirections } from "./Direction";
 import { GoesFirstNow, PutFirst } from "./First";
@@ -382,7 +383,7 @@ export function OneProject() {
             <Reached detail={d} add={<Add project={x} first={false} />} />
             {begun && (!d.outcome || d.now.doubt || open.length > 0) && (
               <>
-                <Section title={t("Where it stands")}>
+                <Section title={t("Where it stands")} actions={d.now.ready > 0 && !isOver(x) && x.state !== "paused" && !d.now.comes_later && <GiveOutOfGoal project={id} />}>
                   <HowItStands now={d.now} over={isOver(x)} />
                   <Progress detail={d} />
                 </Section>

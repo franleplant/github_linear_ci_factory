@@ -208,7 +208,7 @@ pub fn check_milestone(v: &View, project: Option<&String>, id: &str) -> Result<(
         Err(Fault::not_found("such milestone in this project"))
     }
 }
-fn load(v: &View, id: &str) -> Result<Project, Fault> {
+pub(crate) fn load(v: &View, id: &str) -> Result<Project, Fault> {
     v.get::<Project>(&id.to_owned())?.ok_or_else(|| Fault::not_found("such project"))
 }
 fn name(s: &str) -> Result<String, Fault> {

@@ -4,14 +4,14 @@
 //! What an agent does is spread over the areas, so `crates/app` says who has nothing open ([`Idle`]).
 //! Here is worked out what they could take: which team they are in, and how its tickets stand.
 
-use crate::given::ForAgent;
+use crate::given::{self, ForAgent};
 use crate::keeps_on::{self, KeptOnTeam};
 use crate::life::Pauses;
 use crate::links::{self, On};
 use crate::model::*;
-use crate::standing::{agent_stopped, may_be_at_it};
+use crate::standing::{agent_stopped, may_be_at_it, stopped_by};
 use crate::suits::{self, Able, Lacks};
-use crate::{operation, overlap, triage, work};
+use crate::{operation, overlap, projects, triage, work};
 use kernel::access::{Grant, TeamMember};
 use kernel::*;
 use schemars::JsonSchema;
@@ -86,6 +86,9 @@ pub struct FreeTeam {
     /// Which of these goes to which agent, so that each gets one that it can do.
     #[serde(default)]
     pub gives: Vec<ForAgent>,
+    /// Those of `gives` that an agent stopped at before, with that agent. Another one gets it where there is one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stopped: Vec<ForAgent>,
     /// Those of `gives` that a person should look at before an agent begins.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub look_first: Vec<LookFirst>,
@@ -170,6 +173,10 @@ pub struct FreeAgentsIn {
     /// Only this agent.
     #[serde(default)]
     pub agent: Option<String>,
+    /// Only for the tickets of this project. Then only teams are listed in which one of them is ready, and with them
+    /// tickets that an agent was given and stopped at. Agents that could do none of them are left out.
+    #[serde(default)]
+    pub project: Option<String>,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct FreeAgents {
@@ -192,8 +199,12 @@ operation!(Free: FreeAgentsIn => FreeAgents, "tickets.free_agents", "Agents with
 impl Query for Free {
     fn run(v: &View, i: FreeAgentsIn) -> Result<FreeAgents, Fault> {
         let AgentsNow { mut idle, mut busy, mut silent, paused } = (v.service::<Idle>()?.0)(v)?;
+        let project = i.project.as_deref();
+        if let Some(p) = project {
+            projects::load(v, p)?;
+        }
         idle.retain(|m| i.agent.as_ref().is_none_or(|a| *a == m.id));
-        busy.retain(|_| i.agent.is_none());
+        busy.retain(|_| i.agent.is_none() && project.is_none());
         silent.retain(|_| i.agent.is_none());
         let mut out = FreeAgents {
             agents: idle.len(),
@@ -217,14 +228,16 @@ impl Query for Free {
         // All agents that take tickets of a team, also those that do something else now.
         let mut of_team: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for m in idle {
-            if let Some(ticket) = given(v, &m.id)? {
-                out.not_begun.push(NotBegun { agent: m.id, ticket });
+            if let Some(ticket) = given(v, &m.id, project.is_some())? {
+                if project.is_none() {
+                    out.not_begun.push(NotBegun { agent: m.id, ticket });
+                }
                 continue;
             }
             let mut its = Vec::new();
             for t in theirs(v, &m.id, &teams)? {
                 if !stand.contains_key(&t) {
-                    stand.insert(t.clone(), how_it_stands(v, &t)?);
+                    stand.insert(t.clone(), how_it_stands(v, &t, project)?);
                 }
                 of_team.entry(t.clone()).or_default().push(m.id.clone());
                 its.push((stand[&t].why, t));
@@ -232,7 +245,8 @@ impl Query for Free {
             // Where there is something to do, if there is.
             match its.into_iter().min().and_then(|(_, t)| stand.get_mut(&t)) {
                 Some(t) => t.agents.push(m.id),
-                None => out.no_team.push(m.id),
+                None if project.is_none() => out.no_team.push(m.id),
+                None => {}
             }
         }
         // They do not go on by themselves, and still count among those who can do a ticket.
@@ -243,6 +257,10 @@ impl Query for Free {
         }
         out.at_work = more(v, busy, &teams, &mut stand, &mut of_team)?;
         out.teams = stand.into_values().filter(|t| !t.agents.is_empty()).collect();
+        if project.is_some() {
+            out.teams.retain(|t| t.why == FreeWhy::Ready);
+            out.agents = out.teams.iter().map(|t| t.agents.len()).sum();
+        }
         // One that keeps others waiting is worth more than its own priority says.
         let holds_up: BTreeSet<String> = out.teams.iter().flat_map(|t| &t.first).map(|f| f.about.clone()).collect();
         let mut able = BTreeMap::new();
@@ -292,7 +310,10 @@ fn hand_out(
             }
         }
     }
-    t.gives = suits::pair(v, &of(&t.agents), &tickets)?;
+    let left: Vec<Option<String>> = tickets.iter().map(|x| stopped_by(v, x)).collect::<Result<_, _>>()?;
+    t.gives = suits::pair(v, &of(&t.agents), &tickets, &left)?;
+    let left = tickets.iter().zip(left).filter(|(x, _)| t.gives.iter().any(|g| g.ticket == x.id));
+    t.stopped = left.filter_map(|(x, a)| a.map(|agent| ForAgent { ticket: x.id.clone(), agent })).collect();
     let given: BTreeSet<&String> = t.gives.iter().map(|g| &g.ticket).collect();
     t.ready.retain(|b| given.contains(&b.id));
     tickets.retain(|x| given.contains(&x.id));
@@ -353,7 +374,7 @@ fn more(
         }
         for t in its {
             if !stand.contains_key(&t) {
-                stand.insert(t.clone(), how_it_stands(v, &t)?);
+                stand.insert(t.clone(), how_it_stands(v, &t, None)?);
             }
             let s = &stand[&t];
             if s.why == FreeWhy::Ready {
@@ -397,11 +418,12 @@ fn theirs(v: &View, agent: &str, teams: &BTreeSet<String>) -> Result<BTreeSet<St
     })?;
     writes(given)
 }
-/// The first ticket that is planned and assigned to them.
-fn given(v: &View, agent: &str) -> Result<Option<Brief>, Fault> {
+/// The first ticket that is planned and assigned to them. `going` leaves out those at which they stopped.
+fn given(v: &View, agent: &str, going: bool) -> Result<Option<Brief>, Fault> {
     let now = v.now();
     let its = v.by::<Ticket>("assignee", &(agent, false), None, MOST)?.items.into_iter().map(|t| t.at(now));
     let planned = its.filter(|t| t.hold.is_none() && t.category == Category::NotStarted);
+    let planned = planned.filter(|t| !going || !given::was_left(v, t).unwrap_or(false));
     // What they could begin with says more than what waits.
     let first = planned.min_by_key(|t| (!t.is_ready(now), t.priority, t.created()));
     Ok(first.map(|t| t.brief(now)))
@@ -423,10 +445,16 @@ pub fn finished_one(v: &View, agent: &str) -> Result<bool, Fault> {
         Ok(its.iter().any(|t| t.category == Category::Done))
     })
 }
-fn how_it_stands(v: &View, team: &str) -> Result<FreeTeam, Fault> {
+/// With a project, only its tickets count, and only those that are ready are looked at.
+fn how_it_stands(v: &View, team: &str, project: Option<&str>) -> Result<FreeTeam, Fault> {
     let now = v.now();
     let pauses = v.service::<Pauses>().map(|p| p.0).ok();
-    let (ready, _) = work::ready(v, team, READY, &|t| t.assignee.is_none())?;
+    let fits = |t: &Ticket| match project {
+        // Whoever it was given to stopped, and has it only by name.
+        Some(p) => t.project.as_deref() == Some(p) && (t.assignee.is_none() || given::was_left(v, t).unwrap_or(false)),
+        None => t.assignee.is_none(),
+    };
+    let (ready, _) = work::ready(v, team, READY, &fits)?;
     let all = ready.len();
     let mut free = Vec::new();
     let mut stopped_at = 0;
@@ -449,6 +477,7 @@ fn how_it_stands(v: &View, team: &str) -> Result<FreeTeam, Fault> {
         taken: 0,
         can_give: v.level(&Scope::team(team))? >= Level::Write,
         gives: vec![],
+        stopped: vec![],
         look_first: vec![],
         suits_none: vec![],
         suits_none_count: 0,
@@ -456,6 +485,12 @@ fn how_it_stands(v: &View, team: &str) -> Result<FreeTeam, Fault> {
         stopped_at,
         ready: free,
     };
+    if project.is_some() {
+        if !s.ready.is_empty() {
+            s.why = FreeWhy::Ready;
+        }
+        return Ok(s);
+    }
     let of = |c: Category| v.by::<Ticket>(BY_CATEGORY, &(team, c.name()), None, MOST).map(|p| p.items);
     let mut waiting = Vec::new();
     for t in of(Category::NotStarted)? {

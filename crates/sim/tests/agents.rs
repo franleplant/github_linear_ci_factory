@@ -6182,6 +6182,49 @@ fn tickets_that_need_a_look_are_named_before_they_are_given_out() {
     assert!([&next, &bare, &checked, &menu].into_iter().all(|t| !left(t)), "{}", team(12 + HOUR));
 }
 
+/// FAC-21: what agents were given for a goal and stopped at goes to others in one step.
+#[test]
+fn what_agents_stopped_at_for_a_goal_is_given_to_others_at_once() {
+    let o = Org::new().with_a_model();
+    let settle = |now: u64| {
+        let e = &o.engine;
+        while e.registry().timers.keys().any(|kind| e.ring("r", kind, now).unwrap())
+            || e.registry().workers.values().any(|work| work(e, "r", now).unwrap())
+        {}
+    };
+    let rosa = o.person("Rosa", Some("manage"));
+    for name in ["Ann", "Bob", "Cid"] {
+        let text = format!("name = '{name}'\ninstructions = 'Help.'\n{TOOLS}");
+        o.ok(&o.owner, "agents.save", json!({ "text": text }));
+    }
+    o.script.answers(|_| vec![("finish", json!({ "outcome": "failed", "summary": "I found no oven." }))]);
+    let goal = o.at(10, &rosa, "projects.create", json!({ "name": "Open on Sundays", "teams": ["core"] })).unwrap();
+    for title in ["Bake on Saturday", "Print the hours"] {
+        let t = json!({ "team": "core", "title": title, "description": "Ask Rosa.", "project": goal["id"] });
+        o.at(10, &rosa, "tickets.create", t).unwrap();
+    }
+    let free = |now: u64| {
+        o.at(now, &rosa, "tickets.free_agents", json!({ "project": goal["id"] })).unwrap()["teams"][0].clone()
+    };
+    let first = free(10);
+    assert_eq!((first["gives"].as_array().unwrap().len(), &first["stopped"]), (2, &Value::Null));
+    let give = |now: u64, to: &Value| o.at(now, &rosa, "tickets.give_out", json!({ "to": to })).unwrap();
+    give(11, &first["gives"]);
+    assert_eq!(free(11), Value::Null, "they have not stopped");
+    settle(11);
+
+    // They still have them by name. All three are free, and each ticket goes to another one than before.
+    let again = free(12);
+    assert_eq!(again["stopped"], first["gives"], "{again}");
+    let to = again["gives"].as_array().unwrap();
+    assert!(to.len() == 2 && to.iter().all(|g| !first["gives"].as_array().unwrap().contains(g)), "{again}");
+    let out = give(12, &again["gives"]);
+    assert_eq!((&out["given"], &out["left"]), (&again["gives"], &json!([])));
+    // Whoever looked at the same list a moment later takes them from nobody.
+    let late = give(12, &first["gives"]);
+    assert_eq!((&late["given"], late["left"].as_array().unwrap().len()), (&json!([]), 2), "{late}");
+}
+
 /// The same for one ticket, before it is given: what stands against it, and what each agent lacks and has already.
 #[test]
 fn what_stands_against_giving_a_ticket_is_said_before() {

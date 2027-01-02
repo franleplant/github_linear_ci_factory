@@ -196,8 +196,13 @@ impl Able {
 
 /// Which agent gets which of these tickets. An earlier ticket is never left out for a later one, and as many
 /// go out as there are agents that can do them: if the only one that can do a ticket has another, it gives
-/// that up to someone else who can do it.
-pub(crate) fn pair(v: &View, agents: &[(String, &Able)], tickets: &[Ticket]) -> Result<Vec<ForAgent>, Fault> {
+/// that up to someone else who can do it. `left` says who stopped at each before: others come first.
+pub(crate) fn pair(
+    v: &View,
+    agents: &[(String, &Able)],
+    tickets: &[Ticket],
+    left: &[Option<String>],
+) -> Result<Vec<ForAgent>, Fault> {
     let mut suits: Vec<Vec<usize>> = Vec::with_capacity(tickets.len());
     let mut can = vec![0_usize; agents.len()];
     for t in tickets {
@@ -211,8 +216,8 @@ pub(crate) fn pair(v: &View, agents: &[(String, &Able)], tickets: &[Ticket]) -> 
         suits.push(its);
     }
     // First whoever could do the fewest of the others.
-    for its in &mut suits {
-        its.sort_by_key(|a| (can[*a], *a));
+    for (its, left) in suits.iter_mut().zip(left) {
+        its.sort_by_key(|a| (left.as_ref() == Some(&agents[*a].0), can[*a], *a));
     }
     let mut has: Vec<Option<usize>> = vec![None; agents.len()];
     for t in 0..tickets.len() {

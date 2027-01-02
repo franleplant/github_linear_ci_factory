@@ -80,6 +80,10 @@ impl Record for Given {
 pub fn of(v: &View, ticket: &str) -> Result<Option<Given>, Fault> {
     v.get::<Given>(&ticket.to_owned())
 }
+/// An agent was given it, stopped without a word that it is done, and nobody went on with it since.
+pub(crate) fn was_left(v: &View, t: &Ticket) -> Result<bool, Fault> {
+    Ok(of(v, &t.id)?.is_some_and(|g| !g.done && g.still_waits(t)))
+}
 /// Remembers to whom a ticket was given just now, or that no agent has it.
 pub fn note(tx: &mut Tx, ticket: &str, to: Option<(&str, Author)>) -> Result<(), Fault> {
     keep(tx, ticket, to, false)
@@ -389,7 +393,8 @@ pub struct GiveOutIn {
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct GiveOutOut {
     pub given: Vec<ForAgent>,
-    /// Tickets that someone took, that were closed, or that were assigned to someone else before this.
+    /// Tickets that someone took, that were closed, or that were assigned to someone else before this. What was
+    /// given to an agent that stopped at it goes to the new one.
     pub left: Vec<String>,
 }
 operation!(GiveOut: GiveOutIn => GiveOutOut, "tickets.give_out", "Give out tickets", "Assigns several tickets to agents in one step, each to the one you name, which starts on it by itself. An agent that runs elsewhere is told that it has the ticket. What someone else took meanwhile is left as it is.");
@@ -403,8 +408,9 @@ impl Command for GiveOut {
             let t = load(tx, &one.ticket)?;
             tx.require(&t.scope(), Level::Write)?;
             can_do(tx, &one.agent, &t.team)?;
-            let is_free =
-                t.hold.is_none() && !t.category.is_closed() && t.assignee.as_ref().is_none_or(|a| *a == one.agent);
+            let is_free = t.hold.is_none()
+                && !t.category.is_closed()
+                && (t.assignee.as_ref().is_none_or(|a| *a == one.agent) || was_left(tx, &t)?);
             if is_free {
                 give(tx, t, &one.agent)?;
                 out.given.push(one);
