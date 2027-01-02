@@ -9,7 +9,7 @@ use crate::keeps_on::{self, KeptOnTeam};
 use crate::life::Pauses;
 use crate::links::{self, On};
 use crate::model::*;
-use crate::standing::{agent_stopped, may_be_at_it, stopped_by};
+use crate::standing::{agent_stopped, last_had, may_be_at_it, stopped_by};
 use crate::suits::{self, Able, Lacks};
 use crate::{operation, overlap, projects, triage, work};
 use kernel::access::{Grant, TeamMember};
@@ -86,9 +86,9 @@ pub struct FreeTeam {
     /// Which of these goes to which agent, so that each gets one that it can do.
     #[serde(default)]
     pub gives: Vec<ForAgent>,
-    /// Those of `gives` that an agent stopped at before, with that agent. Another one gets it where there is one.
+    /// Those of `gives` that an agent stopped at before, or could not begin. Another one gets it where there is one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub stopped: Vec<ForAgent>,
+    pub stopped: Vec<StoppedAt>,
     /// Those of `gives` that a person should look at before an agent begins.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub look_first: Vec<LookFirst>,
@@ -144,6 +144,23 @@ impl From<Ticket> for SameAs {
         SameAs { ticket: o.id, title: o.title, with: o.hold.map(|h| h.holder).or(o.assignee) }
     }
 }
+/// A ticket that an agent had, or was given, and that nobody went on with.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct StoppedAt {
+    pub ticket: String,
+    pub agent: String,
+    /// It was given the ticket and could not begin. What kept it from that may keep the next one from it too.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub could_not_begin: bool,
+    /// When it was last heard from, if it did not say that it stops.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heard: Option<u64>,
+    /// Why, in its words or those of Plumbline, as far as you may know that.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+}
+/// Says why an agent went no further with a ticket. `crates/app` fills it in.
+pub struct WhyLeft(pub fn(&View, &Ticket, &str) -> Result<Option<String>, Fault>);
 /// A ticket that no agent of its team can do.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SuitsNone {
@@ -184,6 +201,10 @@ pub struct FreeAgents {
     pub agents: usize,
     /// Teams where you can give out tickets come first, and among them those whose agents have something to do.
     pub teams: Vec<FreeTeam>,
+    /// Only with `project`: how many of its tickets are ready in all teams where you can give them out, also where no
+    /// agent is free.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ready_count: Option<usize>,
     /// Agents that have a ticket already and did not begin. One ticket for each.
     pub not_begun: Vec<NotBegun>,
     /// Agents that can change tickets in no team that you can see.
@@ -200,20 +221,28 @@ impl Query for Free {
     fn run(v: &View, i: FreeAgentsIn) -> Result<FreeAgents, Fault> {
         let AgentsNow { mut idle, mut busy, mut silent, paused } = (v.service::<Idle>()?.0)(v)?;
         let project = i.project.as_deref();
-        if let Some(p) = project {
-            projects::load(v, p)?;
-        }
+        let goal = project.map(|p| projects::load(v, p)).transpose()?;
         idle.retain(|m| i.agent.as_ref().is_none_or(|a| *a == m.id));
         busy.retain(|_| i.agent.is_none() && project.is_none());
         silent.retain(|_| i.agent.is_none());
         let mut out = FreeAgents {
             agents: idle.len(),
             teams: vec![],
+            ready_count: None,
             not_begun: vec![],
             no_team: vec![],
             at_work: vec![],
             keep_on: keeps_on::shown(v, i.agent.as_ref())?,
         };
+        if let Some(goal) = goal {
+            let mut n = 0;
+            for team in &goal.teams {
+                if v.level(&Scope::team(team))? >= Level::Write {
+                    n += how_it_stands(v, team, project)?.ready_count;
+                }
+            }
+            out.ready_count = Some(n);
+        }
         if idle.is_empty() && busy.is_empty() {
             return Ok(out);
         }
@@ -310,10 +339,25 @@ fn hand_out(
             }
         }
     }
-    let left: Vec<Option<String>> = tickets.iter().map(|x| stopped_by(v, x)).collect::<Result<_, _>>()?;
+    let (mut left, mut could_not) = (Vec::new(), BTreeSet::new());
+    for x in &tickets {
+        let not = given::could_not_begin(v, x)?;
+        could_not.extend(not.as_ref().map(|_| x.id.clone()));
+        left.push(not.or(stopped_by(v, x)?));
+    }
     t.gives = suits::pair(v, &of(&t.agents), &tickets, &left)?;
-    let left = tickets.iter().zip(left).filter(|(x, _)| t.gives.iter().any(|g| g.ticket == x.id));
-    t.stopped = left.filter_map(|(x, a)| a.map(|agent| ForAgent { ticket: x.id.clone(), agent })).collect();
+    let why = v.service::<WhyLeft>().map(|f| f.0).ok();
+    for (x, agent) in tickets.iter().zip(left) {
+        let Some(agent) = agent.filter(|_| t.gives.iter().any(|g| g.ticket == x.id)) else { continue };
+        let why = why.map(|f| f(v, x, &agent)).transpose()?.flatten();
+        let given = given::of(v, &x.id)?.filter(|g| g.agent == agent && g.still_waits(x));
+        let heard = match given {
+            Some(g) => g.silent,
+            None => last_had(v, x)?.map(|h| h.heard),
+        };
+        let could_not_begin = could_not.contains(&x.id);
+        t.stopped.push(StoppedAt { ticket: x.id.clone(), agent, could_not_begin, heard, why });
+    }
     let given: BTreeSet<&String> = t.gives.iter().map(|g| &g.ticket).collect();
     t.ready.retain(|b| given.contains(&b.id));
     tickets.retain(|x| given.contains(&x.id));

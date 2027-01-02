@@ -86,6 +86,21 @@ function LookFirst(p: { of: NonNullable<FreeTeam["look_first"]>[number] }) {
   );
 }
 
+/** Who had it before, and why they went no further: what kept one from it may keep the next from it too. */
+function Stopped(p: { of: NonNullable<FreeTeam["stopped"]>[number] | undefined }) {
+  if (!p.of) return null;
+  const who = <Who key="who" id={p.of.agent} />;
+  const why = p.of.why && <span key="why" dir="auto">{p.of.why}</span>;
+  return (
+    <p className="give-look small muted">
+      {p.of.could_not_begin
+        ? why ? rich("{who} could not begin: {why}", { who, why }) : rich("{who} could not begin", { who })
+        : p.of.heard != null ? <>{rich("{who} was last heard from {when}", { who, when: <Time key="when" at={p.of.heard} /> })}{why && <>. {why}</>}</>
+        : why ? rich("{who} stopped at it: {why}", { who, why }) : rich("{who} stopped at it", { who })}
+    </p>
+  );
+}
+
 /** Which agent gets which ticket, before anyone agrees to it. Of a goal, only its tickets. */
 function GiveOut(p: { team: FreeTeam; all: FreeAgents; goal?: string }) {
   const { agents, ready } = p.team;
@@ -106,8 +121,8 @@ function GiveOut(p: { team: FreeTeam; all: FreeAgents; goal?: string }) {
   });
   // What needs a look is not far down in a long list.
   pairs.sort((a, b) => Number(Boolean(b.look?.same_as ?? b.look?.had)) - Number(Boolean(a.look?.same_as ?? a.look?.had)) || Number(Boolean(b.look)) - Number(Boolean(a.look)));
-  const stoppedBy = (ticket: string) => p.team.stopped?.find((x) => x.ticket === ticket)?.agent;
-  const over = p.team.ready_count - pairs.length;
+  const stopped = (ticket: string) => p.team.stopped?.find((x) => x.ticket === ticket);
+  const over = (p.all.ready_count ?? 0) - pairs.length;
   const others = agents.filter((a) => !pairs.some((x) => x.agent === a));
   const picked = (form: FormData) => pairs.filter((x) => form.get(x.ticket.id) !== null);
   return (
@@ -137,13 +152,13 @@ function GiveOut(p: { team: FreeTeam; all: FreeAgents; goal?: string }) {
         {pairs.map(({ agent, ticket, look }) => (
           <li key={ticket.id}>
             <label>
-              <input type="checkbox" name={ticket.id} defaultChecked={!look?.same_as && !look?.had} />
+              <input type="checkbox" name={ticket.id} defaultChecked={!look?.same_as && !look?.had && !stopped(ticket.id)?.could_not_begin} />
               <Who id={agent} />
               <span dir="auto">{ticket.title}</span>
             </label>
             {look && <LookFirst of={look} />}
             {/* That it may still be at it says so already. */}
-            {p.goal && stoppedBy(ticket.id) && !look?.had && <p className="give-look small muted">{rich("{who} stopped at it", { who: <Who key="who" id={stoppedBy(ticket.id)!} /> })}</p>}
+            {p.goal && !look?.had && <Stopped of={stopped(ticket.id)} />}
           </li>
         ))}
       </ul>
@@ -196,7 +211,6 @@ export function GiveOutOfGoal(p: { project: string }) {
     gives: both((x) => x.gives),
     stopped: both((x) => x.stopped),
     look_first: both((x) => x.look_first),
-    ready_count: [first, ...rest].reduce((n, x) => n + x.ready_count, 0),
   };
   return <GiveOut team={team} all={all} goal={`project:${p.project}`} />;
 }

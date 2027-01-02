@@ -1017,12 +1017,12 @@ limits = "One goal with seven tickets and two agents. That agents stopped at tic
 
 [[claim]]
 supports = ["FAC-21", "PLAN-7"]
-claim = "From the page of a goal, whoever can give out its tickets gives them to all free agents in one step, also those that agents were given and stopped at. Each goes to another agent than the one that stopped, where there is one, and what someone else got meanwhile is left as it is."
+claim = "From the page of a goal, whoever can give out its tickets gives them to all free agents in one step, also those that agents were given and stopped at. Each goes to another agent than the one that stopped, where there is one, with the reason why the last one stopped or could not begin. What someone else got meanwhile is left as it is."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "what_agents_stopped_at_for_a_goal_is_given_to_others_at_once"
-limits = "Three agents, two tickets and a model with prepared answers. The browser script of the goal page gives out one ticket that nobody had before."
+limits = "Three agents, two tickets and a model with prepared answers. That an agent is paused is the one reason tried why it could not begin. The browser script of the goal page gives out two tickets, one of which an agent gave back."
 
 [[claim]]
 supports = ["PLAN-7"]

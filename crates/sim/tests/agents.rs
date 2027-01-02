@@ -6193,10 +6193,10 @@ fn what_agents_stopped_at_for_a_goal_is_given_to_others_at_once() {
         {}
     };
     let rosa = o.person("Rosa", Some("manage"));
-    for name in ["Ann", "Bob", "Cid"] {
+    let [_, _, cid] = ["Ann", "Bob", "Cid"].map(|name| {
         let text = format!("name = '{name}'\ninstructions = 'Help.'\n{TOOLS}");
-        o.ok(&o.owner, "agents.save", json!({ "text": text }));
-    }
+        o.ok(&o.owner, "agents.save", json!({ "text": text }))["agent"]["id"].clone()
+    });
     o.script.answers(|_| vec![("finish", json!({ "outcome": "failed", "summary": "I found no oven." }))]);
     let goal = o.at(10, &rosa, "projects.create", json!({ "name": "Open on Sundays", "teams": ["core"] })).unwrap();
     for title in ["Bake on Saturday", "Print the hours"] {
@@ -6215,7 +6215,17 @@ fn what_agents_stopped_at_for_a_goal_is_given_to_others_at_once() {
 
     // They still have them by name. All three are free, and each ticket goes to another one than before.
     let again = free(12);
-    assert_eq!(again["stopped"], first["gives"], "{again}");
+    let was: Vec<Value> = first["gives"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .cloned()
+        .map(|mut g| {
+            g["why"] = json!("I found no oven.");
+            g
+        })
+        .collect();
+    assert_eq!(again["stopped"], json!(was), "{again}");
     let to = again["gives"].as_array().unwrap();
     assert!(to.len() == 2 && to.iter().all(|g| !first["gives"].as_array().unwrap().contains(g)), "{again}");
     let out = give(12, &again["gives"]);
@@ -6223,6 +6233,22 @@ fn what_agents_stopped_at_for_a_goal_is_given_to_others_at_once() {
     // Whoever looked at the same list a moment later takes them from nobody.
     let late = give(12, &first["gives"]);
     assert_eq!((&late["given"], late["left"].as_array().unwrap().len()), (&json!([]), 2), "{late}");
+
+    // One that cannot even begin did not stop at it, and what kept it from that is said before the next one gets it.
+    settle(12);
+    let t = json!({ "team": "core", "title": "Clean the oven", "description": "All of it.", "project": goal["id"] });
+    let oven = o.at(13, &rosa, "tickets.create", t).unwrap()["id"].clone();
+    give(13, &json!([{ "ticket": oven, "agent": cid }]));
+    o.here(13, &o.owner, "agents.pause", json!({ "agent": cid, "why": "It costs too much." })).unwrap();
+    settle(13);
+    o.here(14, &o.owner, "agents.resume", json!({ "agent": cid })).unwrap();
+    let of_goal = o.at(14, &rosa, "projects.get", json!({ "project": goal["id"] })).unwrap()["now"].clone();
+    assert_eq!((&of_goal["stopped"], &of_goal["could_not_begin"]), (&json!(2), &json!(1)), "{of_goal}");
+    assert_eq!(of_goal["could_not_begin_at"], json!([format!("ticket:{}", oven.as_str().unwrap())]));
+    let third = free(14);
+    let held = third["stopped"].as_array().unwrap().iter().find(|s| s["ticket"] == oven).unwrap();
+    assert_eq!((&held["agent"], &held["could_not_begin"]), (&cid, &json!(true)), "{third}");
+    assert!(held["why"].as_str().unwrap().contains("paused"), "{held}");
 }
 
 /// The same for one ticket, before it is given: what stands against it, and what each agent lacks and has already.

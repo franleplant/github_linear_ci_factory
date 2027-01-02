@@ -105,6 +105,12 @@ pub struct Movement {
     /// Which they are, such as `ticket:…`. The first few.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stopped_at: Vec<String>,
+    /// Of those that are ready, how many an agent was given and could not begin.
+    #[serde(default, skip_serializing_if = "is_none")]
+    pub could_not_begin: u32,
+    /// Which they are, such as `ticket:…`. The first few.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub could_not_begin_at: Vec<String>,
     /// Tickets that wait on other work.
     pub blocked: u32,
     /// When a ticket was last begun, handed on or finished. Only for a goal that nobody works on.
@@ -128,6 +134,10 @@ pub struct Movement {
     #[serde(default)]
     pub until: Option<u64>,
 }
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_none(n: &u32) -> bool {
+    *n == 0
+}
 impl Movement {
     /// It is stuck, and not only waiting for its turn.
     pub fn is_stuck(&self) -> bool {
@@ -148,6 +158,7 @@ pub struct Count {
     on_agents: BTreeSet<String>,
     ready: u32,
     stopped: BTreeSet<String>,
+    could_not: BTreeSet<String>,
     blocked: u32,
     unsupported: bool,
     behind: BTreeSet<String>,
@@ -174,6 +185,8 @@ impl Count {
             self.ready += u32::from(ready);
             if ready && agent_stopped(v, &t)? {
                 self.stopped.insert(format!("ticket:{}", t.id));
+            } else if ready && given::could_not_begin(v, &t)?.is_some() {
+                self.could_not.insert(format!("ticket:{}", t.id));
             }
             self.blocked += u32::from(t.waiting);
             if !given::is_handed_in(v, &t)? {
@@ -267,6 +280,7 @@ impl Count {
         self.silent.extend(other.silent.iter().cloned());
         self.busy.extend(other.busy.iter().cloned());
         self.stopped.extend(other.stopped.iter().cloned());
+        self.could_not.extend(other.could_not.iter().cloned());
         self.waits_for.extend(other.waits_for.iter().cloned());
         self.for_you.extend(other.for_you.iter().cloned());
         self.on_agents.extend(other.on_agents.iter().cloned());
@@ -294,6 +308,8 @@ impl Count {
             ready: self.ready,
             stopped: u32::try_from(self.stopped.len()).unwrap_or(u32::MAX),
             stopped_at: self.stopped.into_iter().take(NAMED).collect(),
+            could_not_begin: u32::try_from(self.could_not.len()).unwrap_or(u32::MAX),
+            could_not_begin_at: self.could_not.into_iter().take(NAMED).collect(),
             blocked: self.blocked,
             after: vec![],
             comes_later,
@@ -363,7 +379,8 @@ pub fn stopped_by(v: &View, t: &Ticket) -> Result<Option<String>, Fault> {
     let holder = t.stopped().map(|h| v.get::<Member>(&h.holder)).transpose()?.flatten();
     match holder.filter(Member::is_agent) {
         Some(m) => Ok(Some(m.id)),
-        None => Ok(given::of(v, &t.id)?.filter(|g| g.still_waits(t)).map(|g| g.agent)),
+        // One that could not even begin did not stop.
+        None => Ok(given::of(v, &t.id)?.filter(|g| g.not_started.is_none() && g.still_waits(t)).map(|g| g.agent)),
     }
 }
 /// Says when a member wrote about a ticket, if that is the last that they wrote anywhere. `crates/app` fills it in.
