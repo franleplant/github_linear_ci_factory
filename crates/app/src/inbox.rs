@@ -629,7 +629,7 @@ fn reworded(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
     if !now.by.iter().any(|b| b.member == h.actor.member) {
         return Ok(());
     }
-    let n = asks(h, Kind::Decision, "An agent changed what you asked for here.", REWORDED);
+    let n = asks(h, Kind::Decision, "An agent or a program changed what you asked for here.", REWORDED);
     for m in &now.whose {
         tell(tx, h, m, Why::Yours, &n)?;
     }

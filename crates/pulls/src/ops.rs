@@ -150,7 +150,7 @@ pub struct Detail {
     /// Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub left_over: Option<LeftOver>,
-    /// An agent changed what a person had asked for in its ticket, and no person agreed.
+    /// An agent or a program changed what a person had asked for in its ticket, and no person agreed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reworded: Option<RewordedFor>,
     /// The evidence on it now, by identifier.
@@ -484,7 +484,7 @@ pub enum Doubtful {
     Left,
     /// Its agent left or guessed something that you cannot see.
     Hidden,
-    /// An agent changed what a person had asked for in its ticket, and no person agreed.
+    /// An agent or a program changed what a person had asked for in its ticket, and no person agreed.
     Reworded,
     /// It rests on a guess that nobody has settled.
     Guessed,

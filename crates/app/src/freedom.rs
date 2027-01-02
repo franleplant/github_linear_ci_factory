@@ -61,7 +61,7 @@ pub fn outside(v: &View, l: &Policy, p: &Pull) -> Result<Option<String>, Fault> 
     }
     if !crate::left_over::reworded(v, p)?.is_empty() {
         return Ok(Some(
-            "An agent changed what a person had asked for in its ticket, so a person has to say that this is right."
+            "An agent or a program changed what a person had asked for in its ticket, so a person has to say that this is right."
                 .into(),
         ));
     }

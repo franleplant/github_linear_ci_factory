@@ -113,7 +113,7 @@ plumbline tickets accept $SECOND
 
 ## Say what it asks for is right
 
-An agent changed what a person had asked for in this ticket, and you say that it is right as it is now. To have something back instead, write it again with tickets.update. Only a person with write access does this.
+An agent or a program changed what a person had asked for in this ticket, and you say that it is right as it is now. To have something back instead, write it again with tickets.update. Only a person with write access does this.
 
 A person has to confirm it with their own sign-in.
 
@@ -130,6 +130,7 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `ticket` | text |  |
+| `version` | number | What you read, from `reworded` of tickets.get. Refused if it was changed again since. |
 
 It answers:
 
@@ -186,7 +187,7 @@ It answers:
 | `hidden` | {by, at, why} | Optional. Someone who manages the place hid what it says. |
 
 ```sh
-plumbline tickets agree $FIRST   # refused
+plumbline tickets agree $FIRST 1   # refused
 ```
 
 ## Change many tickets
@@ -905,7 +906,7 @@ It answers:
 | `built_on` | {tickets, hidden} | Optional. What it was built on and was opened again, after this was finished. |
 | `had_finished` | {member, client, run} | Optional. The agent that had finished it, if someone opened it again since and said why. |
 | `untrusted` | yes or no | Its text is from outside the team, or from a run that read such text, and nobody here has accepted it. |
-| `reworded` | {by, at, whose, title, title_now, description, criteria, less} | Optional. An agent changed what a person had asked for here, and no person said that this is right. |
+| `reworded` | {by, at, version, whose, title, title_now, description, criteria, less} | Optional. An agent or a program changed what a person had asked for here, and no person said that this is right. |
 | `promises` | list of {ticket, team, promise, target, since, due, flagged, missed, kept} | What it was promised by the team's targets, and whether that was kept. |
 | `from_outside` | {at, email, said} | Optional. It was sent through the public form or by email, and this was said since. |
 | `given` | {ticket, team, agent, by, at, run, not_started, ended, tells, elsewhere, silent, done} | Optional. The agent it was given to, and the run that began because of it. |
@@ -958,7 +959,7 @@ It answers:
 | `built_on` | {tickets, hidden} | Optional. What it was built on and was opened again, after this was finished. |
 | `had_finished` | {member, client, run} | Optional. The agent that had finished it, if someone opened it again since and said why. |
 | `untrusted` | yes or no | Its text is from outside the team, or from a run that read such text, and nobody here has accepted it. |
-| `reworded` | {by, at, whose, title, title_now, description, criteria, less} | Optional. An agent changed what a person had asked for here, and no person said that this is right. |
+| `reworded` | {by, at, version, whose, title, title_now, description, criteria, less} | Optional. An agent or a program changed what a person had asked for here, and no person said that this is right. |
 | `promises` | list of {ticket, team, promise, target, since, due, flagged, missed, kept} | What it was promised by the team's targets, and whether that was kept. |
 | `from_outside` | {at, email, said} | Optional. It was sent through the public form or by email, and this was said since. |
 | `given` | {ticket, team, agent, by, at, run, not_started, ended, tells, elsewhere, silent, done} | Optional. The agent it was given to, and the run that began because of it. |
