@@ -243,7 +243,7 @@ function Within(p: { name: string | undefined; limits: string[] }) {
 }
 
 /** A claim: what it says, how it stands, and what shows it (EV-3 to EV-7, EV-26). */
-export function Claim(p: About & { here: string; /** On a page of its own, which already has the claim as its title. */ alone?: boolean; /** What can be said about it as long as nothing shows it. */ settle?: ReactNode; /** The tests that the change brings along. */ tests?: ChangeTest[] }) {
+export function Claim(p: About & { here: string; /** On a page of its own, which already has the claim as its title. */ alone?: boolean; /** What can be said about it as long as nothing shows it. */ settle?: ReactNode; /** It is the only one of those, so that is open from the start. */ few?: boolean; /** The tests that the change brings along. */ tests?: ChangeTest[] }) {
   const { claim, standing, state, reviews } = p.of;
   const [asking, setAsking] = useState<Asking>();
   const [first, ...rest] = [...p.of.support].sort((a, b) => worth(b) - worth(a));
@@ -267,7 +267,7 @@ export function Claim(p: About & { here: string; /** On a page of its own, which
   const settled = standing.supported && standing.matched && !against && !state.disputed && !state.wanted;
   const asked = decodeURIComponent(useLocation().hash.slice(1)) === `claim:${claim.id}`;
   const { full } = usePrefs();
-  const [open, setOpen] = useState(Boolean(p.alone) || Boolean(p.settle) || (full ? !settled : against || Boolean(state.disputed)));
+  const [open, setOpen] = useState(Boolean(p.alone) || Boolean(p.settle && p.few) || (full ? !settled : against || Boolean(state.disputed)));
   useEffect(() => {
     if (asked || against) setOpen(true);
   }, [asked, against]);

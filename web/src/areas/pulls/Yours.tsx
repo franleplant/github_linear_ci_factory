@@ -15,6 +15,8 @@ import type { Detail } from "./types";
 export const ownReview = (d: Detail, me: string | undefined): Review | undefined => d.reviews.findLast((r) => r.by.member === me && !r.set_aside);
 /** They judged what it is now. */
 export function judged(d: Detail, me: string | undefined): boolean {
+  // Saying what has to be different sends it back as well.
+  if (d.unsure.some((u) => u.settled?.correction != null && u.settled.head === d.pull.head && u.settled.by.member === me)) return true;
   const own = d.reviews.findLast((r) => r.by.member === me && !r.set_aside && r.verdict !== "comment");
   // Asked to look again, they can say something else, also where nothing is new.
   return own?.version === d.pull.versions && !(own.verdict === "request_changes" && own.answered);

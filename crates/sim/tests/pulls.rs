@@ -2752,3 +2752,45 @@ fn what_is_stopped_with_its_goal_does_not_merge_by_itself_and_its_agent_gets_to_
     assert_eq!((&part(&stamps)["now_on"]["id"], &part(&stamps)["ticket"]["category"]), (&stamps, &json!("in_review")));
     assert_ne!(stand(), "paused");
 }
+
+/// EV-3, PR-19: whoever finds that nothing shows what was asked for sends it back in one step, and new commits that
+/// still show nothing leave it open again.
+#[test]
+fn what_nothing_shows_goes_back_in_one_step() {
+    let o = Org::new();
+    let maker = o.add("Maker", "agent", Some("write"));
+    let ticket = o.ticket("Sell cakes");
+    o.ok(
+        &o.boss,
+        "tickets.update",
+        json!({ "ticket": ticket, "criteria": ["Cakes have a price", "Cakes are cut", "Cakes are fresh"] }),
+    );
+    let head = o.push(&maker, "cakes", None, &[o.main], &[("a", "1"), ("cakes", "15")]);
+    let new = json!({ "repo": o.repo, "branch": "cakes", "title": "Sell cakes", "closes": [ticket], "unsure": {} });
+    let p = o.ok(&maker, "pulls.create", new)["pull"]["id"].as_u64().unwrap();
+    let open = |n: usize| -> Vec<Value> {
+        let all = o.get(p)["unaddressed"].as_array().unwrap().clone();
+        assert_eq!(all.len(), n);
+        all.iter().map(|u| json!({ "ticket": u["ticket"], "criterion": u["criterion"] })).collect()
+    };
+    let all = open(3);
+    let ask = |which: &[Value]| json!({ "pull": p, "criteria": which });
+    assert_eq!(o.no(&maker, "pulls.have_shown", ask(&all)).code, kernel::op::RefusalCode::NeedsPerson);
+    o.no(&o.boss, "pulls.have_shown", ask(&[]));
+
+    // One may stay open, and the others go back.
+    o.ok(&o.boss, "pulls.settle_assumption", json!({ "pull": p, "about": all[2] }));
+    o.no(&o.boss, "pulls.have_shown", ask(&all));
+    open(2);
+    let d = o.ok(&o.boss, "pulls.have_shown", ask(&all[..2]));
+    assert_eq!((&d["unaddressed"], o.needs(p)), (&json!([]), vec!["corrected".into()]));
+    assert!(d["needed"][0]["text"].as_str().unwrap().contains("evidence of 2 things"), "{}", d["needed"]);
+    assert_eq!(o.get(p)["pull"]["needs_work"], true);
+    let texts = o.ok(&o.boss, "tickets.get", json!({ "ticket": ticket }))["ticket"]["criteria"].clone();
+    assert_eq!(texts.as_array().unwrap().len(), 3);
+
+    // New commits, and still nothing shows it.
+    o.push(&maker, "cakes", Some(head), &[head], &[("a", "1"), ("cakes", "16")]);
+    assert_eq!((o.needs(p), open(2)), (Vec::<String>::new(), all[..2].to_vec()));
+    o.ok(&o.boss, "pulls.have_shown", ask(&all[..2]));
+}

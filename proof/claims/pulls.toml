@@ -575,7 +575,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/pulls.rs"
 check = "what_the_author_assumed_is_confirmed_or_corrected_and_the_ticket_says_so"
-limits = "One story with one agent and one ticket. An agent can say that there was nothing, and nobody checks that. Any new commit answers a correction, whether or not it does what was asked: the criterion that the correction adds is what shows that. Plumbline finds only one kind of assumption by itself."
+limits = "One story with one agent and one ticket. An agent can say that there was nothing, and nobody checks that. Any new commit answers a correction of an assumption, whether or not it does what was asked: the criterion that the correction adds is what shows that. Plumbline finds only one kind of assumption by itself."
 
 [[claim]]
 supports = ["PR-19", "EV-1"]
@@ -730,3 +730,21 @@ covers = "code"
 file = "crates/sim/tests/pulls.rs"
 check = "whoever_reviews_many_is_told_which_need_a_careful_look"
 limits = "Four chosen changes. It goes by which files change and what the repository marks as critical, and not by what the lines do."
+
+[[claim]]
+supports = ["PR-19", "EV-3"]
+claim = "A person sends a pull request back in one step for every criterion that nothing shows, and it waits until there are new commits. If those still show nothing, the criteria are open again. The ticket stays as it was."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "what_nothing_shows_goes_back_in_one_step"
+limits = "One story with one agent and one ticket. If new commits still show nothing, nothing holds the merge by itself, and a person has to ask again. A rule that asks for evidence does hold it."
+
+[[claim]]
+supports = ["PR-19", "EV-1"]
+claim = "Where nothing shows several things that a ticket asks for, the page says so once and offers one button for all of them. What can be said about a single one is one press away, also on a phone."
+level = "tested"
+covers = "code"
+file = "web/e2e/nothing-is-shown.spec.ts"
+check = "what nothing shows goes back to its author in one press"
+limits = "One story in one browser at the size of a phone, with an agent that works elsewhere. That an agent here begins again by itself is covered where corrections are."

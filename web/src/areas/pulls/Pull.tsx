@@ -21,7 +21,7 @@ import { AskReview, Reviewers } from "./Reviewers";
 import { FailedUnasked, Runs, WhyFailed } from "./Runs";
 import { BuiltOn, FailsSince, Revert, StaysWithout } from "./Since";
 import { NotSent, useKeptComments } from "./Unsent";
-import { SayUnsure, Settle } from "./Unsure";
+import { HaveShown, openClaims, SayUnsure } from "./Unsure";
 import { WhyMerged } from "./WhyMerged";
 import { Careful, hasSeenCode } from "./Sitting";
 import { NextReview, OwnReview, judged } from "./Yours";
@@ -386,11 +386,11 @@ function First(p: { detail: Detail }) {
   const Shown = useAreas().find((a) => a.change)?.change ?? NoEvidence;
   const people = usePeople(p.detail);
   const ended = useRead("pulls.checks", { pull: p.detail.pull.id }).data?.checks.filter((c) => c.state !== "waiting").length ?? 0;
-  const open = isFinished(p.detail.pull) || p.detail.access === "read" ? [] : p.detail.unaddressed;
   return (
     <Shown
       author={p.detail.pull.author.member}
-      open={new Map(open.flatMap((u) => (u.claim ? [[u.claim, <Settle key="settle" detail={p.detail} what={{ about: { ticket: u.ticket, criterion: u.criterion } }} text={u.text} />] as const] : [])))}
+      open={openClaims(p.detail)}
+      openAll={<HaveShown detail={p.detail} />}
       subject={`pull:${p.detail.pull.id}`}
       intent={<Intent detail={p.detail} />}
       people={people}
@@ -463,7 +463,7 @@ export function OnePull() {
                   x.closed_at && <Time at={x.closed_at} />
                 ) : (
                   // What is missing stands in full on the first tab, so there it is only said again once that is out of view.
-                  <span className={tab === "evidence" && d.needed.length + d.failing.length > 0 ? "once-gone" : undefined}>
+                  <span className={tab === "evidence" && (d.needed.length + d.failing.length > 0 || d.unaddressed.some((u) => u.claim)) ? "once-gone" : undefined}>
                     <Verdictline detail={d} />
                   </span>
                 )}

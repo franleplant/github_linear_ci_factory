@@ -52,6 +52,48 @@ export function Settle(p: { detail: Detail; what: Named; text: string; again?: "
   );
 }
 
+/** Nothing shows most of what its ticket asks for. One step sends it back for all of it. */
+export function HaveShown(p: { detail: Detail }) {
+  const { pull: x, access, unaddressed } = p.detail;
+  const open = unaddressed.filter((u) => u.claim);
+  if (isFinished(x) || access === "read" || open.length < 2) return null;
+  return (
+    <div className="actions pulls-show-all">
+      <Act
+        op="pulls.have_shown"
+        label={plural(open.length, { one: "Ask its author to show {n}", other: "Ask its author to show these {n}" })}
+        input={{ pull: x.id, criteria: open.map(({ ticket, criterion }) => ({ ticket, criterion })) }}
+        done={t("Sent back to its author")}
+      />
+    </div>
+  );
+}
+
+/** Someone asks for what the ticket asked for all along, so nothing that the author assumed was wrong. It stands on the claim. */
+const isAsked = (d: AuthorDoubt) => d.about != null && d.settled?.correction === d.text;
+
+/** What can be said about the claims that nothing shows, by the ticket and criterion they are from. */
+export function openClaims(detail: Detail): Map<string, ReactNode> {
+  const { pull: x, access, unaddressed, unsure } = detail;
+  if (isFinished(x) || access === "read") return new Map();
+  const key = (c: { ticket: string; criterion: string }) => `${c.ticket} ${c.criterion}`;
+  const asked = unsure.flatMap((d) => {
+    const { about, settled: s } = d;
+    if (!about || !s || !isAsked(d) || s.head !== x.head) return [];
+    const said = (
+      <div className="pulls-asked" key="asked">
+        <StatusMark mark="paused" tone="wait">
+          {rich("{who} asked its author to show this", { who: <By key="who" of={s.by} /> })}
+        </StatusMark>
+        <Act op="pulls.settle_assumption" label={t("It may stay open")} input={{ pull: x.id, n: d.n }} />
+      </div>
+    );
+    return [[key(about), said] as const];
+  });
+  const open = unaddressed.filter((u) => u.claim).map((u) => [key(u), <Settle key="settle" detail={detail} what={{ about: { ticket: u.ticket, criterion: u.criterion } }} text={u.text} />] as const);
+  return new Map([...asked, ...open]);
+}
+
 /** It was merged when someone said that it is wrong. */
 const late = (x: Detail["pull"], d: AuthorDoubt) => d.settled?.correction != null && x.landed != null && d.settled.at >= x.landed.at;
 
@@ -79,7 +121,8 @@ function Settled(p: { detail: Detail; doubt: AuthorDoubt }) {
 }
 
 export function Unsure(p: { detail: Detail }) {
-  const { pull: x, unsure } = p.detail;
+  const { pull: x } = p.detail;
+  const unsure = p.detail.unsure.filter((d) => !isAsked(d));
   const { left = [], assumed: guessed = [], settled: over = [], hidden = false } = p.detail.at_end ?? {};
   // What stands among the claims is settled there, and not said twice.
   const unaddressed = p.detail.unaddressed.filter((u) => !u.claim);
