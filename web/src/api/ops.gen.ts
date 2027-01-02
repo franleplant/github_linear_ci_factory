@@ -5724,7 +5724,7 @@ export type Movement = {
   for_you?: (string)[];
   /** Changes that wait only for the review of an agent, such as `pull:…`. The first few that the reader can see. */
   on_agents: (string)[];
-  /** Tickets that anyone could start now. */
+  /** Tickets that anyone could start now. Not those on which work is paused or was stopped. */
   ready: number;
   /** Of those, how many an agent stopped at or had until nothing more was heard, and nobody went on with them. */
   stopped?: number;

@@ -97,7 +97,7 @@ pub struct Movement {
     /// Changes that wait only for the review of an agent, such as `pull:…`. The first few that the
     /// reader can see.
     pub on_agents: Vec<String>,
-    /// Tickets that anyone could start now.
+    /// Tickets that anyone could start now. Not those on which work is paused or was stopped.
     pub ready: u32,
     /// Of those, how many an agent stopped at or had until nothing more was heard, and nobody went on with them.
     #[serde(default)]
@@ -168,7 +168,9 @@ impl Count {
                 continue;
             }
             self.facts.open += 1;
-            let ready = t.is_ready(v.now());
+            let halted = direction::is_stopped(v, &t.id)?;
+            // Nobody is asked to go on with what a person paused or stopped.
+            let ready = t.is_ready(v.now()) && !halted && !is_paused(v, &t)?;
             self.ready += u32::from(ready);
             if ready && agent_stopped(v, &t)? {
                 self.stopped.insert(format!("ticket:{}", t.id));
@@ -178,7 +180,7 @@ impl Count {
                 self.workers.extend(t.hold.as_ref().map(|h| h.holder.clone()));
             }
             let holder = t.hold.as_ref().map(|h| h.holder.clone());
-            if direction::is_stopped(v, &t.id)? {
+            if halted {
                 self.busy.extend(holder);
                 // What is still open of it, such as a change, waits for nobody.
                 self.facts.paused += 1;
