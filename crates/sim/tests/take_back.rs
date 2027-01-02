@@ -232,21 +232,23 @@ fn whoever_answers_for_an_agent_is_asked_once_about_all_that_is_taken_back_at_on
     s.l.ask(&boss, "access.give", json!({ "place": "team:crew", "to": { "member": ada.member }, "level": "manage" }))
         .unwrap();
     s.l.push(&boss, "main", &[], &[("a", "1\n")]);
-    let all = [("a", "1\n"), ("b", "2\n"), ("c", "3\n"), ("d", "4\n"), ("e", "5\n")];
-    for n in 1..=4 {
+    let all = [("a", "1\n"), ("b", "2\n"), ("c", "3\n"), ("d", "4\n")];
+    for n in 1..=3 {
         change(&mut s.l, &bot, n, &all[..=usize::try_from(n).unwrap()], true);
     }
+    // The fourth is on the line that the third wrote, so the third goes only after it.
+    change(&mut s.l, &bot, 4, &[all[0], all[1], all[2], ("d", "5\n")], true);
     s.take(&ada, &["pull:2".into(), "pull:3".into(), "pull:4".into()]).unwrap();
     // Another one for a reason of its own stays a question of its own.
     s.l.now += HOUR;
     s.take(&ada, &["pull:1".into()]).unwrap();
     follow(&s.l);
 
-    let mut reviews = || {
+    let reviews = |s: &mut Story| {
         let all = s.l.ask(&boss, "home.show", json!({})).unwrap()["needs"].clone();
         all.as_array().unwrap().iter().filter(|n| n["kind"] == "review").cloned().collect::<Vec<_>>()
     };
-    let asked = reviews();
+    let asked = reviews(&mut s);
     assert_eq!(asked.len(), 4, "{asked:#?}");
     for n in 5..=8 {
         let p = s.l.ask(&boss, "pulls.get", json!({ "pull": n })).unwrap();
@@ -255,25 +257,35 @@ fn whoever_answers_for_an_agent_is_asked_once_about_all_that_is_taken_back_at_on
     let (together, alone): (Vec<_>, Vec<_>) = asked.iter().partition(|n| n["alike"].is_object());
     assert_eq!((together.len(), alone.len()), (3, 1), "{asked:#?}");
     for n in &together {
-        assert_eq!((&n["alike"], &n["said"]), (&together[0]["alike"], &json!("We do not sell in dollars.")));
+        assert_eq!(
+            (&n["alike"]["key"], &n["said"]),
+            (&together[0]["alike"]["key"], &json!("We do not sell in dollars."))
+        );
+        assert!(n["what"].as_str().unwrap().contains("take back 3 changes that your agent made"), "{n}");
         assert_eq!((&n["alike"]["maker"], &n["actions"][0]["op"]), (&json!(bot.member), &json!("pulls.approve")));
     }
     assert_eq!(alone[0]["actions"], json!([]), "what stands alone is looked at first");
+    // Which of them goes only with another stands beside it.
+    let after: Vec<_> = together.iter().map(|n| (&n["about"], &n["alike"]["after"])).collect();
+    assert_eq!(after.iter().filter(|(_, a)| a.is_null()).count(), 2, "{after:?}");
+    assert!(after.contains(&(&json!("pull:6"), &json!(["pull:5"]))), "{after:?}");
 
     let count = s.l.ask(&boss, "home.count", json!({})).unwrap();
     assert_eq!(count["needs"], 2, "three that are one decision, and one of its own");
+    let away = s.l.ask(&boss, "home.away", json!({})).unwrap();
+    assert_eq!(away["waits"]["lines"].as_array().unwrap().len(), 2, "{away:#}");
 
     // It was told once, and not three times.
     let told = s.l.ask(&boss, "inbox.list", json!({})).unwrap().to_string();
     assert_eq!(told.matches("take back 3 changes that your agent made").count(), 1, "{told}");
     assert_eq!(told.matches("take back what your agent made").count(), 1, "{told}");
 
-    // Each can be answered by itself, and the others stay one question.
-    let first = &together[0]["actions"][0];
-    s.l.ask(&boss, first["op"].as_str().unwrap(), first["input"].clone()).unwrap();
-    follow(&s.l);
-    let left = s.l.ask(&boss, "home.show", json!({})).unwrap();
-    let left =
-        left["needs"].as_array().unwrap().iter().filter(|n| n["alike"]["maker"] == bot.member.as_str()).count();
-    assert_eq!(left, 2);
+    // Each can be answered by itself, and the others stay one question until only one is left.
+    for left in [2, 0] {
+        let first = reviews(&mut s).into_iter().find(|n| n["alike"].is_object()).unwrap()["actions"][0].clone();
+        s.l.ask(&boss, first["op"].as_str().unwrap(), first["input"].clone()).unwrap();
+        follow(&s.l);
+        let now = reviews(&mut s);
+        assert_eq!(now.iter().filter(|n| n["alike"].is_object()).count(), left, "{now:#?}");
+    }
 }

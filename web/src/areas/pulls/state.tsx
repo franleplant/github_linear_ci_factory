@@ -196,11 +196,9 @@ export function PullRows(p: { label: string; items: Listed[]; repo?: boolean; sa
             </span>
             {!p.said && (full || !p.waiting) && <PullMark pull={pull} waits first={!full} />}
             {p.waiting && <span className="pull-size">{x.size && <Counts added={x.size.added} removed={x.size.removed} />}</span>}
-            {(full || p.waiting) && (
-              <span className="pull-age muted">
-                <Time at={x.asked_at ?? pull.closed_at ?? pull.created_at} style="age" />
-              </span>
-            )}
+            <span className="pull-age muted">
+              <Time at={x.asked_at ?? pull.closed_at ?? pull.created_at} style="age" />
+            </span>
             {!full && (
               <Peek>
                 <MoreOf of={x} brief={briefs[i]} />

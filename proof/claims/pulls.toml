@@ -778,7 +778,7 @@ limits = "One agent, and a repository without rules."
 
 [[claim]]
 supports = ["PR-16", "NAV-14"]
-claim = "When someone takes back several merged changes of one maker in one step, whoever made them or answers for the agent is told once, and finds one question with the reason that answers all of them or those they choose. What was taken back for another reason, and what changed since, stays a question of its own."
+claim = "When someone takes back several merged changes of one maker in one step, whoever made them or answers for the agent is told once, and finds one question with the reason that answers all of them or those they choose, in the inbox as well as in what happened while they were away. Which of them goes only together with another is said. What was taken back for another reason, and what changed since, stays a question of its own."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/take_back.rs"
@@ -787,7 +787,7 @@ limits = "One person who answers for one agent, and four changes. No test has a 
 
 [[claim]]
 supports = ["PR-16", "NAV-14"]
-claim = "In the browser, whoever answers for an agent finds one line for three changes that someone takes back at once, leaves one out, approves the others with one press, and then finds the one that is left."
+claim = "In the browser, whoever answers for an agent finds one line for three changes that someone takes back at once, sees which two go only together, leaves one out, approves the others with one press, and then finds the one that is left."
 level = "tested"
 covers = "code"
 file = "web/e2e/asked-before-taken-back.spec.ts"

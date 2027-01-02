@@ -31,7 +31,7 @@ test("one person lets two agents go on until the morning, and sees what came of 
 
     await page.context().addCookies(nils.cookies);
     await open(page, "agents");
-    const free = page.getByRole("list", { name: "Without work" }).getByRole("listitem").filter({ hasText: "Stoneware yard" });
+    const free = page.getByRole("list", { name: "Free for work" }).getByRole("listitem").filter({ hasText: "Stoneware yard" });
     await expect(free.getByText("6 tickets are ready, and nobody took them")).toBeVisible();
     await say(page, "Two agents have nothing to do, and six tickets are ready.");
     await look(page);

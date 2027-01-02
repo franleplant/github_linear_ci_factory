@@ -1776,7 +1776,7 @@ limits = "One agent with one ticket that runs out by itself. Of what it does els
 
 [[claim]]
 supports = ["FAC-36", "FAC-21", "TKT-12"]
-claim = "An agent that took a ticket and was not heard from since its hold ran out is not shown as one without work, and no list offers it another ticket. Its ticket is given out after all others, with a word that it may still be at it. After two hours without a sign of life it counts as silent. What it says in the discussion of that ticket meanwhile is such a sign, and does not make it free. The ticket is free for others at once and says who had it, until someone takes it."
+claim = "An agent that took a ticket and was not heard from since its hold ran out is not shown as one without work, and no list offers it another ticket. Its ticket is given out after all others, with a word that it may still be at it. After two hours without a sign of life it counts as silent. What it says in the discussion of that ticket meanwhile is such a sign, and does not make it free. The ticket is free for others at once and says who had it, in the list of tickets as well, until someone takes it."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/fleet.rs"

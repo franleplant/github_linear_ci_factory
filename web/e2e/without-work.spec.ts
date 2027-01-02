@@ -33,7 +33,7 @@ test("agents without work are seen with the reason, and given tickets in one ste
   await expect(page.locator("details.folded").filter({ hasText: "Your agents" })).toContainText("5 without work");
 
   await page.goto(`/${process.env.E2E_ORG}/agents`);
-  const list = page.getByRole("list", { name: "Without work" });
+  const list = page.getByRole("list", { name: "Free for work" });
   await expect(list).toBeVisible();
   // Other scripts leave agents of other teams behind.
   const more = page.getByRole("button", { name: /^Show \d+ more teams?$/ });

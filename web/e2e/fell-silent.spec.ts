@@ -30,9 +30,15 @@ test("an agent that dropped its ticket without a word is not called free, and th
   // The page says it by itself once the hold has run out.
   await expect(page.getByText(/Juniper berry.*had this and last did something for it/)).toBeVisible({ timeout: 90_000 });
 
+  // So does the list, where it would look like one that nobody has begun.
+  await open(page, "tickets?team=juniper-yard");
+  const line = (title: string) => page.getByRole("listitem").filter({ has: page.getByRole("link", { name: title, exact: true }) });
+  await expect(line("Dry the juniper")).toContainText("Juniper berry stopped");
+  await expect(line("Press the juniper")).not.toContainText("stopped");
+
   await open(page, "agents");
   const more = page.getByRole("button", { name: /^Show \d+ more teams?$/ });
-  const list = page.getByRole("list", { name: "Without work" });
+  const list = page.getByRole("list", { name: "Free for work" });
   await expect(list).toBeVisible();
   if (await more.isVisible()) await more.click();
   const row = list.getByRole("listitem").filter({ has: page.getByRole("link", { name: "Juniper yard", exact: true }) });

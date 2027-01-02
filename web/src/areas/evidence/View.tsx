@@ -399,6 +399,14 @@ export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: 
         // Whoever reads only the first lines still learns whether it was tested.
         const tested = testsInWords(tests);
         if (tested) others.push(tested);
+        const ran = v.files > 0 && <Tests on={p.subject} tests={tests} other={v.other} trying={v.trying === true} ended={v.claims.some((c) => c.support.some((x) => x.result)) ? 0 : (p.ended ?? 0)} />;
+        const add = (
+          <FormButton op="evidence.add_claim" icon={<Plus aria-hidden="true" />} input={(f) => ({ on: p.subject, text: String(f.get("text")) })}>
+            <TextField name="text" label={t("What should be true")} hint={t("One thing that can be true or not, in plain words.")} rows={3} required autoFocus />
+          </FormButton>
+        );
+        // What only takes another change back says so above, so a heading with nothing below it would say less.
+        const none = p.without !== undefined && v.claims.length + v.claims_not_shown === 0 && !v.asked?.length;
         // Few claims about a huge change leave most of it unsaid.
         if (v.files >= 20) others.push(t("It changes {n} files.", { n: number(v.files) }));
         // What there is to look at, and how much of it. The page is long, and few read all of it.
@@ -437,27 +445,29 @@ export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: 
               </Section>
             )}
             {p.intent && <Section title={t("What it is for")}>{p.intent}</Section>}
-            <Section
-              id="claims"
-              title={t("Claims")}
-              actions={
-                <More>
-                  <FormButton op="evidence.add_claim" icon={<Plus aria-hidden="true" />} input={(f) => ({ on: p.subject, text: String(f.get("text")) })}>
-                    <TextField name="text" label={t("What should be true")} hint={t("One thing that can be true or not, in plain words.")} rows={3} required autoFocus />
-                  </FormButton>
-                </More>
-              }
-            >
-              <Asked of={v.asked} />
-              {p.openAll}
-              <ol className="claims">
-                {steady.current.sort(v.claims).map((c) => (
-                  <Claim key={c.claim.id} of={c} on={p.subject} here={p.subject} repo={repo} checks={checks} author={p.author} settle={"ticket" in c.claim.from ? p.open?.get(`${c.claim.from.ticket.ticket} ${c.claim.from.ticket.criterion}`) : undefined} few={(p.open?.size ?? 0) < 2} tests={tests} />
-                ))}
-              </ol>
-              {v.claims_not_shown > 0 && <p className="muted">{plural(v.claims_not_shown, { one: "{n} claim is not shown here. It counts all the same.", other: "{n} claims are not shown here. They count all the same." })}</p>}
-              {v.files > 0 && <Tests on={p.subject} tests={tests} other={v.other} trying={v.trying === true} ended={v.claims.some((c) => c.support.some((x) => x.result)) ? 0 : (p.ended ?? 0)} />}
-            </Section>
+            {none ? (
+              ran
+            ) : (
+              <Section
+                id="claims"
+                title={t("Claims")}
+                actions={
+                  <More>
+                    {add}
+                  </More>
+                }
+              >
+                <Asked of={v.asked} />
+                {p.openAll}
+                <ol className="claims">
+                  {steady.current.sort(v.claims).map((c) => (
+                    <Claim key={c.claim.id} of={c} on={p.subject} here={p.subject} repo={repo} checks={checks} author={p.author} settle={"ticket" in c.claim.from ? p.open?.get(`${c.claim.from.ticket.ticket} ${c.claim.from.ticket.criterion}`) : undefined} few={(p.open?.size ?? 0) < 2} tests={tests} />
+                  ))}
+                </ol>
+                {v.claims_not_shown > 0 && <p className="muted">{plural(v.claims_not_shown, { one: "{n} claim is not shown here. It counts all the same.", other: "{n} claims are not shown here. They count all the same." })}</p>}
+                {ran}
+              </Section>
+            )}
             {(previews.length + v.scenes.length + v.measurements.length > 0 || v.no_scenes) && (
               <Section id="before-and-after" title={v.scenes.length + v.measurements.length > 0 || v.no_scenes ? t("Before and after") : t("Try it")}>
                 {previews.map((d) => (
@@ -491,6 +501,7 @@ export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: 
                 {v.critical.shown.length === 0 && code}
                 <Rest of={v} />
                 {p.rest}
+                {none && <div>{add}</div>}
               </Section>
             )}
           </div>
