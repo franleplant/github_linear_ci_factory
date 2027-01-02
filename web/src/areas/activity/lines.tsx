@@ -169,23 +169,35 @@ export function ofPart(c: Change, whole: string, sentence: ReactNode | undefined
   const who = c.route === "system" ? t("Plumbline") : <By of={{ member: c.by, client: c.client ?? null, run: null }} />;
   if (kind === "decision") {
     const question = <Reference subject={c.subject} plain whenNear />;
-    const text = questions[c.kind];
+    const text = asked(c.kind);
     return text ? { sentence: Children.toArray(fill(text, { who, question })), named: text.includes("{who}") } : undefined;
   }
   const pull = <Link to={`/pulls/${c.subject.slice("pull:".length)}`}>{t("pull request #{n}", { n: c.subject.slice("pull:".length) })}</Link>;
   if (c.kind === "pull.created") return { sentence: rich("{who} opened {pull}", { who, pull }), named: true };
-  if (c.kind === "pull.merged") return d.automatic ? { sentence: rich("{pull} merged by itself", { pull }), named: false } : { sentence: rich("{who} merged {pull}", { who, pull }), named: true };
+  if (c.kind === "pull.merged") return d.automatic ? { sentence: rich("Merged by itself: {pull}", { pull }), named: false } : { sentence: rich("{who} merged {pull}", { who, pull }), named: true };
   return sentence === undefined ? { sentence: undefined, named: false } : { sentence: rich("{what} ({pull})", { what: <span key="what">{sentence}</span>, pull }), named: true };
 }
-const questions: Record<string, string> = {
-  "decision.asked": t("{who} asked: {question}"),
-  "decision.answered": t("{who} decided: {question}"),
-  "decision.heard": t("{who} read the answer: {question}"),
-  "decision.expired": t("Nobody answered in time: {question}"),
-  "decision.taken": t("{who} takes care of a question: {question}"),
-  "decision.handed": t("A question went to someone else: {question}"),
-  "decision.withdrawn": t("{who} withdrew a question: {question}"),
-};
+/** The same as on a line of its own, with what was asked. */
+function asked(kind: string): string | undefined {
+  switch (kind) {
+    case "decision.asked":
+      return t("{who} asked: {question}");
+    case "decision.answered":
+      return t("{who} decided: {question}");
+    case "decision.heard":
+      return t("{who} read the answer: {question}");
+    case "decision.expired":
+      return t("Nobody answered in time: {question}");
+    case "decision.taken":
+      return t("{who} takes care of a question: {question}");
+    case "decision.handed":
+      return t("A question went to someone else: {question}");
+    case "decision.withdrawn":
+      return t("{who} withdrew a question: {question}");
+    default:
+      return undefined;
+  }
+}
 
 /**
  * What only keeps the books is not asked for, so that a page is full of what does say something.
