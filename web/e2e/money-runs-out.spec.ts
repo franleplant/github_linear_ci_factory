@@ -48,6 +48,8 @@ test("whoever manages a team chooses what goes on when its money is used up", as
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.getByLabel(/More dollars, only until it starts again/).fill("0.5");
     await page.getByRole("button", { name: "Let this one go on" }).click();
+    // The list is out of sight beside an open item, so only this says that the choice has arrived.
+    await expect(page.getByText("It goes on.")).toBeVisible();
     await expect(page.getByRole("link", { name: /because the budget of Fennel yard/ })).toHaveCount(0);
 
     await open(page, `tickets/t/${tickets[0]}`);
