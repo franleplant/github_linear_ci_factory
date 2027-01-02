@@ -115,6 +115,8 @@ plumbline tickets accept $SECOND
 
 An agent changed what a person had asked for in this ticket, and you say that it is right as it is now. To have something back instead, write it again with tickets.update. Only a person with write access does this.
 
+A person has to confirm it with their own sign-in.
+
 Not settled yet: it can still change without notice.
 
 | Through | Call |
@@ -184,7 +186,7 @@ It answers:
 | `hidden` | {by, at, why} | Optional. Someone who manages the place hid what it says. |
 
 ```sh
-plumbline tickets agree $FIRST
+plumbline tickets agree $FIRST   # refused
 ```
 
 ## Change many tickets

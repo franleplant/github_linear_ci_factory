@@ -61,5 +61,13 @@ test("a person has back what an agent made of their ticket", async ({ browser, r
   await page.getByText("History", { exact: true }).click();
   await page.locator(".history").getByRole("button", { name: "See what changed" }).last().click();
   await expect(page.locator(".history ins").first()).toContainText("Any amount");
+
+  // This time they agree, and nobody is asked any more.
+  await rewrites.use("tickets_update", { ticket, criteria: ["Up to 50 euros", "On the next day"] });
+  await open(page, `tickets/t/${ticket}`);
+  await changed.getByRole("button", { name: "See what changed" }).click();
+  await changed.getByRole("button", { name: "Keep the change" }).click();
+  await expect(changed).toHaveCount(0);
+  expect((await boss.use("tickets_get", { ticket })).reworded ?? null).toBeNull();
   await context.close();
 });
