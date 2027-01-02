@@ -224,3 +224,56 @@ fn what_others_wrote_stays_every_thing_says_why_and_a_finished_ticket_does_not_c
         assert!(said.contains("We do not sell in dollars."), "{op}: {said}");
     }
 }
+
+#[test]
+fn whoever_answers_for_an_agent_is_asked_once_about_all_that_is_taken_back_at_once() {
+    let mut s = Story::new();
+    let (boss, bot, ada) = (s.boss.clone(), s.bot.clone(), s.l.ada.clone());
+    s.l.ask(&boss, "access.give", json!({ "place": "team:crew", "to": { "member": ada.member }, "level": "manage" }))
+        .unwrap();
+    s.l.push(&boss, "main", &[], &[("a", "1\n")]);
+    let all = [("a", "1\n"), ("b", "2\n"), ("c", "3\n"), ("d", "4\n"), ("e", "5\n")];
+    for n in 1..=4 {
+        change(&mut s.l, &bot, n, &all[..=usize::try_from(n).unwrap()], true);
+    }
+    s.take(&ada, &["pull:2".into(), "pull:3".into(), "pull:4".into()]).unwrap();
+    // Another one for a reason of its own stays a question of its own.
+    s.l.now += HOUR;
+    s.take(&ada, &["pull:1".into()]).unwrap();
+    follow(&s.l);
+
+    let mut reviews = || {
+        let all = s.l.ask(&boss, "home.show", json!({})).unwrap()["needs"].clone();
+        all.as_array().unwrap().iter().filter(|n| n["kind"] == "review").cloned().collect::<Vec<_>>()
+    };
+    let asked = reviews();
+    assert_eq!(asked.len(), 4, "{asked:#?}");
+    for n in 5..=8 {
+        let p = s.l.ask(&boss, "pulls.get", json!({ "pull": n })).unwrap();
+        assert_eq!(p["pull"]["versions"], 1, "nothing was pushed since it was opened");
+    }
+    let (together, alone): (Vec<_>, Vec<_>) = asked.iter().partition(|n| n["alike"].is_object());
+    assert_eq!((together.len(), alone.len()), (3, 1), "{asked:#?}");
+    for n in &together {
+        assert_eq!((&n["alike"], &n["said"]), (&together[0]["alike"], &json!("We do not sell in dollars.")));
+        assert_eq!((&n["alike"]["maker"], &n["actions"][0]["op"]), (&json!(bot.member), &json!("pulls.approve")));
+    }
+    assert_eq!(alone[0]["actions"], json!([]), "what stands alone is looked at first");
+
+    let count = s.l.ask(&boss, "home.count", json!({})).unwrap();
+    assert_eq!(count["needs"], 2, "three that are one decision, and one of its own");
+
+    // It was told once, and not three times.
+    let told = s.l.ask(&boss, "inbox.list", json!({})).unwrap().to_string();
+    assert_eq!(told.matches("take back 3 changes that your agent made").count(), 1, "{told}");
+    assert_eq!(told.matches("take back what your agent made").count(), 1, "{told}");
+
+    // Each can be answered by itself, and the others stay one question.
+    let first = &together[0]["actions"][0];
+    s.l.ask(&boss, first["op"].as_str().unwrap(), first["input"].clone()).unwrap();
+    follow(&s.l);
+    let left = s.l.ask(&boss, "home.show", json!({})).unwrap();
+    let left =
+        left["needs"].as_array().unwrap().iter().filter(|n| n["alike"]["maker"] == bot.member.as_str()).count();
+    assert_eq!(left, 2);
+}

@@ -531,7 +531,7 @@
 .beliefs { display: grid; gap: var(--s4); margin: 0; padding: 0; border: 0; min-inline-size: 0; }
 .belief-stage { display: grid; gap: var(--s1); }
 .belief { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; column-gap: var(--s2); overflow-wrap: anywhere; }
-.belief > input { inline-size: 18px; block-size: 18px; margin: 3px; }
+.belief > input { inline-size: 18px; block-size: 18px; margin: 3px; accent-color: var(--text); }
 .belief > label { min-block-size: 24px; align-content: center; }
 .belief > label > q, .belief-shows { display: block; }
 .belief > a { min-block-size: 24px; min-inline-size: 24px; align-content: center; }

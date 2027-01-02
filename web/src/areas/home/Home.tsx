@@ -26,7 +26,8 @@ import { ServiceNeed } from "../agents/Stopped";
 import { JumpNeed } from "../agents/Jump";
 import { DoneNeed, FirstOne, ToLookAt } from "./Done";
 import { Line } from "./Line";
-import { type Item, gather, unlike } from "./alike";
+import { TakenBack } from "./TakenBack";
+import { type Item, gather, isTakenBack, unlike } from "./alike";
 import "./home.css";
 
 const headings = () => ({
@@ -120,6 +121,14 @@ function useAsked(of: Item): string {
   const workflow = useGlance(of.alike?.workflow ?? "").data?.title;
   const { each } = of;
   const title = of.title ?? of.about;
+  const me = useRead("access.me", {}).data?.id;
+  const maker = of.alike?.maker;
+  if (each && isTakenBack(of)) {
+    const who = name(of.said_by?.member ?? "");
+    return maker === me
+      ? plural(each.length, { one: "{who} wants to take back {n} change of yours", other: "{who} wants to take back {n} changes of yours" }, { who })
+      : plural(each.length, { one: "{who} wants to take back {n} change by {maker}", other: "{who} wants to take back {n} changes by {maker}" }, { who, maker: name(maker ?? "") });
+  }
   if (each && of.handed_in) {
     const agents = new Set(each.map((n) => n.said_by?.member)).size;
     return agents === 1
@@ -142,7 +151,7 @@ function OfThem(p: { of: Item; each: Need[] }) {
   return (
     <>
       {/* Where the words differ, the line above says how many. */}
-      {!p.of.handed_in && p.each.every((n) => n.title === p.of.title) && <span>{workflow ? rich("{n} from {who}", { n: p.each.length, who: <bdi key="w">{workflow}</bdi> }) : plural(p.each.length, { one: "{n} question", other: "{n} questions" })}</span>}
+      {!p.of.handed_in && !isTakenBack(p.of) && p.each.every((n) => n.title === p.of.title) && <span>{workflow ? rich("{n} from {who}", { n: p.each.length, who: <bdi key="w">{workflow}</bdi> }) : plural(p.each.length, { one: "{n} question", other: "{n} questions" })}</span>}
       {odd > 0 && (
         <StatusMark mark="warn" tone="wait">
           {p.of.handed_in ? plural(odd, { one: "Look closely at {n}", other: "Look closely at {n}" }) : plural(odd, { one: "{n} is unlike the others", other: "{n} are unlike the others" })}
@@ -371,7 +380,9 @@ function NeedOpen(p: { need: Item }) {
       }
     >
     <article className="home-open" aria-label={title}>
-      {need.each ? (
+      {need.each && isTakenBack(need) ? (
+        <TakenBack each={need.each} />
+      ) : need.each ? (
         <>
           <p>
             {need.alike?.workflow
@@ -739,7 +750,7 @@ function Shown(p: { home: Screen }) {
   // Those that leave something or rest on a guess are the ones to see here.
   const open = (n: Need) => (n.handed_in && (n.handed_in.left.length > 0 || (n.handed_in.assumed ?? []).length > 0) ? 0 : 1);
   const beyond = home.needs
-    .filter((n) => n.kind === "review")
+    .filter((n) => n.kind === "review" && !isTakenBack(n))
     .sort((a, b) => open(a) - open(b))
     .slice(REVIEWS);
   const groups = useGroups(gather(beyond.length > 1 ? home.needs.filter((n) => keyOf(n) === wanted || !beyond.includes(n)) : home.needs));

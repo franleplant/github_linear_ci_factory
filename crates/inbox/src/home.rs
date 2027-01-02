@@ -117,7 +117,8 @@ pub struct SameQuestion {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct AskedAlike {
     /// The same for questions of the same step of a workflow, or of the same agent, with the same options in the
-    /// same place, and `done` for tickets that agents say are done, and `left_over` for changes that nobody may want. What each is about differs, so each has an
+    /// same place, and `done` for tickets that agents say are done, and `left_over` for changes that nobody may want, and `taken_back:` and a number for changes that are to be taken
+    /// back together for one reason. What each is about differs, so each has an
     /// answer of its own.
     pub key: String,
     /// The workflow that asks, such as `workflow:x7k2`. Absent if an agent or a person asks by themselves.
@@ -126,6 +127,9 @@ pub struct AskedAlike {
     /// Agents ask what the ticket that they were given means. The questions and their options differ.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub tickets: bool,
+    /// Whose changes are to be taken back, where that is what they have in common.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub maker: Option<String>,
 }
 /// What there is of work that an agent says is done. Of a pull request it has only what is left and what was
 /// guessed, because the rest is on its page.
@@ -507,11 +511,17 @@ pub struct Counted {
     /// How many things need you.
     pub needs: usize,
 }
+/// What is taken back together is one decision, so it counts once.
+pub fn how_many(all: &[Need]) -> usize {
+    let together = |n: &&Need| n.alike.as_ref().is_some_and(|a| a.key.starts_with("taken_back:"));
+    let decisions: BTreeSet<_> = all.iter().filter(together).filter_map(|n| n.alike.as_ref().map(|a| &a.key)).collect();
+    all.iter().filter(|n| !together(n)).count() + decisions.len()
+}
 operation!(Count: Nothing => Counted, "home.count", "How much needs you", "How many things need you now. Quicker than reading them all.");
 impl Query for Count {
     fn run(v: &View, _: Nothing) -> Result<Counted, Fault> {
         let me = me(v)?;
-        Ok(Counted { needs: all_needs(v, &me, &teams(v, &me)?)?.len() })
+        Ok(Counted { needs: how_many(&all_needs(v, &me, &teams(v, &me)?)?) })
     }
 }
 

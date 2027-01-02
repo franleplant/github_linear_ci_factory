@@ -3,6 +3,8 @@ import type { Need } from "../../api/ops.gen.ts";
 
 /** With fewer it is as quick to open each. */
 const FEW = 3;
+/** Changes that are to be taken back together for one reason. That is one decision, however few they are. */
+export const isTakenBack = (n: Need): boolean => n.alike?.key.startsWith("taken_back:") ?? false;
 /** So many times what is usual among them is unlike the others, once there are enough to say what is usual. */
 const FAR = 5;
 const ENOUGH = 4;
@@ -16,7 +18,7 @@ export function gather(needs: Need[]): Item[] {
   const done = new Set<string>();
   return needs.flatMap((n): Item[] => {
     const each = (n.alike && by.get(n.alike.key)) || [];
-    if (!n.alike || each.length < FEW) return [n];
+    if (!n.alike || each.length < (isTakenBack(n) ? 2 : FEW)) return [n];
     if (done.has(n.alike.key)) return [];
     done.add(n.alike.key);
     return [{ ...n, urgent: each.some((e) => e.urgent), each }];
@@ -46,6 +48,7 @@ export type Unlike = { amount: string } | "nothing_found" | "changed" | "left" |
 const shows = (n: Need): boolean => n.handed_in != null && (n.handed_in.evidence || n.handed_in.made.length > 0);
 export function unlike(needs: Need[]): Map<string, Unlike> {
   const out = new Map<string, Unlike>();
+  if (needs.every(isTakenBack)) return out;
   if (needs.every((n) => n.handed_in)) {
     const known = needs.filter((n) => !n.handed_in?.first).length * 2 > needs.length;
     const most = needs.filter(shows).length * 2 > needs.length;

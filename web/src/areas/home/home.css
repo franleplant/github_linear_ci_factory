@@ -67,6 +67,13 @@
 .home-spent { font-size: var(--title); }
 .home-reviews { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin-block-start: var(--s3); }
 
+/* What is to be taken back together: the reason once, then each of them with a box. */
+.back-all { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
+.back-all > fieldset { display: grid; gap: var(--s2); margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+.back-one { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: center; column-gap: var(--s2); min-block-size: 24px; overflow-wrap: anywhere; }
+.back-one > input { inline-size: 18px; block-size: 18px; margin: 3px; accent-color: var(--text); }
+.back-all > .field { max-inline-size: 44rem; }
+.back-one > [role="alert"] { grid-column: 2; }
 /* Many questions of one kind, one below the other, each with its answers beside it. */
 .each { display: grid; grid-template-columns: minmax(0, 1fr); margin-block-start: var(--s2); }
 .each > .bulk { margin-block-start: var(--s4); }

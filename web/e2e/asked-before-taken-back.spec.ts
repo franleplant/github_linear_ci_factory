@@ -51,3 +51,58 @@ test("whoever answers for an agent is asked before its work is taken back", asyn
   await expect(page.getByText("took it back:")).toBeVisible();
   await context.close();
 });
+
+test("all that is taken back at once is one decision", async ({ browser, request }) => {
+  const boss = Agent.owner(request);
+  await boss.use("access_create_team", { handle: "coral-yard", name: "Coral yard", visibility: "organization" });
+  const [person, other] = [await member(browser, "Cleo Coral"), await member(browser, "Carl Coral")];
+  const code = await Code.create(boss, "coral-pages", { "a.md": "A\n" });
+  for (const p of [person, other]) {
+    await boss.use("access_give", { place: "team:coral-yard", to: { member: p.id }, level: "manage" });
+    await boss.use("access_give", { place: `repo:${code.id}`, to: { member: p.id }, level: "write" });
+  }
+  const agent = await Agent.join(request, "Coral one", "coral-yard");
+  await boss.use("access_give", { place: `repo:${code.id}`, to: { member: agent.id }, level: "write" });
+  await boss.use("access_set_sponsor", { agent: agent.id, sponsor: { member: person.id } });
+  const titles = ["Print coral prices", "Print coral hours", "Print the coral menu"];
+  for (const [n, title] of titles.entries()) {
+    code.fetch();
+    const head = code.push(`page-${n}`, { [`page-${n}.md`]: "In dollars\n" }, title, "origin/main", { token: agent.token, email: "coral@example.com" });
+    const { pull } = await agent.use("pulls_create", { repo: code.id, branch: `page-${n}`, title, description: "As asked.", unsure: {} });
+    await boss.use("pulls_merge", { pull: pull.id, head });
+  }
+
+  // Someone else takes all of it back on the page of the agent.
+  const theirs = await browser.newContext({ baseURL: process.env.E2E_URL! });
+  await theirs.addCookies(other.cookies);
+  const at = await theirs.newPage();
+  await open(at, `agents/a/${agent.id}`);
+  await at.getByRole("button", { name: "Take back" }).click();
+  const box = at.getByRole("dialog");
+  await box.getByRole("checkbox", { name: "All 3" }).check();
+  await box.getByRole("textbox", { name: "Why" }).fill("We do not sell in dollars.");
+  await box.getByRole("button", { name: "Take back 3" }).click();
+  await expect(box.getByRole("link", { name: `Revert: ${titles[0]}` })).toBeVisible();
+  await theirs.close();
+
+  const context = await browser.newContext({ baseURL: process.env.E2E_URL!, viewport: { width: 390, height: 844 } });
+  await context.addCookies(person.cookies);
+  const page = await context.newPage();
+  await open(page, "home");
+  const line = "Carl Coral wants to take back 3 changes by Coral one";
+  await page.getByRole("link", { name: line }).click();
+  const need = page.getByRole("article", { name: line });
+  await expect(need.getByText("We do not sell in dollars.")).toHaveCount(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  // One of them may stay, so it is left out.
+  await need.getByRole("checkbox", { name: `Revert: ${titles[1]}` }).uncheck();
+  await need.getByRole("button", { name: "Approve 2" }).click();
+  await expect(page.getByText("2 approved")).toBeVisible();
+  // That one waits by itself then.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page, "home");
+  await expect(page.getByRole("link", { name: line })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /^Revert:/ })).toHaveCount(1);
+  await expect(page.getByRole("link", { name: `Revert: ${titles[1]}` })).toBeVisible();
+  await context.close();
+});
