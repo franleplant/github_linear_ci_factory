@@ -13,6 +13,8 @@ use std::collections::BTreeSet;
 pub(crate) const LATELY: u64 = 7 * 24 * 3_600_000;
 /// The most signs that are kept of one trouble, and sayings that are compared.
 const MOST: usize = 50;
+/// Of so many tickets that an agent left is looked when.
+const TICKETS: usize = 1000;
 const SAYINGS: usize = 500;
 
 /// In millionths of a dollar. None if an agent works elsewhere, where nobody here sees what it costs.
@@ -400,6 +402,15 @@ pub fn left_by(v: &View, ticket: &str) -> Result<Vec<Sign>, Fault> {
     let known = v.as_system("who had it is in its history", |v| v.get::<Leaves>(&ticket.to_owned()))?;
     let lately = |s: &Sign| s.at > v.now().saturating_sub(LATELY);
     Ok(known.map_or(vec![], |l| l.signs.into_iter().filter(lately).collect()))
+}
+/// The tickets that an agent left unfinished, such as `ticket:…`, each with the last time it did. Show only those that
+/// whoever reads it may see.
+pub fn left_at(v: &View, agent: &str) -> Result<Vec<(String, Sign)>, Fault> {
+    let all = v.as_system("each is shown as far as they may see the ticket", |v| {
+        v.by::<Leaves>("agent", &(agent,), None, TICKETS)
+    })?;
+    let last = |l: Leaves| l.signs.into_iter().rfind(|s| s.agent == agent).map(|s| (l.ticket, s));
+    Ok(all.items.into_iter().filter_map(last).collect())
 }
 fn left(tx: &mut Tx, at: u64, did: &Did, ticket: &str) -> Result<(), Fault> {
     let known = tx.get::<Leaves>(&ticket.to_owned())?;

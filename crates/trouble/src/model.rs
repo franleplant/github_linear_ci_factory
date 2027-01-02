@@ -217,6 +217,10 @@ impl Record for Leaves {
     fn scope(&self) -> Scope {
         sealed()
     }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        let agents: BTreeSet<&String> = self.signs.iter().map(|s| &s.agent).collect();
+        agents.into_iter().map(|a| index("agent", (a,))).collect()
+    }
 }
 /// The failures of an agent at one thing, since it last got somewhere.
 #[derive(Clone, Serialize, Deserialize)]

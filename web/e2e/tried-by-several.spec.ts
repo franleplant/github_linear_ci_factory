@@ -11,8 +11,10 @@ test("a ticket at which several agents stopped says so, until a person says what
   await boss.use("access_give", { place: "team:opal-yard", to: { member: person.id }, level: "manage" });
   const goal = (await boss.use("projects_create", { name: "Opals by phone", teams: ["opal-yard"], lead: person.id })).id as string;
   const ticket = (await boss.use("tickets_create", { team: "opal-yard", title: "Take opal orders by phone", description: "Customers call on Sundays.", project: goal, unrelated: true })).id as string;
+  let last = "";
   for (const [name, findings] of [["Opal ash", "The phone service wants a contract first."], ["Opal beech", "Calls are refused with 403."]] as const) {
     const agent = await Agent.join(request, name, "opal-yard");
+    last = agent.id;
     await boss.use("tickets_give", { ticket, agent: agent.id });
     const { epoch } = (await agent.use("tickets_claim", { ticket })).hold;
     await agent.use("tickets_note", { ticket, epoch, findings });
@@ -48,6 +50,12 @@ test("a ticket at which several agents stopped says so, until a person says what
   await page.getByRole("button", { name: "Say it" }).click();
   await expect(page.getByText("The contract is signed. Use the new key.")).toBeVisible();
   await expect(before).toHaveCount(0);
+
+  // The page of the agent keeps what it gave up, with its reason.
+  await open(page, `agents/a/${last}`);
+  const left = page.getByRole("list", { name: "What came of its work" }).getByRole("listitem");
+  await expect(left).toContainText("Left unfinished");
+  await expect(left).toContainText("Calls are refused with 403.");
 
   await open(page, `plans/p/${goal}`);
   await page.getByRole("button", { name: "Give out tickets" }).click();

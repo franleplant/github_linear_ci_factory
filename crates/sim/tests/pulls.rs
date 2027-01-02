@@ -1887,6 +1887,12 @@ fn the_work_of_a_workflow_is_measured_by_what_became_of_it() {
     at(60, &o.boss, "pulls.merge", landed(2));
     let back = at(60, &ana, "pulls.revert", json!({ "pull": made[2].0, "reason": "It broke." }));
     let back = (back["pull"]["id"].clone(), back["pull"]["head"].clone());
+    // Until that is merged the change is still in, and its page says that someone wants it out.
+    let seen = at(60, &ana, "fleet.roster", json!({ "agent": agent }))["agents"][0]["lately"].clone();
+    let out: Vec<_> = seen.as_array().unwrap().iter().filter(|d| !d["undone_in"].is_null()).collect();
+    assert_eq!(out.len(), 1, "{seen}");
+    assert_eq!((&out[0]["about"], &out[0]["became"]), (&json!(format!("pull:{}", made[2].0)), &json!("merged")));
+    assert_eq!(out[0]["undone_in"], json!(format!("pull:{}", back.0)));
     at(61, &ana, "pulls.merge", json!({ "pull": back.0, "head": back.1 }));
 
     for of in [json!({ "workflow": w }), json!({ "agent": agent })] {

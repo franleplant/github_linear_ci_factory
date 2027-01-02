@@ -25,6 +25,10 @@ test("whoever answers for an agent is asked before its work is taken back", asyn
   const context = await browser.newContext({ baseURL: process.env.E2E_URL! });
   await context.addCookies(person.cookies);
   const page = await context.newPage();
+  // Nor does the page of the agent count it as good any more.
+  await open(page, `agents/a/${agent.id}`);
+  const came = page.getByRole("list", { name: "What came of its work" }).getByRole("listitem").filter({ hasText: title });
+  await expect(came).toContainText("To be taken back");
   await open(page, "home");
   await page.getByRole("link", { name: `Revert: ${title}` }).click();
   // Why it has to go stands beside the question.
@@ -49,6 +53,8 @@ test("whoever answers for an agent is asked before its work is taken back", asyn
   await boss.use("pulls_merge", { pull: back, head: (await boss.use("pulls_get", { pull: back })).pull.head });
   await open(page, `pulls/${pull.id}/history`);
   await expect(page.getByText("took it back:")).toBeVisible();
+  await open(page, `agents/a/${agent.id}`);
+  await expect(came).toContainText("Taken back");
   await context.close();
 });
 
@@ -103,6 +109,17 @@ test("all that is taken back at once is one decision", async ({ browser, request
   await expect(box(titles[1])).not.toBeChecked();
   await box(titles[1]).check();
   await expect(box(titles[2])).toBeChecked();
+  // To keep the menu keeps the hours too. The hours can be kept alone.
+  await box(titles[0]).uncheck();
+  await box(titles[1]).uncheck();
+  await need.getByRole("button", { name: "Ask to keep them" }).click();
+  await expect(box(titles[1])).toBeChecked();
+  await expect(need.getByText(`Only together with Revert: ${titles[1]}`)).toBeVisible();
+  await box(titles[2]).uncheck();
+  await expect(box(titles[1])).toBeChecked();
+  await need.getByRole("button", { name: "Cancel" }).click();
+  await expect(box(titles[2])).toBeChecked();
+  await box(titles[0]).check();
   // One of them may stay, so it is left out.
   await box(titles[1]).uncheck();
   await need.getByRole("button", { name: "Approve 2" }).click();

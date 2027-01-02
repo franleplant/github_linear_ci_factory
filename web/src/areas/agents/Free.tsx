@@ -435,13 +435,15 @@ export function WithoutWork() {
 /** On the page of an agent: why it has nothing to do, and a ticket for it. */
 export function WhyWithout(p: { agent: string }) {
   const all = useRead("tickets.free_agents", { agent: p.agent }).data;
+  const at = useRead("home.agents", { agent: p.agent });
   const teams = useTeams();
-  if (!all || all.agents === 0) return null;
+  if (!all || all.agents === 0 || (!at.data && !at.error)) return null;
   const [team] = all.teams;
   const [given] = all.not_begun;
+  const works = !given && (at.data?.agents ?? []).some((a) => a.work.length > 0);
   const next = team?.why === "ready" && team.can_give ? team.ready[0] : undefined;
   return (
-    <Section title={t("Why it has no work")}>
+    <Section title={works ? t("It can take more") : t("Why it has no work")}>
       <div className="free-one">
         <p>
           {given ? (

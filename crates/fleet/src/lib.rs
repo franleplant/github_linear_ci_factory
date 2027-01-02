@@ -149,6 +149,8 @@ pub enum Became {
     Failed,
     /// Someone stopped the task.
     Stopped,
+    /// It had a ticket and left it unfinished.
+    Left,
 }
 /// A piece of work of an agent, and what came of it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -169,6 +171,9 @@ pub struct Did {
     /// Someone says that this change brought a fault.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub brought: bool,
+    /// The pull request that is to take this merged change back, such as `pull:12`. It is not merged yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub undone_in: Option<String>,
 }
 /// Something worth a look.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
