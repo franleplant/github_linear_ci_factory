@@ -168,6 +168,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(admin::usage::Goals(costs::goal))
         .with(workflows::engine::Pauses(steering::run_paused))
         .with(trace::links())
+        .with(::activity::Whole(part_of))
         .with(wish::wishes())
         .with(ask::thinker())
         .with(ask::ready())
@@ -177,6 +178,30 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
 /// Which workflow a run belongs to, for what only runs of some workflows may do.
 fn workflow_of(v: &kernel::View, run: &str) -> Result<Option<String>, kernel::Fault> {
     Ok(v.get::<workflows::model::Run>(&run.to_owned())?.map(|r| r.workflow))
+}
+
+/// The one piece of work that a pull request or a question belongs to, if it is one.
+fn part_of(v: &kernel::View, subject: &str) -> Result<Option<String>, kernel::Fault> {
+    let Some((kind, id)) = subject.split_once(':') else { return Ok(None) };
+    let about = match kind {
+        "pull" => {
+            let pull = id.parse::<u64>().ok().map(|n| v.get::<::pulls::Pull>(&n)).transpose()?.flatten();
+            pull.map_or(vec![], |p| p.closes.iter().map(|t| format!("ticket:{t}")).collect())
+        }
+        "decision" => v.get::<::chat::model::Decision>(&id.to_owned())?.map_or(vec![], |d| d.about),
+        _ => return Ok(None),
+    };
+    let mut of: Vec<String> =
+        about.into_iter().filter(|a| a.starts_with("ticket:") || a.starts_with("pull:")).collect();
+    let Some(one) = of.pop().filter(|_| of.is_empty()) else { return Ok(None) };
+    if let Some(t) = one.strip_prefix("ticket:") {
+        return Ok(v.get::<tickets::model::Ticket>(&t.to_owned())?.map(|_| one));
+    }
+    // A question about a pull request is part of what that is part of.
+    let whole = part_of(v, &one)?;
+    let pull = one.strip_prefix("pull:").and_then(|n| n.parse::<u64>().ok());
+    let is_there = pull.map(|n| v.get::<::pulls::Pull>(&n)).transpose()?.flatten().is_some();
+    Ok(whole.or_else(|| is_there.then_some(one)))
 }
 
 // Each area has a line of its own, the last one too, so that two can be added at once: see .gitattributes.

@@ -1,12 +1,12 @@
 // Everything that happens, as it happens, with who did it and how (MCP-5).
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Route, Routes, useLocation, useParams } from "react-router";
-import { useRead } from "../../api/client";
+import { useBack, useRead } from "../../api/client";
 import { type ActivityChange as Change, type Happened, type Ops } from "../../api/ops.gen";
 import { t } from "../../text";
 import { Loaded, More, Notice, Page, Reference, Tabs, Tag, Through, Time, usePrefs } from "../../ui";
 import { type Kind, useKind, useKinds } from "../../ui/things";
-import { about, agentsIn, claimed, kinds, line } from "./lines";
+import { about, agentsIn, claimed, kinds, line, ofPart } from "./lines";
 import { OneWork, WorkList } from "./Work";
 import "./activity.css";
 
@@ -68,25 +68,31 @@ function Thing(p: { subject: string }) {
 const same = (c: Change): string => {
   if (/^(run\.(changed|finished)|deployment\.moved)$/.test(c.kind)) return "state";
   const d = c.data as Record<string, unknown>;
-  return JSON.stringify([c.kind, c.by, c.client, c.route, ...["state", "branch", "step", "name", "tool", "member", "to", "verdict", "passed"].map((k) => d[k])]);
+  // Two pull requests of one ticket are two things.
+  const part = /^(pull|decision):/.test(c.subject) ? c.subject : "";
+  return JSON.stringify([c.kind, part, c.by, c.client, c.route, ...["state", "branch", "step", "name", "tool", "member", "to", "verdict", "passed"].map((k) => d[k])]);
 };
 
 /** What there is to say about one thing: the last of each kind of change, in words. */
-function tell(kind: Kind | undefined, subject: string, changes: Change[]) {
+function tell(all: Kind[], subject: string, changes: Change[]) {
+  const kindOf = (of: string) => all.find((k) => k.kind === of.split(":")[0]);
+  // A question is a message too, and what it asks says more.
+  const asked = new Set(changes.filter((c) => c.kind === "decision.asked").map((c) => c.seq));
   const last = new Map<string, Change[]>();
-  for (const c of changes) last.set(same(c), [...(last.get(same(c)) ?? []), c]);
+  for (const c of changes) if (c.kind !== "message.posted" || !asked.has(c.seq)) last.set(same(c), [...(last.get(same(c)) ?? []), c]);
   return [...last].flatMap(([key, [c, ...before]]) => {
     if (!c) return [];
     // An area says what happens to its own things. What is only connected to them is said here.
-    const own = kind?.happened && c.subject === subject ? { sentence: kind.happened(asHappened(c)), named: true } : line(c);
+    const happened = kindOf(c.subject)?.happened;
+    const own = ofPart(c, subject, happened?.(asHappened(c))) ?? (happened && c.subject === subject ? { sentence: happened(asHappened(c)), named: true } : line(c));
     return own?.sentence === undefined ? [] : [{ c, key, ...own, times: key === "state" ? 1 : before.length + 1 }];
   });
 }
 function Told(p: { subject: string; changes: Change[] }) {
-  const { kind } = useKind(p.subject);
+  const kindOf = useKinds();
   const [all, setAll] = useState(false);
   const { full } = usePrefs();
-  const told = tell(kind, p.subject, p.changes);
+  const told = tell(kindOf, p.subject, p.changes);
   if (told.length === 0) return null;
   // Each thing on one line: the last that happened to it. With everything open, the last few.
   const some = all ? told : !full ? told.slice(0, 1) : told.length <= FEW + 1 ? told : told.slice(0, FEW);
@@ -152,48 +158,30 @@ function Alike(p: { things: Group[] }) {
   );
 }
 
-type Asked = Ops["activity.list"]["input"];
-
-/** Changes before a position, and then those before them. What is shown stays while it is read again. */
-function Stretch(p: { asked: Asked; before?: number; deep?: number; /** Without it, the first page is all there is. */ onMore?: () => void }) {
-  const read = useRead("activity.list", { ...p.asked, ...(p.before === undefined ? {} : { before: p.before }) });
-  const last = useRef(read.data);
-  if (read.data) last.current = read.data;
-  const page = last.current;
-  const kindOf = useKinds();
-  if (!page) return null;
-  // Each thing once, where something last happened to it.
-  const claims = claimed(page.changes);
-  const agents = agentsIn(page.changes);
+/** Each piece of work once, where something last happened to it. A ticket and its pull request are one. */
+function work(pages: Ops["activity.list"]["output"][], all: Kind[]): Group[] {
+  const changes = pages.flatMap((x) => x.changes);
+  const whole = new Map(pages.flatMap((x) => x.parts ?? []).map((x) => [x.part, x.of]));
+  const claims = claimed(changes);
+  const agents = agentsIn(changes);
   const groups = new Map<string, Change[]>();
-  for (const c of page.changes) {
-    const it = about(c, claims, agents);
+  for (const c of changes) {
+    const own = about(c, claims, agents);
+    const it = whole.get(own) ?? own;
     groups.set(it, [...(groups.get(it) ?? []), c]);
   }
-  return (
-    <>
-      {alike([...groups].filter(([of, changes]) => tell(kindOf.find((k) => k.kind === of.split(":")[0]), of, changes).length > 0)).map((some) => (
-        <Alike key={some[0]?.[0]} things={some} />
-      ))}
-      {page.earlier &&
-        p.onMore &&
-        (p.deep ? (
-          <Stretch asked={p.asked} before={page.earlier} deep={p.deep - 1} onMore={p.onMore} />
-        ) : (
-          <li>
-            <More next={String(page.earlier)} busy={read.isFetching} onMore={p.onMore} />
-          </li>
-        ))}
-    </>
-  );
+  return [...groups].filter(([of, some]) => tell(all, of, some).length > 0);
 }
 
 function Changes(p: { whose?: "agents" | "people"; by?: string }) {
-  const [deep, setDeep] = useState(0);
   const { full } = usePrefs();
   // About a screen of things, and the rest once someone asks.
-  const asked: Asked = { kinds, limit: full ? 200 : 40, ...(p.whose && { whose: p.whose }), ...(p.by && { by: p.by }) };
-  const first = useRead("activity.list", asked);
+  const asked: Ops["activity.list"]["input"] = { kinds, limit: full ? 200 : 40, ...(p.whose && { whose: p.whose }), ...(p.by && { by: p.by }) };
+  const { first, pages, busy, more } = useBack("activity.list", asked, (page) => (page.earlier ? { ...asked, before: page.earlier } : undefined));
+  const all = useKinds();
+  const groups = work(pages, all);
+  // What is further back may be about the same things only. Then it comes when someone asks, and not by itself.
+  const grew = pages.length < 2 || work(pages.slice(0, -1), all).length < groups.length;
   return (
     <Loaded
       read={first}
@@ -214,7 +202,20 @@ function Changes(p: { whose?: "agents" | "people"; by?: string }) {
     >
       {() => (
         <ol className={p.by ? "told names-only by-one" : "told names-only"} aria-label={t("Activity")}>
-          <Stretch asked={asked} deep={deep} onMore={() => setDeep(deep + 1)} />
+          {alike(groups).map((some) => (
+            <Alike key={some[0]?.[0]} things={some} />
+          ))}
+          {more && (
+            <li>
+              {grew || busy ? (
+                <More next="more" busy={busy} onMore={more} />
+              ) : (
+                <button type="button" className="button quiet" onClick={more}>
+                  {t("Show more")}
+                </button>
+              )}
+            </li>
+          )}
         </ol>
       )}
     </Loaded>

@@ -301,7 +301,7 @@ export const said: Record<string, string | null> = {
   "ticket.labelled": null,
   "ticket.given_to_another": t("{who} took it from whoever had it, for another agent to do"),
   "ticket.keep_on_ended_for": t("{who} ended that agents go on by themselves for someone else"),
-  "ticket.left_undone": t("The agent that was given it stopped before it was finished"),
+  "ticket.left_undone": t("Its agent stopped before it was finished"),
   "ticket.shaken": t("Something that it was built on was opened again"),
   "ticket.partly_done": t("{who} finished it, and said that something is left"),
   "token.added": t("{who} created an access token"),

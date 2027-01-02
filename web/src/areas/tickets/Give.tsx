@@ -92,7 +92,8 @@ export function Tried(p: { detail: Detail; canWrite: boolean }) {
                 </span>
               )}
             </span>
-            {l.why ? <span dir="auto">{l.why}</span> : <span className="muted">{t("Did not say why.")}</span>}
+            {/* Without one, it may have said none, or said it where the reader may not look. */}
+            {l.why && <span dir="auto">{l.why}</span>}
           </li>
         ))}
       </ul>

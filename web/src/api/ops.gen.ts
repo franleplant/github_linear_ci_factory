@@ -4776,7 +4776,7 @@ export type LeftIt = {
   at: number;
   /** The run it worked in, if Plumbline runs it and you may know of it. */
   run?: string | null;
-  /** Why, in its own words, as far as you may know that. None if it did not say. */
+  /** Why, in its own words. Left out if it did not say, if that was before a person last spoke here, or if you may not read where it said so. */
   why?: string | null;
 };
 /** Something that did not fit, or that a trusted run should not see by accident. */
@@ -6218,6 +6218,12 @@ export type Parameter = {
   about?: string;
   /** Used when nothing is given. Without one, it has to be given. */
   default?: string | null;
+};
+export type PartOf = {
+  /** Such as `pull:12`. */
+  part: string;
+  /** Such as `ticket:k3f9`. */
+  of: string;
 };
 export type PartState = "working" | "failing" | "stuck";
 export type PartView = {
@@ -11678,6 +11684,8 @@ export interface Ops {
   more: boolean;
   /** Pass it as `before` to look further back. Absent at the beginning, and when reading forwards. */
   earlier?: number | null;
+  /** What is part of a larger piece of work here: a pull request of the one ticket that it closes, and a question of the ticket or pull request that it is about. Read together they say what became of that work. */
+  parts?: (PartOf)[];
 } };
   /** The programs that agents here can work with in place of the built-in one, each with its exact version. */
   "agent_programs.list": { input: Record<string, never>; output: {

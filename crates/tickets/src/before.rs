@@ -54,7 +54,8 @@ pub struct LeftIt {
     /// The run it worked in, if Plumbline runs it and you may know of it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<String>,
-    /// Why, in its own words, as far as you may know that. None if it did not say.
+    /// Why, in its own words. Left out if it did not say, if that was before a person last spoke here, or if you may not
+    /// read where it said so.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
 }

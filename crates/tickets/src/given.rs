@@ -211,9 +211,14 @@ pub fn stopped_elsewhere(tx: &mut Tx, ticket: &str, silent: Option<u64>) -> Resu
             return tx.put(&t);
         }
         let tells = who_knows(tx, &g)?;
+        let (holder, is_silent) = (g.agent.clone(), silent.is_some());
         let done = Given { ended: Some(tx.now()), tells, silent, ..g };
         tx.put(&done)?;
-        tx.emit(&t.scope(), &t.subject(), &said::LeftUndone { ticket: t.id.clone() })
+        tx.emit(
+            &t.scope(),
+            &t.subject(),
+            &said::LeftUndone { ticket: t.id.clone(), holder: Some(holder), silent: Some(is_silent) },
+        )
     })
 }
 fn is_held_by(v: &View, g: &Given) -> Result<bool, Fault> {

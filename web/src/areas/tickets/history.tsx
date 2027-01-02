@@ -46,13 +46,15 @@ export function sentence(h: Happened, ticket: string): ReactNode | undefined {
       if (by && h.actor.member !== d.holder) return undefined;
       return by ? rich("{who} gave it back", { who: by }) : rich("{who} stopped, and let go of it", { who: <Who id={String(d.holder)} /> });
     case "ticket.hold_expired":
-      return rich("The hold of {who} ran out", { who: <Who id={String(d.holder)} /> });
+      return rich("{who} gave no sign, so others can take it", { who: <Who id={String(d.holder)} /> });
     case "ticket.noted":
       return rich("{who} wrote a note", { who: by });
     case "ticket.partly_done":
       return t("Its agent said that something is left");
     case "ticket.left_undone":
-      return t("Its agent stopped before it was finished");
+      if (!d.holder) return t("Its agent stopped before it was finished");
+      if (d.silent) return rich("Nothing was heard from {who} for hours", { who: <Who id={String(d.holder)} /> });
+      return rich("{who} stopped before it was finished", { who: <Who id={String(d.holder)} /> });
     case "ticket.shaken":
       return t("Something that it was built on was opened again");
     case "ticket.agreed":

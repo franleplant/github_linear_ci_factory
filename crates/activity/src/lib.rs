@@ -109,6 +109,29 @@ pub struct Changes {
     /// Pass it as `before` to look further back. Absent at the beginning, and when reading forwards.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub earlier: Option<u64>,
+    /// What is part of a larger piece of work here: a pull request of the one ticket that it closes, and a question of
+    /// the ticket or pull request that it is about. Read together they say what became of that work.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<PartOf>,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct PartOf {
+    /// Such as `pull:12`.
+    pub part: String,
+    /// Such as `ticket:k3f9`.
+    pub of: String,
+}
+/// Says what something is part of, if the reader can see that. `crates/app` fills it in.
+pub struct Whole(pub fn(&View, &str) -> Result<Option<String>, Fault>);
+fn parts(v: &View, changes: &[Change]) -> Result<Vec<PartOf>, Fault> {
+    let Ok(whole) = v.service::<Whole>() else { return Ok(vec![]) };
+    let mut all = Vec::new();
+    for part in changes.iter().map(|c| &c.subject).collect::<std::collections::BTreeSet<_>>() {
+        if let Some(of) = (whole.0)(v, part)? {
+            all.push(PartOf { part: part.clone(), of });
+        }
+    }
+    Ok(all)
 }
 impl Operation for List {
     const NAME: &'static str = "activity.list";
@@ -172,7 +195,8 @@ impl Query for List {
         let mut page = Page { asked: &i, limit, found: Vec::new() };
         let Some(from) = i.after else {
             let earlier = backwards(v, &mut page, i.before.unwrap_or(end + 1).min(end + 1))?;
-            return Ok(Changes { changes: page.found, reached: end, more: false, earlier });
+            let parts = parts(v, &page.found)?;
+            return Ok(Changes { changes: page.found, reached: end, more: false, earlier, parts });
         };
         if i.before.is_some() {
             return Err(Fault::invalid("Send `after` to read forwards or `before` to read backwards, not both."));
@@ -183,12 +207,14 @@ impl Query for List {
             for h in seen {
                 if !page.take(v, h)? {
                     let reached = page.last().unwrap_or(from);
-                    return Ok(Changes { changes: page.found, reached, more: true, earlier: None });
+                    let parts = parts(v, &page.found)?;
+                    return Ok(Changes { changes: page.found, reached, more: true, earlier: None, parts });
                 }
             }
             reached = at;
         }
-        Ok(Changes { changes: page.found, reached, more: reached < end, earlier: None })
+        let parts = parts(v, &page.found)?;
+        Ok(Changes { changes: page.found, reached, more: reached < end, earlier: None, parts })
     }
 }
 
