@@ -176,6 +176,8 @@
 .pulls-assumed > li { padding-block-end: var(--s3); border-block-end: 1px solid var(--line); overflow-wrap: anywhere; }
 .pulls-assumed > li, .pulls-assumed > li > div { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
 .pulls-assumed > li > div { flex: 1 1 auto; }
+.pulls-show-all { margin-block-end: var(--s3); }
+.pulls-asked { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); inline-size: 100%; }
 .pulls-assumed p { flex: 1 1 20rem; }
 .pulls-assumed p:has(> s), .pulls-assumed p:has(> s) + p { flex-basis: 100%; }
 .pulls-assumed .actions { margin-inline-start: auto; }

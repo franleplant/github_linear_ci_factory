@@ -850,6 +850,61 @@ It answers:
 REQUEST=$(plumbline pulls hand-over $PULL $LIN "{\"comment\": \"$THREAD\"}" --note "Please check the price of tea too." --only id)
 ```
 
+## Ask for what is not shown
+
+Sends a pull request back to its author, because nothing shows that it does what these criteria of its tickets ask for. It waits until there are new commits. Takes a person who can write to the tickets.
+
+A person has to confirm it with their own sign-in.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `pulls_have_shown` |
+| Command line | `plumbline pulls have-shown` |
+| API | `POST /api/v1/ORGANIZATION/pulls.have_shown` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `criteria` | list of {ticket, criterion} | Those that no evidence addresses, from `unaddressed` of pulls.get. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
+| `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
+| `needed` | list of {what, text, waits, who, about, rule, critical, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `failing` | list of text | Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
+| `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
+| `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
+| `needs_queue` | yes or no | It merges through the queue. |
+| `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
+| `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
+| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
+| `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
+| `reworded` | {tickets, unseen} | Optional. An agent or a program changed what a person had asked for in its ticket, and no person agreed. |
+| `evidence` | list of text | The evidence on it now, by identifier. |
+| `may_set_aside` | list of number | Which of the reviews you may set aside. |
+| `description_is_old` | yes or no | The description was written for an earlier version. |
+| `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
+| `unaddressed` | list of {ticket, criterion, text, claim} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
+| `at_end` | {left, assumed, settled, untrusted, hidden} | Optional. What the agent that made it said when its work was over, and did not say here. |
+| `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
+| `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
+| `reverted_by` | list of number | Pull requests that take this one back, or will once they merge. Not those that were closed. |
+| `taken_back` | yes or no | One of those merged, so it was taken back. |
+| `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
+
+```sh
+plumbline pulls have-shown $PULL "{\"ticket\": \"k3f9\", \"criterion\": \"1\"}"   # refused
+```
+
 ## History
 
 Everything that happened to a pull request, latest first, with who did it, for whom, and through which route.

@@ -77,7 +77,7 @@ export type Area = {
    * What shows that a pull request does what it should (EV-1). The pull request gives what it was
    * for, what people said about it, and the rest folded, and this puts them in order.
    */
-  change?: ComponentType<{ subject: string; intent: ReactNode; people: ReactNode; rest: ReactNode; /** What to say first if it claims nothing. */ without?: string; /** Who is to show what is missing. */ author?: string; /** What can be said about a claim that nothing shows, by its id. */ open?: ReadonlyMap<string, ReactNode>; /** How many checks ended. */ ended?: number }>;
+  change?: ComponentType<{ subject: string; intent: ReactNode; people: ReactNode; rest: ReactNode; /** What to say first if it claims nothing. */ without?: string; /** Who is to show what is missing. */ author?: string; /** What can be said about a claim that nothing shows, by the ticket and criterion it is from. */ open?: ReadonlyMap<string, ReactNode>; /** What can be said about all of those at once. */ openAll?: ReactNode; /** How many checks ended. */ ended?: number }>;
 };
 
 /** The evidence of an object, on its own page. */

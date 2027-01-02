@@ -12,7 +12,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 pub fn register(r: Registry) -> Registry {
-    r.command::<SayUnsure>().command::<Settle>()
+    r.command::<SayUnsure>().command::<Settle>().command::<HaveShown>()
 }
 
 /// What an author was unsure of. Leave a list empty if there is nothing to say.
@@ -152,8 +152,11 @@ pub(crate) fn unaddressed(v: &View, p: &Pull, known: &[Doubt]) -> Result<Vec<Una
     }
     let mut found = (others(v)?.unaddressed)(v, p)?;
     // What a person corrected is no assumption: it is said, and stands among the claims.
-    let said = |d: &Doubt, u: &Unaddressed| {
-        d.about.as_ref() == Some(&u.about) || d.settled.as_ref().is_some_and(|s| s.correction.as_ref() == Some(&u.text))
+    // New commits that still show nothing of what was asked for leave it open again.
+    let asked_before = |d: &Doubt| d.settled.as_ref().is_some_and(|s| s.correction.is_some() && s.head != p.head);
+    let said = |d: &Doubt, u: &Unaddressed| match &d.about {
+        Some(about) => *about == u.about && !asked_before(d),
+        None => d.settled.as_ref().is_some_and(|s| s.correction.as_ref() == Some(&u.text)),
     };
     found.retain(|u| !known.iter().any(|d| said(d, u)));
     Ok(found)
@@ -269,67 +272,109 @@ pub struct SettleIn {
 }
 impl Command for Settle {
     fn run(tx: &mut Tx, i: SettleIn) -> Result<Detail, Fault> {
-        let mut p = get(tx, i.pull)?;
-        if p.state.is_finished() {
-            return Err(Fault::conflict("This is finished. Open a ticket for what should be different."));
-        }
-        let correction = i.correction.as_deref().map(line).transpose()?;
-        let known = all(tx, p.id)?;
-        let mut d = match (i.n, i.about, i.said) {
-            (Some(n), None, None) => known.into_iter().find(|d| d.n == n && d.kind == DoubtKind::Assumed),
-            (None, Some(about), None) => match known.iter().find(|d| d.about.as_ref() == Some(&about)) {
-                Some(d) => Some(d.clone()),
-                None => {
-                    let found = unaddressed(tx, &p, &known)?.into_iter().find(|u| u.about == about);
-                    let n = known.last().map_or(0, |d| d.n) + 1;
-                    found.map(|u| fresh(tx, &p, n, u)).transpose()?
-                }
-            },
-            (None, None, Some(said)) => {
-                let end = at_end(tx, &p, &known)?;
-                let n = known.last().map_or(0, |d| d.n) + 1;
-                let found = end.assumed.into_iter().find(|a| *a == said);
-                found.map(|text| from_end(tx, &p, n, text, end.untrusted)).transpose()?
-            }
-            _ => {
-                return Err(Fault::invalid(
-                    "Give one of these: the number of an assumption, a criterion, or what its agent said at the end.",
-                ));
-            }
-        }
-        .ok_or_else(|| Fault::not_found("such assumption on this pull request"))?;
-        let ticket = match (&d.about, &d.settled) {
-            (Some(c), _) => Some(c.ticket.clone()),
-            (None, Some(before)) => before.ticket.clone(),
-            (None, None) => which(tx, &p, i.ticket)?,
-        };
-        match &ticket {
-            Some(ticket) => {
-                let answer = Answer {
-                    ticket,
-                    pull: p.id,
-                    assumption: &d.text,
-                    criterion: d.about.as_ref().map(|c| c.criterion.as_str()),
-                    correction: correction.as_deref(),
-                    instead_of: d.settled.as_ref().map(|s| s.correction.as_deref()),
-                };
-                (others(tx)?.answered)(tx, &answer)?;
-            }
-            // Nobody but those who can change the code says what it is for.
-            None => tx.require(&p.scope(), Level::Write)?,
-        }
-        let origin = tx.origin(&p.scope(), &[correction.as_deref().unwrap_or_default()], None)?;
-        let e =
-            AssumptionSettled { pull: p.id, repo: p.repo.clone(), assumption: d.n, corrected: correction.is_some() };
-        let (by, at) = (tx.actor().author(), tx.now());
-        d.settled = Some(SettledDoubt { by, at, head: p.head, correction, ticket, origin });
-        tx.as_system("whoever says what the ticket asks for says whether this does it", |tx| {
-            tx.put(&d)?;
-            if e.corrected { life::unqueue(tx, &mut p, "Something it assumed was corrected.") } else { Ok(()) }
-        })?;
-        tx.emit(&p.scope(), &p.subject(), &e)?;
+        let p = settle(tx, i)?;
         show(tx, p)
     }
+}
+
+operation!(HaveShown: HaveShownIn => Detail, "pulls.have_shown", "Ask for what is not shown", "Sends a pull request back to its author, because nothing shows that it does what these criteria of its tickets ask for. It waits until there are new commits. Takes a person who can write to the tickets.", NEEDS_PERSON);
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct HaveShownIn {
+    pub pull: u64,
+    /// Those that no evidence addresses, from `unaddressed` of pulls.get.
+    pub criteria: Vec<Criterion>,
+}
+impl Command for HaveShown {
+    fn run(tx: &mut Tx, i: HaveShownIn) -> Result<Detail, Fault> {
+        const MOST: usize = 50;
+        if i.criteria.is_empty() || i.criteria.len() > MOST {
+            return Err(Fault::invalid("Name 1 to 50 criteria that have to be shown."));
+        }
+        let p = get(tx, i.pull)?;
+        let open = unaddressed(tx, &p, &all(tx, p.id)?)?;
+        for about in i.criteria {
+            let Some(u) = open.iter().find(|u| u.about == about) else {
+                return Err(Fault::conflict(
+                    "Something shows one of these by now, or it was settled. Look at what is still open.",
+                ));
+            };
+            let i = SettleIn {
+                pull: p.id,
+                n: None,
+                about: Some(about),
+                said: None,
+                correction: Some(u.text.clone()),
+                ticket: None,
+            };
+            settle(tx, i)?;
+        }
+        show_now(tx, p.id)
+    }
+}
+fn show_now(tx: &mut Tx, id: u64) -> Result<Detail, Fault> {
+    let p = get(tx, id)?;
+    show(tx, p)
+}
+fn settle(tx: &mut Tx, i: SettleIn) -> Result<Pull, Fault> {
+    let mut p = get(tx, i.pull)?;
+    if p.state.is_finished() {
+        return Err(Fault::conflict("This is finished. Open a ticket for what should be different."));
+    }
+    let correction = i.correction.as_deref().map(line).transpose()?;
+    let known = all(tx, p.id)?;
+    let mut d = match (i.n, i.about, i.said) {
+        (Some(n), None, None) => known.into_iter().find(|d| d.n == n && d.kind == DoubtKind::Assumed),
+        (None, Some(about), None) => match known.iter().find(|d| d.about.as_ref() == Some(&about)) {
+            Some(d) => Some(d.clone()),
+            None => {
+                let found = unaddressed(tx, &p, &known)?.into_iter().find(|u| u.about == about);
+                let n = known.last().map_or(0, |d| d.n) + 1;
+                found.map(|u| fresh(tx, &p, n, u)).transpose()?
+            }
+        },
+        (None, None, Some(said)) => {
+            let end = at_end(tx, &p, &known)?;
+            let n = known.last().map_or(0, |d| d.n) + 1;
+            let found = end.assumed.into_iter().find(|a| *a == said);
+            found.map(|text| from_end(tx, &p, n, text, end.untrusted)).transpose()?
+        }
+        _ => {
+            return Err(Fault::invalid(
+                "Give one of these: the number of an assumption, a criterion, or what its agent said at the end.",
+            ));
+        }
+    }
+    .ok_or_else(|| Fault::not_found("such assumption on this pull request"))?;
+    let ticket = match (&d.about, &d.settled) {
+        (Some(c), _) => Some(c.ticket.clone()),
+        (None, Some(before)) => before.ticket.clone(),
+        (None, None) => which(tx, &p, i.ticket)?,
+    };
+    match &ticket {
+        Some(ticket) => {
+            let answer = Answer {
+                ticket,
+                pull: p.id,
+                assumption: &d.text,
+                criterion: d.about.as_ref().map(|c| c.criterion.as_str()),
+                correction: correction.as_deref(),
+                instead_of: d.settled.as_ref().map(|s| s.correction.as_deref()),
+            };
+            (others(tx)?.answered)(tx, &answer)?;
+        }
+        // Nobody but those who can change the code says what it is for.
+        None => tx.require(&p.scope(), Level::Write)?,
+    }
+    let origin = tx.origin(&p.scope(), &[correction.as_deref().unwrap_or_default()], None)?;
+    let e = AssumptionSettled { pull: p.id, repo: p.repo.clone(), assumption: d.n, corrected: correction.is_some() };
+    let (by, at) = (tx.actor().author(), tx.now());
+    d.settled = Some(SettledDoubt { by, at, head: p.head, correction, ticket, origin });
+    tx.as_system("whoever says what the ticket asks for says whether this does it", |tx| {
+        tx.put(&d)?;
+        if e.corrected { life::unqueue(tx, &mut p, "Something it assumed was corrected.") } else { Ok(()) }
+    })?;
+    tx.emit(&p.scope(), &p.subject(), &e)?;
+    Ok(p)
 }
 fn fresh(tx: &Tx, p: &Pull, n: u64, u: Unaddressed) -> Result<Doubt, Fault> {
     Ok(Doubt {

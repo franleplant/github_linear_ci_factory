@@ -382,7 +382,7 @@ export function BeforeApproving(p: { subject: string }) {
  * The evidence for a change, in the order of EV-1. A pull request gives what it knows itself: its
  * intent, comments from people, and what else belongs under the fold.
  */
-export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: ReactNode; rest?: ReactNode; without?: string; author?: string; open?: ReadonlyMap<string, ReactNode>; ended?: number }) {
+export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: ReactNode; rest?: ReactNode; without?: string; author?: string; open?: ReadonlyMap<string, ReactNode>; openAll?: ReactNode; ended?: number }) {
   const read = useRead("evidence.view", { on: p.subject });
   const steady = useRef(new Steady());
   const { full } = usePrefs();
@@ -449,9 +449,10 @@ export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: 
               }
             >
               <Asked of={v.asked} />
+              {p.openAll}
               <ol className="claims">
                 {steady.current.sort(v.claims).map((c) => (
-                  <Claim key={c.claim.id} of={c} on={p.subject} here={p.subject} repo={repo} checks={checks} author={p.author} settle={p.open?.get(c.claim.id)} tests={tests} />
+                  <Claim key={c.claim.id} of={c} on={p.subject} here={p.subject} repo={repo} checks={checks} author={p.author} settle={"ticket" in c.claim.from ? p.open?.get(`${c.claim.from.ticket.ticket} ${c.claim.from.ticket.criterion}`) : undefined} few={(p.open?.size ?? 0) < 2} tests={tests} />
                 ))}
               </ol>
               {v.claims_not_shown > 0 && <p className="muted">{plural(v.claims_not_shown, { one: "{n} claim is not shown here. It counts all the same.", other: "{n} claims are not shown here. They count all the same." })}</p>}

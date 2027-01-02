@@ -317,7 +317,18 @@ pub fn standing(v: &View, p: &Pull, asking: &Asking) -> Result<Standing, Fault> 
     // What a person said about its assumptions.
     let corrected = crate::doubts::corrected(v, p)?;
     if !corrected.is_empty() {
+        // What the ticket asked for already is no correction.
+        let same = |d: &&crate::doubts::Doubt| {
+            d.about.is_some() && d.settled.as_ref().is_some_and(|s| s.correction.as_ref() == Some(&d.text))
+        };
+        let unshown = corrected.iter().filter(same).count();
         let text = match corrected.len() {
+            1 if unshown == 1 => {
+                "Someone asks for evidence of what its ticket asks for. Push a version that shows it.".to_owned()
+            }
+            n if unshown == n => format!(
+                "Someone asks for evidence of {n} things that its tickets ask for. Push a version that shows them."
+            ),
             1 => "Something it assumed was corrected. Push a version that fits.".to_owned(),
             n => format!("{n} things it assumed were corrected. Push a version that fits."),
         };

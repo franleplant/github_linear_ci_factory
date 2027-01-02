@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-872 views and actions. 812 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+873 views and actions. 813 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -878,6 +878,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Edit pull request | home, pulls | `pulls_edit` | `plumbline pulls edit` |
 | Pull request | agents, everywhere, pulls, queue | `pulls_get` | `plumbline pulls get` |
 | Ask an agent | pulls | `pulls_hand_over` | `plumbline pulls hand-over` |
+| Ask for what is not shown | pulls | `pulls_have_shown` | `plumbline pulls have-shown` |
 | History | pulls | `pulls_history` | `plumbline pulls history` |
 | Keep for your review | pulls | `pulls_keep_comment` | `plumbline pulls keep-comment` |
 | Comments you kept | pulls | `pulls_kept_comments` | `plumbline pulls kept-comments` |
@@ -1326,6 +1327,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Put first. Has agents take the tickets of a project, and what those wait on, before others of its teams. Priorities stay as they are, tickets added later count too, and urgent work still goes ahead. Nobody has to drop what they hold. Only a person can do it.
 - Accept commits from outside. Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets.
 - Accept change to rules. Accepts what these exact commits do to code owners, critical paths, or the definitions of checks. For those who manage the repository.
+- Ask for what is not shown. Sends a pull request back to its author, because nothing shows that it does what these criteria of its tickets ask for. It waits until there are new commits. Takes a person who can write to the tickets.
 - Show to everyone. Puts a comment by a program or agent among those of people, with your name on it.
 - Remove policy for merging without a person. Ends a policy. What waits to merge because of it waits for a person again. What it said stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`.
 - Set policy for merging without a person. Lets changes merge with no person involved, within limits on what they touch, how large and risky they are, their evidence, and who made them. It takes away nothing that the branch asks for. Try it first: a preview says what it means. Only a person can set it. Anyone else can propose it with `rules.propose`.

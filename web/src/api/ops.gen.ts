@@ -22231,6 +22231,62 @@ export interface Ops {
   /** When that run ended without a new version, in milliseconds since 1970. */
   stopped?: number | null;
 } };
+  /** Sends a pull request back to its author, because nothing shows that it does what these criteria of its tickets ask for. It waits until there are new commits. Takes a person who can write to the tickets. */
+  "pulls.have_shown": { input: {
+  pull: number;
+  /** Those that no evidence addresses, from `unaddressed` of pulls.get. */
+  criteria: (CriterionOf)[];
+}; output: {
+  pull: PullRequest;
+  /** How many tickets and pull requests it is linked to that you cannot see. */
+  hidden_links: number;
+  /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
+  needed: (Needed)[];
+  /** Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. */
+  failing: (string)[];
+  /** Why the rules are there that ask for some of it, and who can change them. */
+  behind: (RuleBehind)[];
+  /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
+  verdict: string;
+  /** How its evidence stands. `evidence.view` has all of it. */
+  stands?: EvidenceInShort | null;
+  /** It merges through the queue. */
+  needs_queue: boolean;
+  /** How its commits will be put on the branch. */
+  method: Method;
+  /** Approvals, and whether they count. */
+  approvals: (Counted)[];
+  /** Reviews, oldest first. */
+  reviews: (Review)[];
+  /** You asked for changes, and what came of that. */
+  asked_before?: CameBack | null;
+  /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
+  left_over?: LeftOver | null;
+  /** An agent or a program changed what a person had asked for in its ticket, and no person agreed. */
+  reworded?: RewordedFor | null;
+  /** The evidence on it now, by identifier. */
+  evidence: (string)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
+  /** The description was written for an earlier version. */
+  description_is_old: boolean;
+  /** What its author tried, assumed and is least sure of, and what people said about it. */
+  unsure: (AuthorDoubt)[];
+  /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
+  unaddressed: (Unaddressed)[];
+  /** What the agent that made it said when its work was over, and did not say here. */
+  at_end?: AtEnd;
+  /** The commits come from outside and nobody has accepted them. */
+  untrusted: boolean;
+  /** What you may do here: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Pull requests that take this one back, or will once they merge. Not those that were closed. */
+  reverted_by: (number)[];
+  /** One of those merged, so it was taken back. */
+  taken_back: boolean;
+  /** Pass as `expect` when changing it, to be refused if it changed in between. */
+  version: number;
+} };
   /** Everything that happened to a pull request, latest first, with who did it, for whom, and through which route. */
   "pulls.history": { input: {
   pull: number;
@@ -29607,6 +29663,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "pulls.edit": { title: "Edit pull request", about: "Changes what a pull request says, the branch it goes into, the tickets it closes, or what it waits for. Leave out what stays. Sending the description again confirms that it fits the latest commits.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json","title":"text","description":"text","into":"text","closes":"texts","after":"json","template":"text"} },
   "pulls.get": { title: "Pull request", about: "One pull request: what it is for, its reviews, and everything it still needs before it can merge.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.hand_over": { title: "Ask an agent", about: "Asks an agent to settle a comment, what a reviewer asked for, a failed check, missing evidence, or conflicts. An agent of Plumbline begins by itself. What it does comes back as new commits.", query: false, destructive: false, needs: ["pull","to","about"], fields: {"pull":"json","to":"text","about":"json","note":"text"} },
+  "pulls.have_shown": { title: "Ask for what is not shown", about: "Sends a pull request back to its author, because nothing shows that it does what these criteria of its tickets ask for. It waits until there are new commits. Takes a person who can write to the tickets.", query: false, destructive: false, needs: ["pull","criteria"], fields: {"pull":"json","criteria":"json"} },
   "pulls.history": { title: "History", about: "Everything that happened to a pull request, latest first, with who did it, for whom, and through which route.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json","before":"json"} },
   "pulls.keep_comment": { title: "Keep for your review", about: "Keeps a comment on lines until you review the pull request. Only you see it until then. Send it with your review by saying `with_kept`.", query: false, destructive: false, needs: ["pull","on"], fields: {"pull":"json","on":"json","text":"text","suggestion":"text","instead_of":"json"} },
   "pulls.kept_comments": { title: "Comments you kept", about: "The comments on a pull request that you keep for your review and have not sent. Nobody else sees them.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
