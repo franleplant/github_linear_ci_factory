@@ -138,7 +138,18 @@ fn lately(v: &View, m: &Member, from: u64) -> Result<Vec<Did>, Fault> {
             let at = p.landed.as_ref().map(|l| l.at).or(p.closed_at).unwrap_or(p.created_at);
             let became = became(v, &p)?;
             let brought = became == Became::Merged && tickets::cause::brought_a_fault(v, p.id)?;
-            all.push(Did { about: p.subject(), title: p.title, became, said: None, cost: None, at, brought });
+            let backs = if became == Became::Merged { crate::causes::reverts(v, p.id)? } else { vec![] };
+            let undone_in = backs.iter().find(|r| !r.state.is_finished()).map(Pull::subject);
+            all.push(Did {
+                about: p.subject(),
+                title: p.title,
+                became,
+                said: None,
+                cost: None,
+                at,
+                brought,
+                undone_in,
+            });
         }
     }
     for t in v.by::<Ticket>("assignee", &(&m.id, true), None, MOST)?.items {
@@ -156,6 +167,7 @@ fn lately(v: &View, m: &Member, from: u64) -> Result<Vec<Did>, Fault> {
             cost: None,
             at,
             brought: false,
+            undone_in: None,
         });
     }
     let sessions = v.as_system("each is shown as far as they may see its run, below", |v| {
@@ -183,7 +195,23 @@ fn lately(v: &View, m: &Member, from: u64) -> Result<Vec<Did>, Fault> {
             cost: Some(s.cost.saturating_add(s.lent)),
             at: s.ended_at.unwrap_or(s.started_at),
             brought: false,
+            undone_in: None,
         });
+    }
+    for (about, s) in ::trouble::left_at(v, &m.id)? {
+        let Some(t) = v.get::<Ticket>(&about.trim_start_matches("ticket:").to_owned())?.map(|t| t.at(v.now())) else {
+            continue;
+        };
+        // It went on with it since, or its task or its pull request says what came of it.
+        let has = t.assignee.as_ref() == Some(&m.id) || t.hold.as_ref().is_some_and(|h| h.holder == m.id);
+        let task = s.run.as_ref().map(|r| format!("run:{r}"));
+        if has || by_pull.contains(&t.id) || all.iter().any(|d| Some(&d.about) == task.as_ref()) {
+            continue;
+        }
+        let said = crate::trouble::said_when_leaving(v, &s.on, 0)?;
+        let became = Became::Left;
+        let (title, at) = (t.title, s.at);
+        all.push(Did { about, title, became, said, cost: None, at, brought: false, undone_in: None });
     }
     all.retain(|d| d.at >= from || d.became == Became::Open);
     all.sort_by(|a, b| (b.at, &a.about).cmp(&(a.at, &b.about)));

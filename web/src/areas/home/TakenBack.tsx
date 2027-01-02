@@ -8,17 +8,19 @@ import { By, Reference, Said, StatusMark, TextField, toast } from "../../ui";
 
 type Which = Ops["pulls.approve"]["input"];
 
-/** Two that are on the same lines go together: the earlier change cannot be taken back while the later one stays. */
-function without(all: Need[], out: Set<string>, need: Need, leave: boolean): Set<string> {
+/** What has to be chosen along with one. Of two on the same lines, the earlier change cannot be taken back while the
+ * later one stays, so to keep the later one keeps the earlier one too. */
+const along = (all: Need[], need: Need, keep: boolean): Need[] => (keep ? all.filter((o) => o.alike?.after?.includes(need.about)) : all.filter((o) => need.alike?.after?.includes(o.about)));
+/** Chooses or leaves out some, with what goes along. What needs one that is left out is left out too. */
+function choose(all: Need[], out: Set<string>, some: Need[], yes: boolean, keep: boolean): Set<string> {
   const next = new Set(out);
-  const walk = (n: Need | undefined) => {
-    if (!n || next.has(n.about) === leave) return;
-    if (leave) next.add(n.about);
-    else next.delete(n.about);
-    const along = leave ? all.filter((o) => o.alike?.after?.includes(n.about)) : all.filter((o) => n.alike?.after?.includes(o.about));
-    along.forEach(walk);
+  const walk = (n: Need, first: boolean) => {
+    if (!first && next.has(n.about) !== yes) return;
+    if (yes) next.delete(n.about);
+    else next.add(n.about);
+    (yes ? along(all, n, keep) : all.filter((o) => along(all, o, keep).includes(n))).forEach((o) => walk(o, false));
   };
-  walk(need);
+  some.forEach((n) => walk(n, true));
   return next;
 }
 
@@ -33,6 +35,11 @@ export function TakenBack(p: { each: Need[] }) {
   const chosen = p.each.filter((n) => !out.has(n.about));
   const n = chosen.length;
   if (!first) return null;
+  // What goes together is not the same for both answers.
+  const turn = (keep: boolean) => {
+    setKeeps(keep);
+    setOut(choose(p.each, out, chosen, true, keep));
+  };
   const give = async (keep: boolean) => {
     if (busy || n === 0 || (keep && !why.trim())) return;
     setBusy(true);
@@ -68,15 +75,15 @@ export function TakenBack(p: { each: Need[] }) {
               type="checkbox"
               id={`back-${need.about}`}
               checked={!out.has(need.about)}
-              onChange={(e) => setOut(without(p.each, out, need, !e.target.checked))}
+              onChange={(e) => setOut(choose(p.each, out, [need], e.target.checked, keeps))}
             />
             <label htmlFor={`back-${need.about}`} className="unseen">
               {need.title}
             </label>
             <Reference subject={need.about} title={need.title} plain />
-            {(need.alike?.after ?? []).map((a) => (
-              <span key={a} className="back-with muted small">
-                {rich("Only together with {other}", { other: <bdi key="o">{p.each.find((n) => n.about === a)?.title ?? a}</bdi> })}
+            {along(p.each, need, keeps).map((o) => (
+              <span key={o.about} className="back-with muted small">
+                {rich("Only together with {other}", { other: <bdi key="o">{o.title}</bdi> })}
               </span>
             ))}
             {problems[need.about] && (
@@ -96,7 +103,7 @@ export function TakenBack(p: { each: Need[] }) {
             <button type="button" className="button primary" aria-disabled={busy || n === 0 || !why.trim()} aria-busy={busy} onClick={() => void give(true)}>
               {plural(n, { one: "Ask to keep {n}", other: "Ask to keep {n}" })}
             </button>
-            <button type="button" className="button" onClick={() => setKeeps(false)}>
+            <button type="button" className="button" onClick={() => turn(false)}>
               {t("Cancel")}
             </button>
           </>
@@ -105,7 +112,7 @@ export function TakenBack(p: { each: Need[] }) {
             <button type="button" className="button primary" aria-disabled={busy || n === 0} aria-busy={busy} onClick={() => void give(false)}>
               {plural(n, { one: "Approve {n}", other: "Approve {n}" })}
             </button>
-            <button type="button" className="button" aria-disabled={busy || n === 0} onClick={() => n > 0 && setKeeps(true)}>
+            <button type="button" className="button" aria-disabled={busy || n === 0} onClick={() => n > 0 && turn(true)}>
               {t("Ask to keep them")}
             </button>
           </>

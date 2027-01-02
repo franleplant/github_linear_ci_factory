@@ -27,7 +27,7 @@ mod watch;
 
 pub use model::*;
 pub use ops::*;
-pub use watch::{Act, Did, Named, Piece, Watch, left_by};
+pub use watch::{Act, Did, Named, Piece, Watch, left_at, left_by};
 
 use kernel::*;
 
@@ -39,5 +39,6 @@ pub fn register(r: Registry) -> Registry {
         .command::<Heard>()
         .event::<Noticed>()
         .event::<TroubleHeard>()
+        .put_again::<Leaves>("tickets that agents left unfinished, by agent", None)
         .follower("trouble", watch::wants, watch::hear)
 }

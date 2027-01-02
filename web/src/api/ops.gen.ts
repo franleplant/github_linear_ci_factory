@@ -7771,7 +7771,7 @@ export type RiskyPart = {
 };
 export type RoleName = "owner" | "admin" | "member" | "guest" | "outsider";
 /** What became of a piece of work. */
-export type RosterBecame = "merged" | "open" | "reverted" | "dropped" | "done" | "partly" | "failed" | "stopped";
+export type RosterBecame = "merged" | "open" | "reverted" | "dropped" | "done" | "partly" | "failed" | "stopped" | "left";
 /** A piece of work of an agent, and what came of it. */
 export type RosterDid = {
   /** The pull request, the ticket or the run, such as `pull:12`. */
@@ -7786,6 +7786,8 @@ export type RosterDid = {
   at: number;
   /** Someone says that this change brought a fault. */
   brought?: boolean;
+  /** The pull request that is to take this merged change back, such as `pull:12`. It is not merged yet. */
+  undone_in?: string | null;
 };
 export type RosterLast = {
   /** Milliseconds since 1970. */

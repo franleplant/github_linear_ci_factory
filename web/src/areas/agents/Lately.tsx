@@ -17,12 +17,13 @@ const marks: Record<RosterBecame, [string, Mark, Tone?]> = {
   partly: [t("Partly done"), "half", "wait"],
   failed: [t("Not done"), "failed", "bad"],
   stopped: [t("Stopped"), "crossed"],
+  left: [t("Left unfinished"), "half", "wait"],
 };
 
 function One(p: { did: RosterDid; flags: ReturnType<typeof useRunFlags> }) {
   const { did } = p;
   const { kind, id } = useKind(did.about);
-  const [name, mark, tone]: [string, Mark, Tone?] = did.brought ? [t("Brought a fault"), "warn", "bad"] : marks[did.became];
+  const [name, mark, tone]: [string, Mark, Tone?] = did.undone_in ? [t("To be taken back"), "warn", "bad"] : did.brought ? [t("Brought a fault"), "warn", "bad"] : marks[did.became];
   // What an agent says about a task is not shown as good while a person still has to look at it.
   const said = did.about.startsWith("run:") && (did.became === "done" || did.became === "partly");
   return (
@@ -59,7 +60,7 @@ export function Tally(p: { of: Rostered }) {
 export function Lately(p: { of: Rostered }) {
   const open = (useRead("home.agents", { agent: p.of.member.id }).data?.agents ?? []).flatMap((a) => a.work);
   // What it still works on is said above already, under its ticket or its pull request.
-  const all = (p.of.lately ?? []).filter((d) => d.became !== "open" || !open.some((w) => w.about === d.about || w.title === d.title));
+  const all = (p.of.lately ?? []).filter((d) => (d.became !== "open" && d.became !== "left") || !open.some((w) => w.about === d.about || w.title === d.title));
   const flags = useRunFlags(all.filter((d) => d.about.startsWith("run:")).map((d) => ({ id: d.about.slice(4), state: "succeeded" as const })));
   if (all.length === 0 && open.length > 0) return <p className="muted">{t("Nothing is finished yet.")}</p>;
   if (all.length === 0) return <p className="muted">{t("No work of it that you can see is on record in the last 28 days.")}</p>;

@@ -1857,6 +1857,15 @@ check = "one list shows every agent, also those that work elsewhere, and what ea
 limits = "One browser and three agents. How the list reads with hundreds needs a person."
 
 [[claim]]
+supports = ["FAC-36", "FAC-21"]
+claim = "The page of an agent lists the tickets that it gave back unfinished in the last 28 days, each with what it said about why. Whoever may not see a ticket is not told of it, and a ticket that a person took away, or that the agent took up again, is not in the list."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/fleet.rs"
+check = "what_an_agent_left_unfinished_is_on_its_page_with_why"
+limits = "One history of agents that work elsewhere. When several agents leave the same ticket, what is older than a week is forgotten."
+
+[[claim]]
 supports = ["FAC-36", "LIFE-8"]
 claim = "A person who answers for an agent can retire it. Its access ends, its tickets go to whoever is named, its open questions are taken back, and neither a new nor a renamed agent gets its name. Agents, other members, and programs with a person's token cannot."
 level = "tested"

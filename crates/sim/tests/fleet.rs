@@ -113,6 +113,68 @@ fn a_question_that_nobody_answers_is_shown_and_counts_against_whoever_should_kee
     assert_eq!(behind["waiting"].as_array().unwrap().len(), 3);
 }
 
+/// An agent is judged by what it gave up as well, with its own reason.
+#[test]
+fn what_an_agent_left_unfinished_is_on_its_page_with_why() {
+    let o = Org::new();
+    let (scout, other) = (o.outside("Scout"), o.outside("Other"));
+    let nobody = o.add("Nobody", "person");
+    let input = json!({ "place": "team:core", "to": { "member": nobody.member }, "level": "read" });
+    o.ok(&o.boss, "access.give", input);
+    let hidden = json!({ "name": "Vault", "handle": "vault", "visibility": "private" });
+    o.ok(&o.boss, "access.create_team", hidden);
+    let input = json!({ "place": "team:vault", "to": { "member": scout.member }, "level": "write" });
+    o.ok(&o.boss, "access.give", input);
+    let lately = |who: &Actor, of: &Actor| {
+        while world::follow(&o.engine, "r", o.now.get()).unwrap() {}
+        let all = o.ok(who, "fleet.roster", json!({ "agent": of.member }))["agents"][0]["lately"].clone();
+        let line = |d: &Value| (d["about"].clone(), d["became"].clone(), d["said"].clone());
+        all.as_array().into_iter().flatten().map(line).collect::<Vec<_>>()
+    };
+    let take = |team: &str, title: &str| {
+        let t = o.ok(&o.boss, "tickets.create", json!({ "team": team, "title": title }))["id"].clone();
+        let held = o.ok(&scout, "tickets.claim", json!({ "ticket": t }));
+        let about = json!(format!("ticket:{}", t.as_str().unwrap()));
+        (json!({ "ticket": t, "epoch": held["hold"]["epoch"] }), about)
+    };
+    let note = |on: &Value, why: &str| {
+        let mut input = on.clone();
+        input["findings"] = json!(why);
+        o.ok(&scout, "tickets.note", input);
+    };
+    let (held, about) = take("core", "Remember the regulars");
+    note(&held, "The list is only on paper.");
+    assert_eq!(lately(&o.boss, &scout), vec![], "it is still at it");
+    o.ok(&scout, "tickets.release", held.clone());
+    let why = (about.clone(), json!("left"), json!("The list is only on paper."));
+    assert_eq!(lately(&o.boss, &scout), vec![why.clone()]);
+    // Someone else going on with it changes nothing about that, and is not said of them.
+    o.ok(&other, "tickets.claim", json!({ "ticket": held["ticket"] }));
+    assert_eq!(lately(&o.boss, &scout), vec![why.clone()]);
+    assert_eq!(lately(&o.boss, &other), vec![]);
+
+    // What nobody may see is not told to them.
+    o.later(MINUTE);
+    let (held, secret) = take("vault", "Count the gold");
+    o.ok(&scout, "tickets.release", held);
+    let (told, seen) = (lately(&o.boss, &scout), lately(&nobody, &scout));
+    assert_eq!(told[0], (secret.clone(), json!("left"), Value::Null), "without a reason where it gave none");
+    assert_eq!(seen, vec![why.clone()]);
+
+    // A ticket that a person takes away was not left by it, and one that it goes on with is not either.
+    o.later(MINUTE);
+    let (held, taken) = take("core", "Sweep the floor");
+    o.ok(&o.boss, "tickets.release", json!({ "ticket": held["ticket"], "epoch": held["epoch"] }));
+    assert!(!lately(&o.boss, &scout).iter().any(|(about, ..)| *about == taken));
+    let (held, again) = take("core", "Wash the cups");
+    o.ok(&scout, "tickets.release", held.clone());
+    assert_eq!(lately(&o.boss, &scout)[0].0, again);
+    o.ok(&scout, "tickets.claim", json!({ "ticket": held["ticket"] }));
+    assert!(!lately(&o.boss, &scout).iter().any(|(about, ..)| *about == again));
+    o.later(29 * DAY);
+    assert!(!lately(&o.boss, &scout).contains(&why), "only the last 28 days are listed");
+}
+
 /// Holding a ticket is not the same as going on with it.
 #[test]
 fn an_agent_that_asked_or_fell_silent_does_not_count_as_at_work() {

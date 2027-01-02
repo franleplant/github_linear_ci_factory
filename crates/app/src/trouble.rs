@@ -214,7 +214,7 @@ pub fn left_by(v: &View, ticket: &str) -> Result<Vec<LeftIt>, Fault> {
     last.into_iter().map(of).collect()
 }
 /// What stands in the note or at the end of the run. A note from before a person spoke is about what was then.
-fn said_when_leaving(v: &View, on: &str, since: u64) -> Result<Option<String>, Fault> {
+pub(crate) fn said_when_leaving(v: &View, on: &str, since: u64) -> Result<Option<String>, Fault> {
     let said = match on.strip_prefix("note:").and_then(|n| n.rsplit_once('/')) {
         Some((ticket, seq)) => {
             let key = seq.parse::<u64>().ok().map(|n| (ticket.to_owned(), u64::MAX - n));
