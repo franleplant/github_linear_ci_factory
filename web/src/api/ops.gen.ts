@@ -3764,7 +3764,7 @@ export type FreeTeam = {
   suits_none_count?: number;
   /** How many tickets are ready in all, counted up to 100. */
   ready_count: number;
-  /** How many of those an agent stopped at, and nobody went on with them since. */
+  /** How many of those an agent stopped at, or had until nothing more was heard, and nobody went on with them since. */
   stopped_at?: number;
   /** Open tickets that wait on something unfinished. This and the next ones are counted up to 200. */
   waiting: number;
@@ -3962,6 +3962,14 @@ export type Grown = {
   tickets: (string)[];
   /** Who added them, those who added most first. */
   adders: (Adder)[];
+};
+/** Who had a ticket until the hold ran out. Nobody said that they stopped. */
+export type Had = {
+  holder: string;
+  /** When something they did last made the hold longer. */
+  heard: number;
+  /** When it ran out. */
+  ended: number;
 };
 /** What there is of work that an agent says is done. Of a pull request it has only what is left and what was guessed, because the rest is on its page. */
 export type HandedIn = {
@@ -4940,6 +4948,8 @@ export type LookFirst = {
   only_title: boolean;
   /** Another one that someone has already, or that comes before it in `gives`, has nearly the same title. If both are given out, the same is done twice. */
   same_as?: SameAs | null;
+  /** An agent had it until its hold ran out, less than two hours after it was last heard from. It may still be at it, and then the same is done twice. */
+  had?: Had | null;
 };
 /** The same with what the agent found, for whoever opens the project. */
 export type LookStanding = {
@@ -5704,6 +5714,8 @@ export type Movement = {
   workers: (string)[];
   /** Those of them of whom nothing was heard for hours. */
   silent?: (string)[];
+  /** Those of them who cannot go on: all that they hold of it waits for a person's answer or review. */
+  held_up?: (string)[];
   /** How many of its tickets wait for a person's answer or review. */
   waiting: number;
   /** What they wait for, such as `decision:…` or `pull:…`. The first few that the reader can see. */
@@ -5714,6 +5726,10 @@ export type Movement = {
   on_agents: (string)[];
   /** Tickets that anyone could start now. */
   ready: number;
+  /** Of those, how many an agent stopped at or had until nothing more was heard, and nobody went on with them. */
+  stopped?: number;
+  /** Which they are, such as `ticket:…`. The first few. */
+  stopped_at?: (string)[];
   /** Tickets that wait on other work. */
   blocked: number;
   /** When a ticket was last begun, handed on or finished. Only for a goal that nobody works on. */
@@ -9456,6 +9472,8 @@ export type Ticket = {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */
@@ -15717,6 +15735,8 @@ export interface Ops {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */
@@ -17444,6 +17464,8 @@ export interface Ops {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */
@@ -25929,6 +25951,8 @@ export interface Ops {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */
@@ -26015,6 +26039,8 @@ export interface Ops {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */
@@ -26064,7 +26090,7 @@ export interface Ops {
   /** The identifiers of the tickets that were given a name. */
   names: Record<string, string>;
 } };
-  /** What stands against giving a ticket to an agent now: that it is only a title, that someone already has one that asks for the same, or that no agent can do it and why. And the agents of the team, with what each lacks for it and how many tickets each has already. */
+  /** What stands against giving a ticket to an agent now: that it is only a title, that someone already has one that asks for the same, that whoever had it may still be at it, or that no agent can do it and why. And the agents of the team, with what each lacks for it and how many tickets each has already. */
   "tickets.before_giving": { input: {
   ticket: string;
 }; output: {
@@ -26074,6 +26100,8 @@ export interface Ops {
   same_as?: SameAs | null;
   /** There is such a ticket in a place that you cannot see. */
   same_unseen?: boolean;
+  /** Someone had it until their hold ran out, less than two hours after they were last heard from. They may still be at it, and then the same is done twice. */
+  had?: Had | null;
   /** What keeps every agent of the team that is not paused from doing it, if none can. */
   nobody?: Lacks | null;
   /** Agents of the team that could do it and are paused, if no other can. Let one go on instead of looking for another. */
@@ -26161,6 +26189,8 @@ export interface Ops {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */
@@ -26259,6 +26289,8 @@ export interface Ops {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */
@@ -26435,6 +26467,8 @@ export interface Ops {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */
@@ -26523,6 +26557,8 @@ export interface Ops {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */
@@ -26751,6 +26787,8 @@ export interface Ops {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */
@@ -26906,6 +26944,8 @@ export interface Ops {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */
@@ -27060,6 +27100,8 @@ export interface Ops {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */
@@ -27165,6 +27207,8 @@ export interface Ops {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */
@@ -27252,6 +27296,8 @@ export interface Ops {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */
@@ -27340,6 +27386,8 @@ export interface Ops {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */
@@ -27436,6 +27484,8 @@ export interface Ops {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */
@@ -27547,6 +27597,8 @@ export interface Ops {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */
@@ -27650,6 +27702,8 @@ export interface Ops {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */
@@ -27775,6 +27829,8 @@ export interface Ops {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */
@@ -29809,7 +29865,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.accept": { title: "Accept text", about: "Says that a ticket's text, exactly as it is now, can be relied on, although it came from outside. Runs that read it may then use secrets. Takes a person with write access.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
   "tickets.agree": { title: "Say what it asks for is right", about: "An agent or a program changed what a person had asked for in this ticket, and you say that it is right as it is now. To have something back instead, write it again with tickets.update. Only a person with write access does this.", query: false, destructive: false, needs: ["ticket","version"], fields: {"ticket":"text","version":"json"} },
   "tickets.apply": { title: "Change many tickets", about: "Creates, edits and links up to 500 tickets in one request. Either all of it happens or none of it. Give a new ticket a name to link others to it, as $name.", query: false, destructive: false, needs: ["changes"], fields: {"team":"text","changes":"json"} },
-  "tickets.before_giving": { title: "Before you give it", about: "What stands against giving a ticket to an agent now: that it is only a title, that someone already has one that asks for the same, or that no agent can do it and why. And the agents of the team, with what each lacks for it and how many tickets each has already.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
+  "tickets.before_giving": { title: "Before you give it", about: "What stands against giving a ticket to an agent now: that it is only a title, that someone already has one that asks for the same, that whoever had it may still be at it, or that no agent can do it and why. And the agents of the team, with what each lacks for it and how many tickets each has already.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
   "tickets.brought_by": { title: "What a change brought", about: "The tickets whose cause is this merged pull request, as someone said or because taking it back closes them. Also names the other changes that rest on the same guess.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "tickets.can_do": { title: "Say what an agent can do", about: "Adds to what an agent can do, or takes something away, in the words that tickets have in `needs`. Where Plumbline chooses which agent gets a ticket, only one that can do all that the ticket needs gets it. The agent itself, whoever answers for it, and whoever manages the organization can say so.", query: false, destructive: false, needs: ["member"], fields: {"member":"text","add":"texts","remove":"texts"} },
   "tickets.cancel": { title: "Cancel ticket", about: "Closes a ticket without doing it. Whoever waits on it is told. An agent that works on it stops, and what it wrote down and pushed stays.", query: false, destructive: false, needs: ["ticket","reason"], fields: {"ticket":"text","reason":"text","epoch":"json"} },

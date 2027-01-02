@@ -99,6 +99,7 @@ It answers:
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
 | `hold` | {holder, epoch, until, length, run, paused, changed} | Optional. |
+| `had` | {holder, heard, ended} | Optional. Whose hold ran out, if nobody took it since and it was not moved. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |

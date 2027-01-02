@@ -75,9 +75,11 @@ function NewInitiative() {
   );
 }
 
+/** Whoever can go on with it. */
+const atWork = (now: Movement) => now.workers.filter((w) => !(now.held_up ?? []).includes(w));
 /** The first of them, and how many more. */
 function Workers(p: { now: Movement }) {
-  const [first = "", ...more] = p.now.workers;
+  const [first = "", ...more] = atWork(p.now);
   return (
     <>
       <Who id={first} />
@@ -109,7 +111,7 @@ function ProjectRows(p: { label: string; projects: Short[] }) {
             {full && (s.project.wanted ?? 0) > 0 && <span className="meta">{plural(s.project.wanted ?? 0, { one: "1 customer wants it", other: "{n} customers want it" })}</span>}
           </span>
           <Standing now={s.now} over={isOver(s.project)} />
-          {full && <span className="meta project-workers">{s.now.workers.length > 0 && <Workers now={s.now} />}</span>}
+          {full && <span className="meta project-workers">{atWork(s.now).length > 0 && <Workers now={s.now} />}</span>}
           <Share percent={s.percent} label={s.tickets === 0 ? t("No tickets") : full ? t("{n}% done", { n: s.percent }) : t("{n}%", { n: s.percent })} />
           {!full && <span className="meta project-soon">{s.forecast && s.now.stand !== "finished" && !isOver(s.project) && t("Likely {day}", { day: daysName(s.forecast.early, s.forecast.late) })}</span>}
           {full && <span className="meta project-date">{s.forecast ? likely(s.forecast) : s.project.target ? t("Target {day}", { day: dayName(s.project.target) }) : t("No date")}</span>}

@@ -69,5 +69,5 @@ test("whoever was away sees which changes went wrong, which can be left, and cha
   await form.getByRole("button", { name: "Change the answer" }).click();
   await expect(form).toBeHidden();
   // It is their own answer now, so it was not decided without them.
-  await expect(page.getByText("Nothing that concerns you was decided without you.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Decided without you" })).toHaveCount(0);
 });

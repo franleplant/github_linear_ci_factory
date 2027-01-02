@@ -375,6 +375,7 @@ fn draft(
         parent: None,
         duplicate_of: None,
         hold: None,
+        had: None,
         claims: 0,
         put_off: None,
         waiting: false,
@@ -560,6 +561,7 @@ impl Query for Get {
         let now = v.now();
         let mut ticket = v.get::<Ticket>(&i.ticket)?.ok_or_else(|| Fault::not_found("such ticket"))?.at(now);
         Flow::of(v, &ticket.team)?.fit(&mut ticket);
+        ticket.had = crate::standing::last_had(v, &ticket)?;
         let id = ticket.id.clone();
         let done_without_support = ticket.done_without_support();
         let word = crate::word::show(v, &ticket)?;

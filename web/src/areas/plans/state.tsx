@@ -1,7 +1,7 @@
 // How projects look wherever they appear.
 import type { Doubt, Forecast, Health, Lateness, Movement, ProjectState, Project, GoalStand } from "../../api/ops.gen";
 import { plural, shortDate, t } from "../../text";
-import { type Mark, References, StatusMark, Tag, Time, type Tone, Who } from "../../ui";
+import { type Mark, References, StatusMark, Tag, Time, type Tone, usePrefs, Who } from "../../ui";
 import { dayName } from "../tickets/state";
 
 export const states: Record<ProjectState, { mark: Mark; name: string; tone?: Tone }> = {
@@ -54,7 +54,10 @@ export const Doubted = (p: { now: Movement }) => (p.now.doubt && p.now.doubt !==
 
 /** Why a goal stands as it does, and who works on it. */
 export function HowItStands(p: { now: Movement; over: boolean }) {
-  const { stand, workers, silent = [], waiting, waits_for, for_you = [], on_agents, ready, blocked, quiet_since, doubt, after = [], behind = [], until } = p.now;
+  const { stand, silent = [], held_up = [], stopped = 0, stopped_at = [], waiting, waits_for, for_you = [], on_agents, ready, blocked, quiet_since, doubt, after = [], behind = [], until } = p.now;
+  const { full } = usePrefs();
+  // What others hold waits for a person, which is said above.
+  const workers = p.now.workers.filter((w) => !held_up.includes(w));
   // A goal that goes first is named above already.
   const work = behind.filter((s) => !s.startsWith("project:"));
   const later = waitsItsTurn(p.now);
@@ -112,14 +115,20 @@ export function HowItStands(p: { now: Movement; over: boolean }) {
           ))}
         </p>
       ) : (
-        !p.over && !later && ["stuck", "not_begun", "moves"].includes(stand) && (
+        !p.over && !later && ["stuck", "not_begun", "moves", "waits_for_person"].includes(stand) && (
           <p className="ticket-meta muted">
             <span>{t("Nobody works on it now.")}</span>
             {ready > 0 && <span>{plural(ready, { one: "1 ticket is ready to be taken.", other: "{n} tickets are ready to be taken." })}</span>}
             {ready === 0 && blocked > 0 && <span>{plural(blocked, { one: "1 ticket waits on other work.", other: "{n} tickets wait on other work." })}</span>}
-            {ready === 0 && blocked === 0 && <span>{t("What is left is not ready to be taken.")}</span>}
+            {ready === 0 && blocked === 0 && stand !== "waits_for_person" && <span>{t("What is left is not ready to be taken.")}</span>}
           </p>
         )
+      )}
+      {stopped > 0 && !p.over && !later && (
+        <details className="made-of" open={full}>
+          <summary className="muted">{plural(stopped, { one: "Agents stopped at 1 ticket, and nobody went on with it.", other: "Agents stopped at {n} tickets, and nobody went on with them." })}</summary>
+          <References subjects={stopped_at} />
+        </details>
       )}
       {quiet_since && !p.over && !later && stand === "stuck" && (
         <p className="muted">

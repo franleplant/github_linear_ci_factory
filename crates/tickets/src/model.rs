@@ -120,6 +120,15 @@ impl Hold {
     }
 }
 
+/// Who had a ticket until the hold ran out. Nobody said that they stopped.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Had {
+    pub holder: String,
+    /// When something they did last made the hold longer.
+    pub heard: u64,
+    /// When it ran out.
+    pub ended: u64,
+}
 /// One thing that has to be true for the ticket to be done. It becomes a claim on the pull request
 /// that addresses it (TKT-3).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -195,6 +204,9 @@ pub struct Ticket {
     pub parent: Option<String>,
     pub duplicate_of: Option<String>,
     pub hold: Option<Hold>,
+    /// Whose hold ran out, if nobody took it since and it was not moved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub had: Option<Had>,
     /// How many times it has been claimed.
     pub claims: u64,
     /// Not to be started before this time, in milliseconds since 1970.
@@ -253,9 +265,23 @@ impl Ticket {
     /// anything to notice (LIFE-3).
     pub fn at(mut self, now: u64) -> Self {
         if self.has_expired(now) {
-            self.let_go();
+            self.run_out();
         }
         self
+    }
+    /// The hold ended by itself, which is kept so that the silence of an agent does not go unnoticed (FAC-21).
+    pub fn run_out(&mut self) {
+        let had = |h: &Hold| {
+            let ended = h.until?;
+            Some(Had { holder: h.holder.clone(), heard: ended.saturating_sub(h.length?), ended })
+        };
+        self.had = self.hold.as_ref().and_then(had);
+        self.let_go();
+    }
+    /// Whose hold ran out, as long as nobody has it since.
+    pub fn stopped(&self) -> Option<&Had> {
+        let is_free = self.hold.is_none() && self.assignee.is_none() && self.category == Category::NotStarted;
+        self.had.as_ref().filter(|_| is_free)
     }
     /// Orders tickets by when they were created, also those of one command.
     pub fn created(&self) -> (u64, u64) {
@@ -384,6 +410,8 @@ pub struct Brief {
 
 /// The index of open tickets by category, and the name under which those from before it are entered.
 pub(crate) const BY_CATEGORY: &str = "tickets by category";
+/// The index of tickets whose hold ran out, by who had them, the latest first.
+pub const HAD: &str = "had";
 /// The index of tickets in progress by the words of their title, in all teams (TKT-25).
 pub(crate) const BY_WORD: &str = "tickets in progress by word";
 /// When a ticket was created, in an index. Its place among those created together is left out if it is
@@ -454,6 +482,9 @@ impl Record for Ticket {
                 index("later", (&self.team, self.later))
             }),
             None => {}
+        }
+        if let Some(h) = self.stopped() {
+            all.push(index(HAD, (&h.holder, u64::MAX - h.ended, seq)));
         }
         let links = [
             ("parent", &self.parent),

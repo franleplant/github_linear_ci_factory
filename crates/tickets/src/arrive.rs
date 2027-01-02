@@ -293,6 +293,7 @@ fn empty(tx: &mut Tx, b: &Beginning, flow: &Flow) -> Result<Ticket, Fault> {
         parent: None,
         duplicate_of: None,
         hold: None,
+        had: None,
         claims: 0,
         put_off: None,
         waiting: false,

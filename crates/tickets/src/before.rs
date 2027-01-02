@@ -5,6 +5,7 @@ use crate::free::{SameAs, agents_of, only_title};
 use crate::model::*;
 use crate::ops::Which;
 use crate::overlap::{self, is_taken, same_as};
+use crate::standing::may_be_at_it;
 use crate::suits::{ForTicket, Lacks, able, nobody};
 use crate::{operation, triage};
 use kernel::*;
@@ -23,6 +24,10 @@ pub struct BeforeGiving {
     /// There is such a ticket in a place that you cannot see.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub same_unseen: bool,
+    /// Someone had it until their hold ran out, less than two hours after they were last heard from. They may still be
+    /// at it, and then the same is done twice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub had: Option<Had>,
     /// What keeps every agent of the team that is not paused from doing it, if none can.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nobody: Option<Lacks>,
@@ -34,7 +39,7 @@ pub struct BeforeGiving {
     /// least to do.
     pub agents: Vec<ForTicket>,
 }
-operation!(Before: Which => BeforeGiving, "tickets.before_giving", "Before you give it", "What stands against giving a ticket to an agent now: that it is only a title, that someone already has one that asks for the same, or that no agent can do it and why. And the agents of the team, with what each lacks for it and how many tickets each has already.");
+operation!(Before: Which => BeforeGiving, "tickets.before_giving", "Before you give it", "What stands against giving a ticket to an agent now: that it is only a title, that someone already has one that asks for the same, that whoever had it may still be at it, or that no agent can do it and why. And the agents of the team, with what each lacks for it and how many tickets each has already.");
 impl Query for Before {
     fn run(v: &View, i: Which) -> Result<BeforeGiving, Fault> {
         let t = v.get::<Ticket>(&i.ticket)?.ok_or_else(|| Fault::not_found("such ticket"))?.at(v.now());
@@ -67,6 +72,7 @@ impl Query for Before {
             only_title: only_title(v, &t)?,
             same_as: same.map(SameAs::from),
             same_unseen,
+            had: may_be_at_it(v, &t)?,
             nobody,
             paused,
             agents,

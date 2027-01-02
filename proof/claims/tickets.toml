@@ -999,12 +999,21 @@ limits = "The rule, for everything that can be typed. Words in an update are not
 
 [[claim]]
 supports = ["PLAN-7", "PLAN-8"]
-claim = "A project, its line in the list and its larger goal say the same about whether it moves, waits for a person, is paused or is stuck, who works on it, and who was not heard from, and say so when what was typed disagrees."
+claim = "A project, its line in the list and its larger goal say the same about whether it moves, waits for a person, is paused or is stuck, who works on it, who holds only what waits for a person, and who was not heard from, and say so when what was typed disagrees."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/planning.rs"
 check = "a_goal_says_whether_it_moves_waits_for_a_person_or_is_stuck"
 limits = "One goal with one project and two tickets. A question that does not name its ticket is not seen. Silence is known only of holds that run out, because each sign of life renews those."
+
+[[claim]]
+supports = ["PLAN-7"]
+claim = "In the browser, the page of a goal names those who can go on with it and not those who wait for an answer. Of more than six open tickets it says how they stand, and lists them after a press. Parts in which nobody has written anything are not there, and the way to begin one is under the details."
+level = "tested"
+covers = "code"
+file = "web/e2e/goal-in-short.spec.ts"
+check = "the page of a goal says who can go on with it, and keeps a long list of tickets behind one line"
+limits = "One goal with seven tickets and two agents. That agents stopped at tickets is counted in a simulation and not shown here."
 
 [[claim]]
 supports = ["PLAN-7"]

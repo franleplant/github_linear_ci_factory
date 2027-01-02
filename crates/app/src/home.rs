@@ -20,6 +20,7 @@ use ::pulls::others::{Merges, Unasked};
 use ::pulls::ready::{Asking, Waits, standing};
 use ::pulls::{Pull, State};
 use ::tickets::free::AgentsNow;
+use kernel::access::Here;
 use kernel::*;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -28,7 +29,7 @@ use tickets::dates;
 use tickets::direction::{DirectionKind, DirectionOut, DirectionState};
 use tickets::given::Given;
 use tickets::look_again::Went;
-use tickets::model::{Block, Category, Note, Ticket};
+use tickets::model::{Block, Category, HAD, Had, Note, Ticket};
 use tickets::outcome::RestsOn;
 use tickets::overlap;
 use tickets::projects::{self, Project, ProjectState};
@@ -2652,17 +2653,23 @@ fn doing(v: &View, agents: Vec<String>) -> Result<Vec<AgentNow>, Fault> {
 }
 /// The agents that have nothing left to do, those at work, and those that are paused, by name.
 pub(crate) fn idle(v: &View) -> Result<AgentsNow, Fault> {
-    let mut all = AgentsNow { idle: vec![], busy: vec![], paused: vec![] };
+    let mut all = AgentsNow { idle: vec![], busy: vec![], silent: vec![], paused: vec![] };
     for a in doing(v, ::access::members::agents(v)?)? {
         let m = v.as_system("these are the agents that whoever asks may know of", |v| v.get::<Member>(&a.agent))?;
         let Some(m) = m else { continue };
         if v.is_paused(&m)? {
             all.paused.push(m);
         } else {
-            if a.work.iter().all(|w| w.rests) { &mut all.idle } else { &mut all.busy }.push(m);
+            let goes: Vec<&AgentWork> = a.work.iter().filter(|w| !w.rests).collect();
+            let part = match () {
+                () if goes.is_empty() => &mut all.idle,
+                () if goes.iter().all(|w| w.what == RAN_OUT) => &mut all.silent,
+                () => &mut all.busy,
+            };
+            part.push(m);
         }
     }
-    for part in [&mut all.idle, &mut all.busy, &mut all.paused] {
+    for part in [&mut all.idle, &mut all.busy, &mut all.silent, &mut all.paused] {
         part.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
     }
     Ok(all)
@@ -2685,6 +2692,7 @@ pub(crate) fn takes_more(v: &View, agent: &str) -> Result<bool, Fault> {
 }
 /// Its open pull requests and the tickets it holds, and which of those tickets the pull requests are for.
 pub(crate) const HANDED_IN: &str = "It says that this is done, and a person has to look.";
+pub(crate) const RAN_OUT: &str = "It had this ticket, and nothing was heard from it since. Others can take it.";
 pub(crate) const PAUSED: &str = "Its work on this is paused, and it keeps the ticket.";
 pub(crate) fn held(v: &View, agent: &str) -> Result<(Vec<AgentWork>, BTreeSet<String>), Fault> {
     let mut all = Vec::new();
@@ -2707,12 +2715,16 @@ pub(crate) fn held(v: &View, agent: &str) -> Result<(Vec<AgentWork>, BTreeSet<St
             ..work(p.subject(), Some(p.title), what, stuck, p.updated_at)
         });
     }
-    for t in v.by::<Ticket>("holder", &(agent,), None, MOST)?.items {
-        let runs = t.hold.as_ref().is_some_and(|h| h.until.is_none_or(|u| u > v.now()));
+    let holds = v.by::<Ticket>("holder", &(agent,), None, MOST)?.items;
+    let (ran_out, holds): (Vec<Ticket>, Vec<Ticket>) = holds.into_iter().partition(|t| t.has_expired(v.now()));
+    let mut had = had(v, agent, ran_out, &holds)?;
+    // Its pull request says where that one stands.
+    had.retain(|w| !covered.contains(&w.about));
+    all.extend(had);
+    for t in holds {
         let what = match t.hold.as_ref().is_some_and(|h| h.paused.is_some()) {
             true => PAUSED,
-            false if runs => "It is working on this ticket.",
-            false => "It stopped, and others can take this ticket.",
+            false => "It is working on this ticket.",
         };
         let goal = goal(&part_of(v, std::slice::from_ref(&t.id))?);
         let note = v.list::<Note>(&(&t.id,), None, 1)?.items.pop();
@@ -2724,11 +2736,60 @@ pub(crate) fn held(v: &View, agent: &str) -> Result<(Vec<AgentWork>, BTreeSet<St
         let given = v.as_system("only whoever is asked to look", |v| ::tickets::given::of(v, &t.id))?;
         let waits_for = given.filter(|_| handed_in).and_then(|g| g.tells).into_iter().collect();
         let what = if handed_in { HANDED_IN } else { what };
-        let ticket = work(format!("ticket:{}", t.id), Some(t.title), what, !runs, t.updated_at);
+        let ticket = work(format!("ticket:{}", t.id), Some(t.title), what, false, t.updated_at);
         let noted = noted.map(|x| excerpt(&x, BEGINNING));
         all.push(AgentWork { goal, quiet_since, waits_for, noted, rests: handed_in, ..ticket });
     }
     Ok((all, covered))
+}
+/// The tickets that an agent had until the hold ran out, if it gave no sign of life since. One that works
+/// elsewhere may have ended there without a word, and would look as if it were free for the next ticket.
+fn had(v: &View, agent: &str, ran_out: Vec<Ticket>, holds: &[Ticket]) -> Result<Vec<AgentWork>, Fault> {
+    /// After that it is old, and nobody asks where it went.
+    const ASKED: u64 = 7 * 24 * 60 * 60 * 1000;
+    let now = v.now();
+    let mut all = v.by::<Ticket>(HAD, &(agent,), None, MOST)?.items;
+    // It counts at once, before anything has written it down.
+    all.extend(ran_out.into_iter().map(|t| t.at(now)));
+    let all: Vec<(Ticket, Had)> = all
+        .into_iter()
+        .filter_map(|t| t.stopped().cloned().map(|h| (t, h)))
+        .filter(|(_, h)| now < h.ended.saturating_add(ASKED))
+        .collect();
+    // What Plumbline runs is watched by itself.
+    if all.is_empty() || v.is_taken::<agents::ops::Agent>(&agent.to_owned())? {
+        return Ok(vec![]);
+    }
+    let here =
+        v.as_system("when an agent connected is for all who can see it", |v| v.get::<Here>(&agent.to_owned()))?;
+    let held = holds.iter().filter_map(|t| t.hold.as_ref()).map(|h| match (h.until, h.length) {
+        (Some(until), Some(length)) => until.saturating_sub(length),
+        _ => now,
+    });
+    let closed = v.by::<Ticket>("assignee", &(agent, true), None, 1)?.items.into_iter().filter_map(|t| t.closed_at);
+    let heard = here.map(|h| h.at).into_iter().chain(heard_from(v, agent)?).chain(held).chain(closed);
+    let heard = heard.chain(all.iter().map(|(_, h)| h.heard)).max().unwrap_or_default();
+    // What it said there later was still about this, and not a sign that it does something else.
+    const MEANWHILE: u64 = 10 * 60 * 1000;
+    let mut out = Vec::new();
+    for (t, h) in all {
+        let said = said_on(v, agent, &t.id)?.map_or(0, |at| at.saturating_add(MEANWHILE));
+        if heard > h.ended.max(said) {
+            continue;
+        }
+        let note = v.list::<Note>(&(&t.id,), None, 1)?.items.pop().filter(|n| n.author.member == agent);
+        let noted = note.map(|n| n.findings).filter(|x| !x.trim().is_empty()).map(|x| excerpt(&x, BEGINNING));
+        let goal = goal(&part_of(v, std::slice::from_ref(&t.id))?);
+        let quiet_since = Some(heard).filter(|at| at.saturating_add(rules::plan::SILENT) <= now);
+        let ticket = work(t.subject(), Some(t.title), RAN_OUT, false, heard);
+        out.push(AgentWork { goal, quiet_since, noted, ..ticket });
+    }
+    Ok(out)
+}
+/// When it wrote in the discussion of a ticket, if it wrote nowhere else since.
+pub(crate) fn said_on(v: &View, agent: &str, ticket: &str) -> Result<Option<u64>, Fault> {
+    let last = v.by::<Message>("by", &(agent,), None, 1)?.items.pop();
+    Ok(last.filter(|m| m.conversation.strip_prefix("ticket:") == Some(ticket)).map(|m| m.at))
 }
 /// When something this agent did last shows, whatever it was for: a pull request that it opened or
 /// that merged, or a message.
