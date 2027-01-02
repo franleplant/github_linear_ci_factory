@@ -201,10 +201,10 @@ It also keeps what it asked for before someone changed its title, description or
 plumbline tickets wordings $FIRST
 ```
 
-Agents may make a ticket clearer. If one of them takes away or rewrites something that a person had asked for, that person is asked in their inbox, `reworded` of `tickets get` says what is different, and no agent merges a change for it until a person agreed. They keep the change with `tickets agree`, or put their own words back with `tickets update`:
+Agents may make a ticket clearer. If one of them, or a program that acts for someone, takes away or rewrites something that a person had asked for, that person is asked in their inbox, `reworded` of `tickets get` says what is different, and no agent merges a change for it until a person agreed. What an agent had merge later waits too. They keep the change with `tickets agree` and the `version` that they read, or put their own words back with `tickets update`:
 
 ```sh
-plumbline tickets agree $FIRST   # refused
+plumbline tickets agree $FIRST 1   # refused
 ```
 
 A ticket that was closed a while ago is shown as a summary, if the team chose so. The full text stays available. Write a better summary when you can.

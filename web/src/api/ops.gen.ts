@@ -7676,12 +7676,14 @@ export type ReviewedAccess = {
 };
 /** What a review can be about. */
 export type ReviewedKind = "people" | "guests" | "agents" | "tokens" | "secrets" | "connections";
-/** What agents made of what a person had asked for, as long as no person agreed. */
+/** What agents and programs made of what a person had asked for, as long as no person agreed. */
 export type RewordedByAgent = {
-  /** The agents, the last one first. */
+  /** The agents and programs, the last one first. */
   by: (Author)[];
   /** When it was last changed. */
   at: number;
+  /** Which version of its words this is about. tickets.agree asks for it. */
+  version: number;
   /** The people whose words these were. */
   whose: (string)[];
   /** The title from before. */
@@ -21558,7 +21560,7 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
-  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  /** An agent or a program changed what a person had asked for in its ticket, and no person agreed. */
   reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
@@ -21614,7 +21616,7 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
-  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  /** An agent or a program changed what a person had asked for in its ticket, and no person agreed. */
   reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
@@ -21687,7 +21689,7 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
-  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  /** An agent or a program changed what a person had asked for in its ticket, and no person agreed. */
   reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
@@ -21744,7 +21746,7 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
-  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  /** An agent or a program changed what a person had asked for in its ticket, and no person agreed. */
   reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
@@ -21800,7 +21802,7 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
-  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  /** An agent or a program changed what a person had asked for in its ticket, and no person agreed. */
   reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
@@ -21896,7 +21898,7 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
-  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  /** An agent or a program changed what a person had asked for in its ticket, and no person agreed. */
   reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
@@ -22022,7 +22024,7 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
-  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  /** An agent or a program changed what a person had asked for in its ticket, and no person agreed. */
   reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
@@ -22112,7 +22114,7 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
-  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  /** An agent or a program changed what a person had asked for in its ticket, and no person agreed. */
   reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
@@ -22166,7 +22168,7 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
-  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  /** An agent or a program changed what a person had asked for in its ticket, and no person agreed. */
   reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
@@ -22318,7 +22320,7 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
-  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  /** An agent or a program changed what a person had asked for in its ticket, and no person agreed. */
   reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
@@ -22404,7 +22406,7 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
-  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  /** An agent or a program changed what a person had asked for in its ticket, and no person agreed. */
   reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
@@ -22466,7 +22468,7 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
-  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  /** An agent or a program changed what a person had asked for in its ticket, and no person agreed. */
   reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
@@ -22527,7 +22529,7 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
-  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  /** An agent or a program changed what a person had asked for in its ticket, and no person agreed. */
   reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
@@ -22620,7 +22622,7 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
-  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  /** An agent or a program changed what a person had asked for in its ticket, and no person agreed. */
   reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
@@ -22716,7 +22718,7 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
-  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  /** An agent or a program changed what a person had asked for in its ticket, and no person agreed. */
   reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
@@ -22778,7 +22780,7 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
-  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  /** An agent or a program changed what a person had asked for in its ticket, and no person agreed. */
   reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
@@ -22834,7 +22836,7 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
-  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  /** An agent or a program changed what a person had asked for in its ticket, and no person agreed. */
   reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
@@ -22924,7 +22926,7 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
-  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  /** An agent or a program changed what a person had asked for in its ticket, and no person agreed. */
   reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
@@ -23061,7 +23063,7 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
-  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  /** An agent or a program changed what a person had asked for in its ticket, and no person agreed. */
   reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
@@ -23136,7 +23138,7 @@ export interface Ops {
   asked_before?: CameBack | null;
   /** Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. */
   left_over?: LeftOver | null;
-  /** An agent changed what a person had asked for in its ticket, and no person agreed. */
+  /** An agent or a program changed what a person had asked for in its ticket, and no person agreed. */
   reworded?: RewordedFor | null;
   /** The evidence on it now, by identifier. */
   evidence: (string)[];
@@ -25908,9 +25910,11 @@ export interface Ops {
   /** Someone who manages the place hid what it says (ADM-13). */
   hidden?: Hidden | null;
 } };
-  /** An agent changed what a person had asked for in this ticket, and you say that it is right as it is now. To have something back instead, write it again with tickets.update. Only a person with write access does this. */
+  /** An agent or a program changed what a person had asked for in this ticket, and you say that it is right as it is now. To have something back instead, write it again with tickets.update. Only a person with write access does this. */
   "tickets.agree": { input: {
   ticket: string;
+  /** What you read, from `reworded` of tickets.get. Refused if it was changed again since. */
+  version: number;
 }; output: {
   id: string;
   team: string;
@@ -26559,7 +26563,7 @@ export interface Ops {
   had_finished?: Author | null;
   /** Its text is from outside the team, or from a run that read such text, and nobody here has accepted it (ACC-14). */
   untrusted: boolean;
-  /** An agent changed what a person had asked for here, and no person said that this is right. */
+  /** An agent or a program changed what a person had asked for here, and no person said that this is right. */
   reworded?: RewordedByAgent | null;
   /** What it was promised by the team's targets, and whether that was kept (PLAN-12). */
   promises: (Watch)[];
@@ -26611,7 +26615,7 @@ export interface Ops {
   had_finished?: Author | null;
   /** Its text is from outside the team, or from a run that read such text, and nobody here has accepted it (ACC-14). */
   untrusted: boolean;
-  /** An agent changed what a person had asked for here, and no person said that this is right. */
+  /** An agent or a program changed what a person had asked for here, and no person said that this is right. */
   reworded?: RewordedByAgent | null;
   /** What it was promised by the team's targets, and whether that was kept (PLAN-12). */
   promises: (Watch)[];
@@ -29746,7 +29750,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tests.unreliable": { title: "Unreliable tests", about: "Tests that passed and failed on the same contents, with who looks after each and whether it is set aside. Of every place you can see, if you name none.", query: true, destructive: false, needs: [], fields: {"place":"text","after":"text"} },
   "tickets.abilities": { title: "What an agent can do", about: "What an agent is said to be able to do, and the services that it can use. Tickets that need anything else do not go to it by themselves.", query: true, destructive: false, needs: ["member"], fields: {"member":"text"} },
   "tickets.accept": { title: "Accept text", about: "Says that a ticket's text, exactly as it is now, can be relied on, although it came from outside. Runs that read it may then use secrets. Takes a person with write access.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
-  "tickets.agree": { title: "Say what it asks for is right", about: "An agent changed what a person had asked for in this ticket, and you say that it is right as it is now. To have something back instead, write it again with tickets.update. Only a person with write access does this.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
+  "tickets.agree": { title: "Say what it asks for is right", about: "An agent or a program changed what a person had asked for in this ticket, and you say that it is right as it is now. To have something back instead, write it again with tickets.update. Only a person with write access does this.", query: false, destructive: false, needs: ["ticket","version"], fields: {"ticket":"text","version":"json"} },
   "tickets.apply": { title: "Change many tickets", about: "Creates, edits and links up to 500 tickets in one request. Either all of it happens or none of it. Give a new ticket a name to link others to it, as $name.", query: false, destructive: false, needs: ["changes"], fields: {"team":"text","changes":"json"} },
   "tickets.before_giving": { title: "Before you give it", about: "What stands against giving a ticket to an agent now: that it is only a title, that someone already has one that asks for the same, or that no agent can do it and why. And the agents of the team, with what each lacks for it and how many tickets each has already.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
   "tickets.brought_by": { title: "What a change brought", about: "The tickets whose cause is this merged pull request, as someone said or because taking it back closes them. Also names the other changes that rest on the same guess.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },

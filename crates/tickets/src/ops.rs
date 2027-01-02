@@ -528,7 +528,7 @@ pub struct Detail {
     /// Its text is from outside the team, or from a run that read such text, and nobody here has
     /// accepted it (ACC-14).
     pub untrusted: bool,
-    /// An agent changed what a person had asked for here, and no person said that this is right.
+    /// An agent or a program changed what a person had asked for here, and no person said that this is right.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reworded: Option<crate::wording::Reworded>,
     /// What it was promised by the team's targets, and whether that was kept (PLAN-12).

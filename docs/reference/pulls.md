@@ -41,7 +41,7 @@ It answers:
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
 | `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
-| `reworded` | {tickets, unseen} | Optional. An agent changed what a person had asked for in its ticket, and no person agreed. |
+| `reworded` | {tickets, unseen} | Optional. An agent or a program changed what a person had asked for in its ticket, and no person agreed. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -96,7 +96,7 @@ It answers:
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
 | `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
-| `reworded` | {tickets, unseen} | Optional. An agent changed what a person had asked for in its ticket, and no person agreed. |
+| `reworded` | {tickets, unseen} | Optional. An agent or a program changed what a person had asked for in its ticket, and no person agreed. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -178,7 +178,7 @@ It answers:
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
 | `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
-| `reworded` | {tickets, unseen} | Optional. An agent changed what a person had asked for in its ticket, and no person agreed. |
+| `reworded` | {tickets, unseen} | Optional. An agent or a program changed what a person had asked for in its ticket, and no person agreed. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -231,7 +231,7 @@ It answers:
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
 | `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
-| `reworded` | {tickets, unseen} | Optional. An agent changed what a person had asked for in its ticket, and no person agreed. |
+| `reworded` | {tickets, unseen} | Optional. An agent or a program changed what a person had asked for in its ticket, and no person agreed. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -282,7 +282,7 @@ It answers:
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
 | `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
-| `reworded` | {tickets, unseen} | Optional. An agent changed what a person had asked for in its ticket, and no person agreed. |
+| `reworded` | {tickets, unseen} | Optional. An agent or a program changed what a person had asked for in its ticket, and no person agreed. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -451,7 +451,7 @@ It answers:
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
 | `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
-| `reworded` | {tickets, unseen} | Optional. An agent changed what a person had asked for in its ticket, and no person agreed. |
+| `reworded` | {tickets, unseen} | Optional. An agent or a program changed what a person had asked for in its ticket, and no person agreed. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -614,7 +614,7 @@ It answers:
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
 | `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
-| `reworded` | {tickets, unseen} | Optional. An agent changed what a person had asked for in its ticket, and no person agreed. |
+| `reworded` | {tickets, unseen} | Optional. An agent or a program changed what a person had asked for in its ticket, and no person agreed. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -734,7 +734,7 @@ It answers:
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
 | `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
-| `reworded` | {tickets, unseen} | Optional. An agent changed what a person had asked for in its ticket, and no person agreed. |
+| `reworded` | {tickets, unseen} | Optional. An agent or a program changed what a person had asked for in its ticket, and no person agreed. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -786,7 +786,7 @@ It answers:
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
 | `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
-| `reworded` | {tickets, unseen} | Optional. An agent changed what a person had asked for in its ticket, and no person agreed. |
+| `reworded` | {tickets, unseen} | Optional. An agent or a program changed what a person had asked for in its ticket, and no person agreed. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -1033,7 +1033,7 @@ It answers:
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
 | `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
-| `reworded` | {tickets, unseen} | Optional. An agent changed what a person had asked for in its ticket, and no person agreed. |
+| `reworded` | {tickets, unseen} | Optional. An agent or a program changed what a person had asked for in its ticket, and no person agreed. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -1127,7 +1127,7 @@ It answers:
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
 | `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
-| `reworded` | {tickets, unseen} | Optional. An agent changed what a person had asked for in its ticket, and no person agreed. |
+| `reworded` | {tickets, unseen} | Optional. An agent or a program changed what a person had asked for in its ticket, and no person agreed. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -1181,7 +1181,7 @@ It answers:
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
 | `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
-| `reworded` | {tickets, unseen} | Optional. An agent changed what a person had asked for in its ticket, and no person agreed. |
+| `reworded` | {tickets, unseen} | Optional. An agent or a program changed what a person had asked for in its ticket, and no person agreed. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -1258,7 +1258,7 @@ It answers:
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
 | `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
-| `reworded` | {tickets, unseen} | Optional. An agent changed what a person had asked for in its ticket, and no person agreed. |
+| `reworded` | {tickets, unseen} | Optional. An agent or a program changed what a person had asked for in its ticket, and no person agreed. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -1353,7 +1353,7 @@ It answers:
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
 | `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
-| `reworded` | {tickets, unseen} | Optional. An agent changed what a person had asked for in its ticket, and no person agreed. |
+| `reworded` | {tickets, unseen} | Optional. An agent or a program changed what a person had asked for in its ticket, and no person agreed. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -1475,7 +1475,7 @@ It answers:
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
 | `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
-| `reworded` | {tickets, unseen} | Optional. An agent changed what a person had asked for in its ticket, and no person agreed. |
+| `reworded` | {tickets, unseen} | Optional. An agent or a program changed what a person had asked for in its ticket, and no person agreed. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -1529,7 +1529,7 @@ It answers:
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
 | `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
-| `reworded` | {tickets, unseen} | Optional. An agent changed what a person had asked for in its ticket, and no person agreed. |
+| `reworded` | {tickets, unseen} | Optional. An agent or a program changed what a person had asked for in its ticket, and no person agreed. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -1581,7 +1581,7 @@ It answers:
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
 | `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
-| `reworded` | {tickets, unseen} | Optional. An agent changed what a person had asked for in its ticket, and no person agreed. |
+| `reworded` | {tickets, unseen} | Optional. An agent or a program changed what a person had asked for in its ticket, and no person agreed. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -1702,7 +1702,7 @@ It answers:
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
 | `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
-| `reworded` | {tickets, unseen} | Optional. An agent changed what a person had asked for in its ticket, and no person agreed. |
+| `reworded` | {tickets, unseen} | Optional. An agent or a program changed what a person had asked for in its ticket, and no person agreed. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -1962,7 +1962,7 @@ It answers:
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
 | `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
-| `reworded` | {tickets, unseen} | Optional. An agent changed what a person had asked for in its ticket, and no person agreed. |
+| `reworded` | {tickets, unseen} | Optional. An agent or a program changed what a person had asked for in its ticket, and no person agreed. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
@@ -2073,7 +2073,7 @@ It answers:
 | `reviews` | list of {pull, repo, id, by, in_person, verdict, text, comments, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
 | `asked_before` | {review, text, version, at, times, unchanged, untouched} | Optional. You asked for changes, and what came of that. |
 | `left_over` | {what, certain, into} | Optional. Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it. |
-| `reworded` | {tickets, unseen} | Optional. An agent changed what a person had asked for in its ticket, and no person agreed. |
+| `reworded` | {tickets, unseen} | Optional. An agent or a program changed what a person had asked for in its ticket, and no person agreed. |
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |

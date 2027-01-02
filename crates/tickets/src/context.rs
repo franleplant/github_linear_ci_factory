@@ -221,7 +221,7 @@ impl Query for Start {
         }
         if let Some(r) = crate::wording::reworded(v, &t)?.filter(|r| r.difference.less) {
             description += &format!(
-                "An agent changed what a person had asked for here, and no person agreed yet. Where this and the words of \
+                "An agent or a program changed what a person had asked for here, and no person agreed yet. Where this and the words of \
                  the person lead to different work, ask before you begin.\n{}\n\n",
                 r.difference.in_short()
             );

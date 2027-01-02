@@ -387,17 +387,19 @@ pub(crate) fn unqueue(tx: &mut Tx, p: &mut Pull, reason: &str) -> Result<(), Fau
     if p.state == State::Queued { by_itself(tx, p, Cause::LeftQueue, Some(reason.into())) } else { Ok(()) }
 }
 
+/// Whoever has something merge, or has it merge later, is a person, and no policy.
+fn for_a_person(v: &View, who: &Actor) -> Result<bool, Fault> {
+    Ok(who.run.is_none() && who.route != "policy" && v.get::<Member>(&who.member)?.is_some_and(|m| !m.is_agent()))
+}
 /// An agent does not merge what was given up, nor has it merge by itself. A person can, or says that they want it.
 pub fn still_wanted(v: &View, p: &Pull) -> Result<(), Fault> {
-    let me = v.actor();
-    let person = me.run.is_none() && v.get::<Member>(&me.member)?.is_some_and(|m| !m.is_agent());
-    if person {
+    if for_a_person(v, v.actor())? {
         return Ok(());
     }
     if !(others(v)?.reworded)(v, p)?.is_empty() {
         return Err(Fault::refuse(
             RefusalCode::NeedsPerson,
-            "An agent changed what a person had asked for in its ticket, and no person agreed yet, so only a person can have this merge. `reworded` of `tickets.get` says what is different. Ask whoever wrote it to look.",
+            "An agent or a program changed what a person had asked for in its ticket, and no person agreed yet, so only a person can have this merge. `reworded` of `tickets.get` says what is different. Ask whoever wrote it to look.",
         ));
     }
     if !(others(v)?.given_up)(v, p)? {
@@ -407,6 +409,18 @@ pub fn still_wanted(v: &View, p: &Pull) -> Result<(), Fault> {
         RefusalCode::NeedsPerson,
         "This may not be wanted any more, so only a person can have it merge. `pulls.get` says why in `left_over`. Ask whoever answers for you whether they want to keep it, or close it.",
     ))
+}
+
+/// A ticket that it closes may ask for something else since an agent or a policy had it merge. It waits then, until
+/// someone asks for that again. A policy goes on by itself once a person agreed. `queued_by` is who put it in the queue.
+pub fn hold_if_reworded(tx: &mut Tx, id: u64, queued_by: Option<&Actor>) -> Result<(), Fault> {
+    const WHY: &str = "What a person had asked for in its ticket was changed, and no person agreed yet.";
+    let Some(mut p) = tx.get::<Pull>(&id)?.filter(|p| !p.state.is_finished()) else { return Ok(()) };
+    let Some(by) = queued_by.cloned().or_else(|| p.auto.as_ref().map(|a| a.by.clone())) else { return Ok(()) };
+    if for_a_person(tx, &by)? || (others(tx)?.reworded)(tx, &p)?.is_empty() {
+        return Ok(());
+    }
+    if by.route == "policy" { unqueue(tx, &mut p, WHY) } else { hold_back(tx, id, WHY) }
 }
 
 /// Its work was stopped. It leaves the queue and no longer merges by itself, whatever a policy says,

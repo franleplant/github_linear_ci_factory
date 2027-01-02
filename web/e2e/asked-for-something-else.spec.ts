@@ -30,12 +30,12 @@ test("a person has back what an agent made of their ticket", async ({ browser, r
   await rewrites.use("tickets_update", { ticket, description: "Any amount without asking.\n\nOn the same day.", criteria: ["Any amount", "On the same day"] });
   const head = code.push("yarrow-back", { "back.ts": "Infinity\n" }, "Give any yarrow amount back", "origin/main", { token: builds.token, email: "yarrow@example.com" });
   const { pull } = await builds.use("pulls_create", { repo: code.id, branch: "yarrow-back", title: "Give any yarrow amount back", description: "Any amount.", closes: [ticket], unsure: {} });
-  await expect(builds.use("pulls_merge", { pull: pull.id, head })).rejects.toThrow(/An agent changed what a person had asked for/);
+  await expect(builds.use("pulls_merge", { pull: pull.id, head })).rejects.toThrow(/An agent or a program changed what a person had asked for/);
 
   // The inbox asks them, and the pull request says it where they would decide about it.
   await open(page, "home");
   await page.getByText("Give yarrow money back").first().click();
-  await expect(page.getByText("An agent changed what you asked for here.").first()).toBeVisible();
+  await expect(page.getByText("An agent or a program changed what you asked for here.").first()).toBeVisible();
   await open(page, `pulls/${pull.id}`);
   const there = page.getByRole("region", { name: "What an agent changed" });
   await expect(there.getByRole("link", { name: "Give yarrow money back" })).toBeVisible();
