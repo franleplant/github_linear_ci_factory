@@ -296,6 +296,7 @@ export const said: Record<string, string | null> = {
   "agent.abilities_changed": t("{who} changed what it can do"),
   "ticket.agents_keep_on": t("{who} let agents take its next tickets by themselves"),
   "ticket.cause_named": t("{who} said which change brought it, or that it was another one"),
+  "ticket.agreed": t("{who} agreed to what an agent made of it"),
   "ticket.confirmed": t("{who} said that it is done as it is"),
   "ticket.labelled": null,
   "ticket.given_to_another": t("{who} took it from whoever had it, for another agent to do"),

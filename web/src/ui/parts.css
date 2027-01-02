@@ -788,3 +788,10 @@ li.trace-short > .status { color: var(--muted); }
 
 /* Where merged work runs already. */
 .reaches { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s3); }
+.reworded { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--s3); padding-inline-start: var(--s3); border-inline-start: 2px solid var(--line); }
+.reworded > .status { white-space: normal; align-items: baseline; }
+.reworded > .status > svg { position: relative; inset-block-start: 2px; }
+.reworded-places { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); max-inline-size: 76ch; line-height: 1.65; overflow-wrap: anywhere; }
+.reworded-text { white-space: pre-wrap; }
+.reworded-places ins { background: var(--good-soft); text-decoration: underline; text-decoration-color: var(--good); text-underline-offset: 3px; }
+.reworded-places del { background: var(--bad-soft); text-decoration-color: var(--bad); }

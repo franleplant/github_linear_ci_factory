@@ -40,6 +40,7 @@ export { EVERYONE, Avatar, By, Named, NamesLead, Who, WhoByName, useMembers, use
 export { Peek, Tip } from "./tip";
 export { Questions } from "./questions";
 export { WishMark } from "./wish";
+export { AskedChange, Reworded, RewordedTicket } from "./reworded";
 export { yoursFirst } from "./teams";
 export { type Prefs, prefs, setPrefs, usePrefs } from "./prefs";
 

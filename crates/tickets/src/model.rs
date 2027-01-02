@@ -223,6 +223,9 @@ pub struct Ticket {
     /// Something that it was built on was opened again after it was finished. Gone once a person confirms it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shaken: Option<crate::shaken::Shaken>,
+    /// A person who said that it asks for the right thing, after an agent had changed that.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agreed: Option<crate::wording::Agreed>,
     /// Removed at this time, leaving a line on its parent (TKT-19).
     pub temporary_until: Option<u64>,
     /// A short account of an old closed ticket (TKT-17). The ticket itself is kept.
@@ -786,6 +789,7 @@ pub mod said {
         Partly "ticket.partly_done" "An agent finished a ticket, and says that something of it is left." { ticket: String }
         LeftUndone "ticket.left_undone" "An agent that works elsewhere gave back a ticket that it was given, or was not heard from for hours." { ticket: String }
         Shaken "ticket.shaken" "Something that a finished ticket was built on was opened again." { ticket: String }
+        Agreed "ticket.agreed" "A person said that a ticket asks for the right thing, after an agent had changed that." { ticket: String }
         Confirmed "ticket.confirmed" "A person said that a finished ticket about which there was a doubt is done as it is." { ticket: String }
         Reopened "ticket.reopened" "A closed ticket was opened again." { ticket: String }
         Ready "ticket.ready" "What a ticket waited on has finished, so it can be started." { ticket: String }

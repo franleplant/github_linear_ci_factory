@@ -110,6 +110,7 @@ It answers:
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
 | `word` | {by, left, guessed, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
 | `shaken` | {at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
+| `agreed` | {by, at, n} | Optional. A person who said that it asks for the right thing, after an agent had changed that. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |

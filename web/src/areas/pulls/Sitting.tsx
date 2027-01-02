@@ -68,6 +68,7 @@ const doubts: Record<Doubtful, string> = {
   left: t("Something is left"),
   hidden: t("Its agent said more than you can see"),
   guessed: t("It rests on a guess"),
+  reworded: t("An agent changed what was asked for"),
 };
 
 /** Another change to know of first, by its number. */

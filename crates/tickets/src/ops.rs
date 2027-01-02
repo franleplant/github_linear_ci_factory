@@ -342,6 +342,7 @@ fn draft(
         (None, false) => held_by_actor(tx)?.filter(|t| i.parent.as_ref() != Some(t)),
     };
     let mut t = Ticket {
+        agreed: None,
         hidden: None,
         id: known_as.unwrap_or(short),
         team: i.team.clone(),
@@ -527,6 +528,9 @@ pub struct Detail {
     /// Its text is from outside the team, or from a run that read such text, and nobody here has
     /// accepted it (ACC-14).
     pub untrusted: bool,
+    /// An agent changed what a person had asked for here, and no person said that this is right.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reworded: Option<crate::wording::Reworded>,
     /// What it was promised by the team's targets, and whether that was kept (PLAN-12).
     pub promises: Vec<crate::targets::Watch>,
     /// It was sent through the public form or by email, and this was said since (PLAN-15).
@@ -602,6 +606,7 @@ impl Query for Get {
             word,
             built_on: crate::shaken::show(v, &ticket)?,
             had_finished: crate::sent_back::before(v, &ticket)?,
+            reworded: if compact { None } else { crate::wording::reworded(v, &ticket)? },
             promises: crate::targets::of(v, &id)?,
             from_outside: crate::intake::of(v, &id)?,
             given: crate::given::of(v, &id)?,
@@ -798,6 +803,7 @@ pub fn update(tx: &mut Tx, i: UpdateIn) -> Result<Ticket, Fault> {
         t.origin = tx.origin(&t.scope(), &t.content(), Some(&t.origin))?;
     }
     tx.put(&t)?;
+    crate::wording::keep(tx, &old, &t)?;
     if t.title != old.title {
         crate::triage::titled(tx, &t)?;
         crate::overlap::asks(tx, &t)?;
@@ -1130,6 +1136,7 @@ impl Command for Move {
             n.team.clone_from(&i.team);
             tx.put(&n)?;
         }
+        crate::wording::moved(tx, id, &i.team)?;
         for mut m in tx.list::<Moved>(&(id,), None, usize::MAX)?.items {
             m.team.clone_from(&i.team);
             tx.put(&m)?;

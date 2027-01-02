@@ -3094,7 +3094,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/take_back.rs"
 check = "a_person_takes_back_in_one_step_what_an_agent_did_since_a_time"
-limits = "One story. It looks through the last 2,000 things that the agent did. What a ticket said before is not kept, so changed tickets are only named. Messages stay, and so do labels, links, files and workflows that the agent changed, which are not named. A document in which others wrote since is not taken back."
+limits = "One story. It looks through the last 2,000 things that the agent did. A ticket goes back to what it said before only if nobody else changed the same words since, and not for changes from before its words were kept. Messages stay, and so do labels, links, files and workflows that the agent changed, which are not named. A document in which others wrote since is not taken back."
 
 [[claim]]
 supports = ["FAC-36", "QUAL-11", "NAV-3"]

@@ -108,7 +108,7 @@ fn a_person_takes_back_in_one_step_what_an_agent_did_since_a_time() {
     let built = find(&x, "pull:4");
     assert!(built["cannot"].is_string() && built["built_on"] == json!(["pull:5"]), "{built}");
     assert!(find(&x, &about("document", &shared))["cannot"].as_str().unwrap().contains("Others wrote"));
-    assert_eq!(find(&x, &about("ticket", &door))["how"], "look");
+    assert_eq!(find(&x, &about("ticket", &door))["how"], "go_back");
     // Ada may not write in the team, so she takes back nothing there.
     let hers = s.made(&ada);
     let may = |t: &&Value| t["cannot"].is_null() && !t["about"].as_str().unwrap().starts_with("pull:");
@@ -121,6 +121,7 @@ fn a_person_takes_back_in_one_step_what_an_agent_did_since_a_time() {
         .chain([
             about("ticket", &bills),
             about("ticket", &vegan),
+            about("ticket", &door),
             about("document", &prices),
             about("document", &notes),
             about("memory", &fact),
@@ -134,7 +135,7 @@ fn a_person_takes_back_in_one_step_what_an_agent_did_since_a_time() {
     assert_eq!(s.made(&boss), x);
 
     let done = s.take(&boss, &all).unwrap();
-    assert_eq!(done, json!({ "pulls": ["pull:7", "pull:8"], "done": 6 }));
+    assert_eq!(done, json!({ "pulls": ["pull:7", "pull:8"], "done": 7 }));
     follow(&s.l);
     let l = &mut s.l;
     assert_eq!(l.ask(&boss, "pulls.get", json!({ "pull": 6 })).unwrap()["pull"]["state"], "closed");
@@ -143,6 +144,8 @@ fn a_person_takes_back_in_one_step_what_an_agent_did_since_a_time() {
     };
     assert_eq!(category(l, &bills), "cancelled");
     assert!(!["cancelled", "done"].contains(&category(l, &vegan).as_str()));
+    let again = l.ask(&boss, "tickets.get", json!({ "ticket": door })).unwrap();
+    assert_eq!((&again["ticket"]["title"], &again["reworded"]), (&json!("Hours on the door"), &Value::Null));
     let text = l.ask(&boss, "documents.get", json!({ "document": prices })).unwrap().to_string();
     assert!(text.contains("two euros") && !text.contains("2.20"), "{text}");
 
@@ -163,7 +166,7 @@ fn a_person_takes_back_in_one_step_what_an_agent_did_since_a_time() {
     // What is left is what a person has to look at.
     let x = s.made(&boss);
     let left: Vec<_> = x["things"].as_array().unwrap().iter().map(|t| t["cannot"].is_string()).collect();
-    assert_eq!(left, [true; 3], "{x:#}");
+    assert_eq!(left, [true; 2], "{x:#}");
 }
 
 #[test]

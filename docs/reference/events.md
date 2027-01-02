@@ -3739,6 +3739,15 @@ A person let agents take the next ticket of a team by themselves until a time.
 | `until` | number |  |
 
 
+## ticket.agreed
+
+A person said that a ticket asks for the right thing, after an agent had changed that.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+
+
 ## ticket.assigned
 
 A ticket was assigned to someone, or to no one.

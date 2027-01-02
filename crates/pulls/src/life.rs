@@ -391,7 +391,16 @@ pub(crate) fn unqueue(tx: &mut Tx, p: &mut Pull, reason: &str) -> Result<(), Fau
 pub fn still_wanted(v: &View, p: &Pull) -> Result<(), Fault> {
     let me = v.actor();
     let person = me.run.is_none() && v.get::<Member>(&me.member)?.is_some_and(|m| !m.is_agent());
-    if person || !(others(v)?.given_up)(v, p)? {
+    if person {
+        return Ok(());
+    }
+    if !(others(v)?.reworded)(v, p)?.is_empty() {
+        return Err(Fault::refuse(
+            RefusalCode::NeedsPerson,
+            "An agent changed what a person had asked for in its ticket, and no person agreed yet, so only a person can have this merge. `reworded` of `tickets.get` says what is different. Ask whoever wrote it to look.",
+        ));
+    }
+    if !(others(v)?.given_up)(v, p)? {
         return Ok(());
     }
     Err(Fault::refuse(
