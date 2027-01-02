@@ -23,6 +23,8 @@ pub struct AgentsNow {
     /// Nothing is left for them to do. Work that only waits for someone to look at it does not count.
     pub idle: Vec<Member>,
     pub busy: Vec<Member>,
+    /// They had a ticket until the hold ran out, and were not heard from since.
+    pub silent: Vec<Member>,
     /// They can do nothing now, whatever there is.
     pub paused: Vec<Member>,
 }
@@ -93,7 +95,7 @@ pub struct FreeTeam {
     pub suits_none_count: usize,
     /// How many tickets are ready in all, counted up to 100.
     pub ready_count: usize,
-    /// How many of those an agent stopped at, and nobody went on with them since.
+    /// How many of those an agent stopped at, or had until nothing more was heard, and nobody went on with them since.
     #[serde(default)]
     pub stopped_at: usize,
     /// Open tickets that wait on something unfinished. This and the next ones are counted up to 200.
@@ -121,6 +123,10 @@ pub struct LookFirst {
     /// are given out, the same is done twice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub same_as: Option<SameAs>,
+    /// An agent had it until its hold ran out, less than two hours after it was last heard from. It may still be at
+    /// it, and then the same is done twice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub had: Option<Had>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SameAs {
@@ -184,9 +190,10 @@ pub struct FreeAgents {
 operation!(Free: FreeAgentsIn => FreeAgents, "tickets.free_agents", "Agents without work", "Agents that have nothing left to do, or whose work only waits for someone to look at it, by team, and why: tickets are ready and nobody took them, the rest waits on something, nothing is planned, or nothing is left. It lists what they could start now, and what has to be done first. Give them tickets with `tickets.give_out`, after a look at those in `look_first`, or let them go on by themselves until a time with `tickets.keep_on`.");
 impl Query for Free {
     fn run(v: &View, i: FreeAgentsIn) -> Result<FreeAgents, Fault> {
-        let AgentsNow { mut idle, mut busy, paused } = (v.service::<Idle>()?.0)(v)?;
+        let AgentsNow { mut idle, mut busy, mut silent, paused } = (v.service::<Idle>()?.0)(v)?;
         idle.retain(|m| i.agent.as_ref().is_none_or(|a| *a == m.id));
         busy.retain(|_| i.agent.is_none());
+        silent.retain(|_| i.agent.is_none());
         let mut out = FreeAgents {
             agents: idle.len(),
             teams: vec![],
@@ -227,6 +234,12 @@ impl Query for Free {
                 None => out.no_team.push(m.id),
             }
         }
+        // They do not go on by themselves, and still count among those who can do a ticket.
+        for m in silent {
+            for t in theirs(v, &m.id, &teams)? {
+                of_team.entry(t).or_default().push(m.id.clone());
+            }
+        }
         out.at_work = more(v, busy, &teams, &mut stand, &mut of_team)?;
         out.teams = stand.into_values().filter(|t| !t.agents.is_empty()).collect();
         // One that keeps others waiting is worth more than its own priority says.
@@ -250,10 +263,15 @@ fn hand_out(
     paused: &[String],
     able: &mut BTreeMap<String, Able>,
 ) -> Result<(), Fault> {
+    let now = v.now();
     let mut tickets = Vec::new();
     for b in &t.ready {
-        tickets.extend(v.get::<Ticket>(&b.id)?);
+        tickets.extend(v.get::<Ticket>(&b.id)?.map(|x| x.at(now)));
     }
+    // Others come first, as long as whoever had one may still be at it.
+    let may_be_at_it = |x: &Ticket| x.stopped().filter(|h| now < h.heard.saturating_add(rules::plan::SILENT)).cloned();
+    tickets.sort_by_key(|x| may_be_at_it(x).is_some());
+    t.ready.sort_by_key(|b| tickets.iter().position(|x| x.id == b.id));
     for a in all.iter().chain(&t.agents).chain(paused) {
         if !able.contains_key(a) {
             able.insert(a.clone(), suits::able(v, a)?);
@@ -278,9 +296,10 @@ fn hand_out(
     for x in &tickets {
         let same = overlap::same_as(v, x, &known, |o| overlap::is_taken(o) || before.contains(&o.id.as_str()))?;
         let only_title = only_title(v, x)?;
-        if only_title || same.is_some() {
+        let had = may_be_at_it(x);
+        if only_title || same.is_some() || had.is_some() {
             let same_as = same.map(SameAs::from);
-            t.look_first.push(LookFirst { ticket: x.id.clone(), only_title, same_as });
+            t.look_first.push(LookFirst { ticket: x.id.clone(), only_title, same_as, had });
         }
         before.push(&x.id);
     }
@@ -296,8 +315,8 @@ pub(crate) fn only_title(v: &View, t: &Ticket) -> Result<bool, Fault> {
 /// The agents that take tickets of a team, by name, as far as whoever asks can see them, and then those that are
 /// paused.
 pub(crate) fn agents_of(v: &View, team: &str) -> Result<(Vec<String>, Vec<String>), Fault> {
-    let AgentsNow { idle, busy, paused } = (v.service::<Idle>()?.0)(v)?;
-    let mut all: Vec<Member> = idle.into_iter().chain(busy).collect();
+    let AgentsNow { idle, busy, silent, paused } = (v.service::<Idle>()?.0)(v)?;
+    let mut all: Vec<Member> = idle.into_iter().chain(busy).chain(silent).collect();
     all.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
     Ok((of_one(v, &all, team)?, of_one(v, &paused, team)?))
 }
@@ -409,7 +428,9 @@ fn how_it_stands(v: &View, team: &str) -> Result<FreeTeam, Fault> {
     let mut stopped_at = 0;
     for t in ready {
         if pauses.map(|p| p(v, &t)).transpose()?.flatten().is_none() {
-            stopped_at += usize::from(crate::given::of(v, &t.id)?.is_some_and(|g| g.still_waits(&t)));
+            let gave_up = || Ok::<_, Fault>(crate::given::of(v, &t.id)?.is_some_and(|g| g.still_waits(&t)));
+            let agent = t.stopped().map(|h| v.get::<Member>(&h.holder)).transpose()?.flatten();
+            stopped_at += usize::from(agent.is_some_and(|m| m.is_agent()) || gave_up()?);
             free.push(t.brief(now));
         }
     }

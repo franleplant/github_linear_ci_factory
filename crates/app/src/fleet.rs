@@ -34,7 +34,10 @@ pub fn areas() -> Areas {
 fn known(v: &View, m: &Member, from: u64) -> Result<Known, Fault> {
     let agent = v.get::<Agent>(&m.id)?;
     let mut last: Vec<Last> = Vec::new();
-    let held = home::held(v, &m.id)?.0;
+    let (held, covered) = home::held(v, &m.id)?;
+    // Where its pull request waits for someone, its ticket does too, as on the overview.
+    let waits = held.iter().any(|w| w.about.starts_with("pull:") && w.rests)
+        && !held.iter().any(|w| w.about.starts_with("pull:") && !w.rests);
     for t in held.iter().filter_map(|w| w.about.strip_prefix("ticket:")) {
         // Taking it, moving it, and saying where it stands.
         let moved = v.list::<Moved>(&(t,), None, usize::MAX)?.items.into_iter().filter(|x| x.by == m.id).map(|x| x.at);
@@ -54,6 +57,7 @@ fn known(v: &View, m: &Member, from: u64) -> Result<Known, Fault> {
                 && w.what != home::PAUSED
                 && w.what != home::HANDED_IN
                 && w.quiet_since.is_none()
+                && !(waits && covered.contains(&w.about))
                 && !asked.iter().any(|(_, about)| about.contains(&w.about)),
             silent: w.quiet_since.is_some(),
             held: w.needs.is_some() || w.what == home::PAUSED,

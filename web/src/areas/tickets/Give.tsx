@@ -3,7 +3,7 @@ import { Bot } from "lucide-react";
 import { Link } from "react-router";
 import { useAct, useRead } from "../../api/client";
 import type { Scope } from "../../api/ops.gen";
-import { inOrder, list, plural, t } from "../../text";
+import { inOrder, list, plural, rich, t } from "../../text";
 import { Act, FormButton, Menu, Notice, Reference, TextField, Time, Who, toast } from "../../ui";
 import { isClosed } from "./state";
 import type { Detail } from "./types";
@@ -54,6 +54,14 @@ export const isGiven = (d: Detail): boolean => d.given !== null && d.given !== u
 
 /** Its agent says that it is done, and nobody has looked yet. */
 export const isHandedIn = (d: Detail): boolean => d.given?.done === true && d.ticket.category === "in_review" && d.ticket.hold?.holder === d.given.agent;
+
+/** Whoever had it let their hold run out without a word. Nobody has it since. */
+export function LastHad(p: { detail: Detail }) {
+  const { given, ticket: x } = p.detail;
+  // What became of giving it says the same.
+  if (!x.had || x.hold || x.assignee || given?.ended) return null;
+  return <p className="muted">{rich("{who} had this and last did something for it {when}", { who: <Who key="who" id={x.had.holder} />, when: <Time key="when" at={x.had.heard} /> })}</p>;
+}
 
 /** What became of giving it, until the agent holds it. */
 export function Given(p: { detail: Detail }) {

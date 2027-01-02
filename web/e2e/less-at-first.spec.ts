@@ -54,7 +54,7 @@ test("the main screens say each thing once, and what few need is one press away"
     await route.fulfill({ response, json: { ...body, output: { ...body.output, agents: [one, ...more] } } });
   });
   await open(page, "agents/all");
-  await expect(page.getByRole("heading", { name: "At work 41" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Waiting 41" })).toBeVisible();
   const row = page.locator(".roster > .row").filter({ hasText: "Taper dipper" });
   await expect(row).toBeHidden();
   await page.getByRole("searchbox", { name: "Find an agent" }).fill("dipper");

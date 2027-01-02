@@ -226,12 +226,8 @@ export function Flow() {
             <LatestBetween />
             <AloneInShort />
             <RulesInShort />
-            {flow.lanes.length === 0 && atWork ? (
-              // Who is at work is what the page is about then.
-              <p className="muted">
-                {t("No work has gone through a workflow yet.")} <Link to="/agents/ready">{t("Choose a ready-made one")}</Link>
-              </p>
-            ) : flow.lanes.length === 0 ? (
+            {/* Who is at work is what the page is about then. */}
+            {flow.lanes.length === 0 && atWork ? null : flow.lanes.length === 0 ? (
               <Notice title={t("No work has gone through a workflow yet")}>
                 <p>{t("A workflow starts work by itself when something happens, such as a new ticket. Once one is on, everything it does is on this page while it happens.")}</p>
                 <Link className="button" to="/agents/ready">{t("Choose a ready-made one")}</Link>

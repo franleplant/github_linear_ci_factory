@@ -3764,7 +3764,7 @@ export type FreeTeam = {
   suits_none_count?: number;
   /** How many tickets are ready in all, counted up to 100. */
   ready_count: number;
-  /** How many of those an agent stopped at, and nobody went on with them since. */
+  /** How many of those an agent stopped at, or had until nothing more was heard, and nobody went on with them since. */
   stopped_at?: number;
   /** Open tickets that wait on something unfinished. This and the next ones are counted up to 200. */
   waiting: number;
@@ -3962,6 +3962,14 @@ export type Grown = {
   tickets: (string)[];
   /** Who added them, those who added most first. */
   adders: (Adder)[];
+};
+/** Who had a ticket until the hold ran out. Nobody said that they stopped. */
+export type Had = {
+  holder: string;
+  /** When something they did last made the hold longer. */
+  heard: number;
+  /** When it ran out. */
+  ended: number;
 };
 /** What there is of work that an agent says is done. Of a pull request it has only what is left and what was guessed, because the rest is on its page. */
 export type HandedIn = {
@@ -4940,6 +4948,8 @@ export type LookFirst = {
   only_title: boolean;
   /** Another one that someone has already, or that comes before it in `gives`, has nearly the same title. If both are given out, the same is done twice. */
   same_as?: SameAs | null;
+  /** An agent had it until its hold ran out, less than two hours after it was last heard from. It may still be at it, and then the same is done twice. */
+  had?: Had | null;
 };
 /** The same with what the agent found, for whoever opens the project. */
 export type LookStanding = {
@@ -9456,6 +9466,8 @@ export type Ticket = {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */
@@ -15717,6 +15729,8 @@ export interface Ops {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */
@@ -17444,6 +17458,8 @@ export interface Ops {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */
@@ -25929,6 +25945,8 @@ export interface Ops {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */
@@ -26015,6 +26033,8 @@ export interface Ops {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */
@@ -26161,6 +26181,8 @@ export interface Ops {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */
@@ -26259,6 +26281,8 @@ export interface Ops {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */
@@ -26435,6 +26459,8 @@ export interface Ops {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */
@@ -26523,6 +26549,8 @@ export interface Ops {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */
@@ -26751,6 +26779,8 @@ export interface Ops {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */
@@ -26906,6 +26936,8 @@ export interface Ops {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */
@@ -27060,6 +27092,8 @@ export interface Ops {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */
@@ -27165,6 +27199,8 @@ export interface Ops {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */
@@ -27252,6 +27288,8 @@ export interface Ops {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */
@@ -27340,6 +27378,8 @@ export interface Ops {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */
@@ -27436,6 +27476,8 @@ export interface Ops {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */
@@ -27547,6 +27589,8 @@ export interface Ops {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */
@@ -27650,6 +27694,8 @@ export interface Ops {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */
@@ -27775,6 +27821,8 @@ export interface Ops {
   parent?: string | null;
   duplicate_of?: string | null;
   hold?: Hold | null;
+  /** Whose hold ran out, if nobody took it since and it was not moved. */
+  had?: Had | null;
   /** How many times it has been claimed. */
   claims: number;
   /** Not to be started before this time, in milliseconds since 1970. */

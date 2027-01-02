@@ -46,7 +46,7 @@ test("one person lets two agents go on until the morning, and sees what came of 
     const next = page.getByRole("list", { name: "What comes next" }).getByRole("listitem").filter({ hasText: "Stoneware yard" });
     await expect(next.getByText("Go on by themselves until")).toBeVisible();
     await expect(next.getByText("6 taken · 4 done · 2 given up · 1 agent gave up two in a row and takes no more")).toBeVisible({ timeout: 60_000 });
-    await expect(free.getByText("2 tickets are left, which agents gave up")).toBeVisible();
+    await expect(free.getByText("2 tickets are left, which agents stopped at")).toBeVisible();
     await say(page, "Nobody was there. Four are done, and the agent that gave up twice takes no more.");
     await look(page);
     await next.getByRole("button", { name: "Stop" }).click();

@@ -30,7 +30,7 @@ pub fn expire(tx: &mut Tx, id: &String) -> Result<(), Fault> {
         let Some(mut t) = tx.get::<Ticket>(id)?.filter(|t| t.has_expired(tx.now())) else { return Ok(()) };
         let Some(h) = t.hold.clone() else { return Ok(()) };
         let from = t.category;
-        t.let_go();
+        t.run_out();
         // Nothing is wrong with an agent that stops while its ticket has to wait, so it stays the agent's.
         let keeps = t.waiting && crate::given::of(tx, id)?.is_some_and(|g| g.elsewhere && g.agent == h.holder);
         t.assignee = keeps.then(|| h.holder.clone());
@@ -206,6 +206,7 @@ fn enter_with(
     if !from.is_held() && to.is_held() {
         t.home = if from == Category::NotStarted { t.status.clone() } else { flow.first(Category::NotStarted) };
     }
+    t.had = None;
     t.category = to;
     t.status = status.unwrap_or_else(|| flow.first(to));
     if !to.is_held() {
@@ -279,6 +280,7 @@ pub(crate) fn give(tx: &mut Tx, t: &mut Ticket, member: String, length: Option<u
         lease::claim(&t.lease(), t.claims, member.clone(), tx.now(), long).map_err(|e| lease_fault(tx, e, t))?
     };
     t.claims = l.epoch;
+    t.had = None;
     let run = tx.actor().run.clone().filter(|_| tx.actor().member == member);
     t.hold = Some(Hold { run, ..Hold::new(l, length) });
     t.assignee = Some(member);

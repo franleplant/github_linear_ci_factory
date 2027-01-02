@@ -20,7 +20,8 @@ function Why(p: { team: FreeTeam }) {
   const [first] = x.first;
   switch (x.why) {
     case "ready":
-      if (x.stopped_at === x.ready_count) return plural(x.ready_count, { one: "{n} ticket is left, which an agent gave up", other: "{n} tickets are left, which agents gave up" });
+      if (x.stopped_at === x.ready_count) return plural(x.ready_count, { one: "{n} ticket is left, which an agent stopped at", other: "{n} tickets are left, which agents stopped at" });
+      if (x.stopped_at) return plural(x.ready_count, { one: "{n} ticket is ready.", other: "{n} tickets are ready. Agents stopped at {stopped} of them" }, { stopped: number(x.stopped_at) });
       return plural(x.ready_count, { one: "{n} ticket is ready, and nobody took it", other: "{n} tickets are ready, and nobody took them" });
     case "waits":
       return (
@@ -65,13 +66,15 @@ const LEFT_OUT = () => t("They leave out tickets that an agent stopped at, those
 
 /** Why someone should look at a ticket before an agent begins on it. */
 function LookFirst(p: { of: NonNullable<FreeTeam["look_first"]>[number] }) {
-  const { same_as: same, only_title } = p.of;
+  const { same_as: same, only_title, had } = p.of;
   return (
     <p className="give-look small muted">
       {same ? (
         <>
           {same.with ? rich("Seems to ask for the same as one that {who} has:", { who: <Who key="who" id={same.with} /> }) : t("Seems to ask for the same as another one here:")} <Reference subject={`ticket:${same.ticket}`} plain />
         </>
+      ) : had ? (
+        rich("{who} had this, was heard from {when}, and may still be at it", { who: <Who key="who" id={had.holder} />, when: <Time key="when" at={had.heard} /> })
       ) : (
         only_title && (
           <>
@@ -102,7 +105,7 @@ function GiveOut(p: { team: FreeTeam; all: FreeAgents }) {
     return ticket ? [{ agent: g.agent, ticket, look: p.team.look_first?.find((x) => x.ticket === g.ticket) }] : [];
   });
   // What needs a look is not far down in a long list.
-  pairs.sort((a, b) => Number(Boolean(b.look?.same_as)) - Number(Boolean(a.look?.same_as)) || Number(Boolean(b.look)) - Number(Boolean(a.look)));
+  pairs.sort((a, b) => Number(Boolean(b.look?.same_as ?? b.look?.had)) - Number(Boolean(a.look?.same_as ?? a.look?.had)) || Number(Boolean(b.look)) - Number(Boolean(a.look)));
   const others = agents.filter((a) => !pairs.some((x) => x.agent === a));
   const picked = (form: FormData) => pairs.filter((x) => form.get(x.ticket.id) !== null);
   return (
@@ -132,7 +135,7 @@ function GiveOut(p: { team: FreeTeam; all: FreeAgents }) {
         {pairs.map(({ agent, ticket, look }) => (
           <li key={ticket.id}>
             <label>
-              <input type="checkbox" name={ticket.id} defaultChecked={!look?.same_as} />
+              <input type="checkbox" name={ticket.id} defaultChecked={!look?.same_as && !look?.had} />
               <Who id={agent} />
               <span dir="auto">{ticket.title}</span>
             </label>

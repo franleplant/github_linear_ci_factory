@@ -189,15 +189,10 @@ export function OpenFlags() {
   const shared = useSharedObstacles();
   const { full } = usePrefs();
   if (!open) return null;
-  const all = <Link to="/agents/flags">{open.items.length + way.length + unasked.length > 0 ? t("See all") : t("What is watched for")}</Link>;
-  if (open.items.length + way.length + unasked.length + shared.length === 0)
-    return (
-      <p className="muted">
-        {t("No odd behavior is waiting for a person.")} {all}
-      </p>
-    );
+  // The tab above leads to what is watched for, so an empty list needs no line.
+  if (open.items.length + way.length + unasked.length + shared.length === 0) return null;
   return (
-    <Section title={t("Odd behavior")} actions={all}>
+    <Section title={t("Odd behavior")} actions={<Link to="/agents/flags">{t("See all")}</Link>}>
       <Rows label={t("Odd behavior")} cells={3}>
         <FlagRows flags={open.items} most={5} waiting={!full} />
         {way.slice(0, 5).map((x) => (

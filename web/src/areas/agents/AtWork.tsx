@@ -318,7 +318,7 @@ export function WhoDoesWhat() {
               <Waiting items={stuck.filter((d) => d.work.needs)} />
               {stopped.length > 0 && <Halted title={t("Cannot go on")} items={stopped} said={(n) => plural(n, { one: "{n} agent asks this", other: "{n} agents ask this" })} />}
               {quiet.length > 0 && (
-                <Halted title={t("Not heard from for hours")} folded about={t("They hold a ticket, and nothing they did since is on record.")} items={quiet} said={(n) => plural(n, { one: "{n} agent wrote this", other: "{n} agents wrote this" })} />
+                <Halted title={t("Not heard from for hours")} folded about={t("They have a ticket, or had one until their hold ran out, and nothing they did since is on record. Others can take a ticket whose hold ran out.")} items={quiet} said={(n) => plural(n, { one: "{n} agent wrote this", other: "{n} agents wrote this" })} />
               )}
               <ComesNext />
               <WithoutWork />
