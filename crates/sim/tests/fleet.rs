@@ -170,6 +170,8 @@ fn an_agent_that_dropped_its_ticket_without_a_word_is_not_without_work() {
     assert_eq!(free()["teams"][0]["gives"][0]["ticket"], other_ticket);
     o.ok(&o.boss, "tickets.update", json!({ "ticket": other_ticket, "assignee": o.boss.member }));
     let first = free()["teams"][0]["look_first"][0].clone();
+    let was = json!([{ "ticket": t, "agent": scout.member, "heard": took }]);
+    assert_eq!(free()["teams"][0]["stopped"], was, "it did not say that it stops");
     assert_eq!((&first["ticket"], &first["had"]["holder"]), (&t, &json!(scout.member)), "{first}");
     o.ok(&o.boss, "tickets.update", json!({ "ticket": other_ticket, "clear": ["assignee"] }));
     // The goal that it is for says so as well.
@@ -183,8 +185,15 @@ fn an_agent_that_dropped_its_ticket_without_a_word_is_not_without_work() {
     let of = |goal: &Value| o.ok(&o.boss, "tickets.free_agents", json!({ "project": goal }));
     let team = of(&goal)["teams"][0].clone();
     assert_eq!((&team["gives"][0]["ticket"], &team["ready_count"]), (&other_ticket, &json!(2)), "{team}");
+    // A team without a free agent has none to give out, and its tickets are counted all the same.
+    o.ok(&o.boss, "access.create_team", json!({ "name": "Roof", "handle": "roof", "visibility": "organization" }));
+    o.ok(&o.boss, "projects.edit", json!({ "project": goal, "teams": ["core", "roof"] }));
+    let tiles = json!({ "team": "roof", "title": "Lay the tiles", "project": goal });
+    let tiles = o.ok(&o.boss, "tickets.create", tiles)["id"].clone();
+    assert_eq!((of(&goal)["teams"].as_array().unwrap().len(), &of(&goal)["ready_count"]), (1, &json!(3)));
+    o.ok(&o.boss, "tickets.cancel", json!({ "ticket": tiles, "reason": "No tiles" }));
     let empty = o.ok(&o.boss, "projects.create", json!({ "name": "A dry barn", "teams": ["core"] }))["id"].clone();
-    assert_eq!(of(&empty), json!({ "agents": 0, "teams": [], "not_begun": [], "no_team": [] }));
+    assert_eq!(of(&empty), json!({ "agents": 0, "teams": [], "ready_count": 0, "not_begun": [], "no_team": [] }));
     assert!(o.no(&o.boss, "tickets.free_agents", &json!({ "project": "nothere" })).contains("such project"));
     // While a person has it paused, nobody is missed at it, and the list of agents says the same.
     let pause =

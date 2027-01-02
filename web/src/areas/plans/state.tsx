@@ -54,7 +54,7 @@ export const Doubted = (p: { now: Movement }) => (p.now.doubt && p.now.doubt !==
 
 /** Why a goal stands as it does, and who works on it. */
 export function HowItStands(p: { now: Movement; over: boolean }) {
-  const { stand, silent = [], held_up = [], stopped = 0, stopped_at = [], waiting, waits_for, for_you = [], on_agents, ready, blocked, quiet_since, doubt, after = [], behind = [], until } = p.now;
+  const { stand, silent = [], held_up = [], stopped = 0, stopped_at = [], could_not_begin = 0, could_not_begin_at = [], waiting, waits_for, for_you = [], on_agents, ready, blocked, quiet_since, doubt, after = [], behind = [], until } = p.now;
   const { full } = usePrefs();
   // What others hold waits for a person, which is said above.
   const workers = p.now.workers.filter((w) => !held_up.includes(w));
@@ -128,6 +128,12 @@ export function HowItStands(p: { now: Movement; over: boolean }) {
         <details className="made-of" open={full}>
           <summary className="muted">{plural(stopped, { one: "Agents stopped at 1 ticket, and nobody went on with it.", other: "Agents stopped at {n} tickets, and nobody went on with them." })}</summary>
           <References subjects={stopped_at} />
+        </details>
+      )}
+      {could_not_begin > 0 && !p.over && !later && (
+        <details className="made-of" open={full}>
+          <summary className="muted">{plural(could_not_begin, { one: "An agent was given 1 ticket and could not begin.", other: "Agents were given {n} tickets and could not begin." })}</summary>
+          <References subjects={could_not_begin_at} />
         </details>
       )}
       {quiet_since && !p.over && !later && stand === "stuck" && (

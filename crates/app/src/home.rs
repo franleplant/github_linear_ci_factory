@@ -270,6 +270,18 @@ fn handed_in(v: &View, agent: &Member, g: &Given, t: &Ticket) -> Result<Need, Fa
     };
     Ok(Need { said_by: Some(by), alike: Some(alike), handed_in: Some(handed_in), ..need })
 }
+/// The same for whoever gives the ticket to another agent. One that took it by itself and fell silent may have left
+/// a note.
+pub fn why_stopped(v: &View, t: &Ticket, agent: &str) -> Result<Option<String>, Fault> {
+    let given = tickets::given::of(v, &t.id)?.filter(|g| g.agent == agent && g.still_waits(t));
+    // That nothing was heard from it is said apart, with when that was.
+    if let Some(g) = given.filter(|g| g.silent.is_none()) {
+        return why_left(v, &g, t);
+    }
+    let note = last_note(v, t)?.filter(|n| n.author.member == agent && n.author.run.is_none());
+    let said = note.and_then(|n| [n.findings, n.next, n.progress].into_iter().find(|s| !s.trim().is_empty()));
+    Ok(said.map(|w| excerpt(&w.split_whitespace().collect::<Vec<_>>().join(" "), BEGINNING)))
+}
 /// Why an agent stopped on a ticket, in its own words or those of its run.
 fn why_left(v: &View, g: &Given, t: &Ticket) -> Result<Option<String>, Fault> {
     if g.elsewhere

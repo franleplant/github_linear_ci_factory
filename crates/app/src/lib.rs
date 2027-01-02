@@ -160,6 +160,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(::tickets::word::LastOf(last_words::of))
         .with(::tickets::look_again::Found(last_words::found))
         .with(::tickets::free::Idle(home::idle))
+        .with(::tickets::free::WhyLeft(home::why_stopped))
         .with(::agents::short::InLine(short::in_line))
         .with(::tickets::suits::Uses(home::uses))
         .with(workflows::spending::GoalOf(costs::goal_of))

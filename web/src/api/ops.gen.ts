@@ -3757,8 +3757,8 @@ export type FreeTeam = {
   ready: (Brief)[];
   /** Which of these goes to which agent, so that each gets one that it can do. */
   gives?: (TicketForAgent)[];
-  /** Those of `gives` that an agent stopped at before, with that agent. Another one gets it where there is one. */
-  stopped?: (TicketForAgent)[];
+  /** Those of `gives` that an agent stopped at before, or could not begin. Another one gets it where there is one. */
+  stopped?: (StoppedAt)[];
   /** Those of `gives` that a person should look at before an agent begins. */
   look_first?: (LookFirst)[];
   /** Tickets that are ready and that no agent of the team can do, with what is missing. At most 20. */
@@ -5732,6 +5732,10 @@ export type Movement = {
   stopped?: number;
   /** Which they are, such as `ticket:…`. The first few. */
   stopped_at?: (string)[];
+  /** Of those that are ready, how many an agent was given and could not begin. */
+  could_not_begin?: number;
+  /** Which they are, such as `ticket:…`. The first few. */
+  could_not_begin_at?: (string)[];
   /** Tickets that wait on other work. */
   blocked: number;
   /** When a ticket was last begun, handed on or finished. Only for a goal that nobody works on. */
@@ -9061,6 +9065,17 @@ export type StillPicture = {
   media: string;
   /** The picture itself, in base64. Left out over MCP, where it comes as a picture, and if it is over 2 MB. */
   base64?: string | null;
+};
+/** A ticket that an agent had, or was given, and that nobody went on with. */
+export type StoppedAt = {
+  ticket: string;
+  agent: string;
+  /** It was given the ticket and could not begin. What kept it from that may keep the next one from it too. */
+  could_not_begin?: boolean;
+  /** When it was last heard from, if it did not say that it stops. */
+  heard?: number | null;
+  /** Why, in its words or those of Plumbline, as far as you may know that. */
+  why?: string | null;
 };
 export type Storage = {
   /** When it was measured, which is once a day. Absent if it was not yet. */
@@ -26613,6 +26628,8 @@ export interface Ops {
   agents: number;
   /** Teams where you can give out tickets come first, and among them those whose agents have something to do. */
   teams: (FreeTeam)[];
+  /** Only with `project`: how many of its tickets are ready in all teams where you can give them out, also where no agent is free. */
+  ready_count?: number | null;
   /** Agents that have a ticket already and did not begin. One ticket for each. */
   not_begun: (NotBegun)[];
   /** Agents that can change tickets in no team that you can see. */

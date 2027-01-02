@@ -84,6 +84,10 @@ pub fn of(v: &View, ticket: &str) -> Result<Option<Given>, Fault> {
 pub(crate) fn was_left(v: &View, t: &Ticket) -> Result<bool, Fault> {
     Ok(of(v, &t.id)?.is_some_and(|g| !g.done && g.still_waits(t)))
 }
+/// Which agent was given it and could not begin, if nobody went on with it since.
+pub(crate) fn could_not_begin(v: &View, t: &Ticket) -> Result<Option<String>, Fault> {
+    Ok(of(v, &t.id)?.filter(|g| g.not_started.is_some() && g.still_waits(t)).map(|g| g.agent))
+}
 /// Remembers to whom a ticket was given just now, or that no agent has it.
 pub fn note(tx: &mut Tx, ticket: &str, to: Option<(&str, Author)>) -> Result<(), Fault> {
     keep(tx, ticket, to, false)
