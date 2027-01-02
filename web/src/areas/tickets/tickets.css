@@ -15,6 +15,7 @@
 .history { gap: var(--s1); font-size: var(--small); }
 .history > li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); }
 .history time { color: var(--muted); }
+.history .reworded-places { flex-basis: 100%; }
 .add-link { display: grid; gap: var(--s2); }
 .happened { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 0.35em; min-inline-size: 0; white-space: pre-wrap; }
 .circle { display: grid; gap: var(--s1); padding-inline-start: var(--s5); font-size: var(--small); }

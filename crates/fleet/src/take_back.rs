@@ -26,13 +26,13 @@ pub enum How {
     Cancel,
     /// A ticket that it closed is opened again.
     Reopen,
-    /// A document has the text from before again.
+    /// A document or a ticket says again what it said before.
     GoBack,
     /// A document that it began is put away.
     PutAway,
     /// A saved fact is retired.
     Retire,
-    /// A ticket that it changed. What it said before is not kept, so a person has to look.
+    /// A ticket that it changed, and that cannot be put back by itself, so a person has to look.
     Look,
 }
 /// One thing that an agent did, and what stands against taking it back.
@@ -107,7 +107,7 @@ pub struct TookBack {
     /// So many other things are taken back already.
     pub done: u64,
 }
-operation!(TakeBack: TakeBackIn => TookBack, "fleet.take_back", "Take back what an agent did", "Takes back what you choose of what an agent made and changed, for one reason. Merged changes get a pull request each that reverts them, open ones are closed, tickets it made are cancelled, also those that such a change finished, and those it closed are opened again, documents go back to their text from before, and saved facts are retired. All of it happens, or none. Nothing is erased. Only a person does this. Read fleet.made first.");
+operation!(TakeBack: TakeBackIn => TookBack, "fleet.take_back", "Take back what an agent did", "Takes back what you choose of what an agent made and changed, for one reason. Merged changes get a pull request each that reverts them, open ones are closed, tickets it made are cancelled, also those that such a change finished, and those it closed are opened again, documents and tickets go back to their text from before, and saved facts are retired. All of it happens, or none. Nothing is erased. Only a person does this. Read fleet.made first.");
 impl Command for TakeBack {
     fn run(tx: &mut Tx, i: TakeBackIn) -> Result<TookBack, Fault> {
         let me = tx.actor().member.clone();

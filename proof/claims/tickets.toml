@@ -1594,3 +1594,30 @@ covers = "code"
 file = "crates/sim/tests/planning.rs"
 check = "a_forecast_knows_how_many_work_on_it_now"
 limits = "Four hold tickets instead of one, at a steady pace. That four finish four times as much is an assumption, and fewer hands than before are not counted."
+
+[[claim]]
+supports = ["TKT-1", "NAV-15"]
+claim = "A ticket keeps what it asked for before each change. If an agent takes away or rewrites something that a person had asked for, that person is asked, and has their words back or agrees. Changes of a person to another part do not hide it, and what an agent only added asks nobody."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/wording.rs"
+check = "whoever_asked_hears_what_an_agent_made_of_it_and_has_it_back_or_agrees"
+limits = "One story. Tickets changed before this was built keep nothing from then. What an import changes is not kept. Words are compared and not what they mean, so a better spelling asks too. Labels, dates and the team's own fields from before are not kept."
+
+[[claim]]
+supports = ["NAV-15", "PR-19", "FAC-35"]
+claim = "No agent merges a change for a ticket in which an agent changed what a person had asked for, until a person agreed or merges it. Whoever cannot see the ticket is told that there is one."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/wording.rs"
+check = "a_change_for_what_an_agent_made_of_a_wish_waits_for_a_person"
+limits = "One pull request merged directly. Merging through the queue and by a policy uses the same question and is not tried here. An agent can still take the ticket off the pull request."
+
+[[claim]]
+supports = ["TKT-1", "NAV-3", "NAV-15"]
+claim = "From the inbox, the ticket and the pull request a person sees in one press what an agent changed in what they asked for, and puts it back."
+level = "tested"
+covers = "code"
+file = "web/e2e/asked-for-something-else.spec.ts"
+check = "a person has back what an agent made of their ticket"
+limits = "One story in one browser, with agents that work elsewhere."

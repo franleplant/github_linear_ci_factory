@@ -334,7 +334,7 @@ plumbline fleet steerings
 
 ## Take back what an agent did
 
-Takes back what you choose of what an agent made and changed, for one reason. Merged changes get a pull request each that reverts them, open ones are closed, tickets it made are cancelled, also those that such a change finished, and those it closed are opened again, documents go back to their text from before, and saved facts are retired. All of it happens, or none. Nothing is erased. Only a person does this. Read fleet.made first.
+Takes back what you choose of what an agent made and changed, for one reason. Merged changes get a pull request each that reverts them, open ones are closed, tickets it made are cancelled, also those that such a change finished, and those it closed are opened again, documents and tickets go back to their text from before, and saved facts are retired. All of it happens, or none. Nothing is erased. Only a person does this. Read fleet.made first.
 
 Not settled yet: it can still change without notice.
 

@@ -70,6 +70,7 @@ pub fn over(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
     for n in tx.list::<Note>(&(&id,), None, usize::MAX)?.items {
         tx.remove(&n)?;
     }
+    crate::wording::removed(tx, &id)?;
     for d in tx.by::<Ticket>("duplicate", &(&id,), None, usize::MAX)?.items {
         ripple(tx, On::Ticket(d.id))?;
     }

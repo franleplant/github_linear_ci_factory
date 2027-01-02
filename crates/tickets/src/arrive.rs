@@ -260,6 +260,7 @@ fn changed(tx: &Tx, old: Option<&Ticket>, t: &Ticket) -> Result<BTreeMap<String,
 fn empty(tx: &mut Tx, b: &Beginning, flow: &Flow) -> Result<Ticket, Fault> {
     let place = Scope::team(&b.team);
     Ok(Ticket {
+        agreed: None,
         hidden: None,
         id: ops::short_id(tx)?,
         team: b.team.clone(),

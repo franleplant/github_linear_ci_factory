@@ -59,6 +59,12 @@ pub fn outside(v: &View, l: &Policy, p: &Pull) -> Result<Option<String>, Fault> 
     if crate::left_over::given_up(v, p)? {
         return Ok(Some("It may not be wanted any more, so a person has to say that it should merge.".into()));
     }
+    if !crate::left_over::reworded(v, p)?.is_empty() {
+        return Ok(Some(
+            "An agent changed what a person had asked for in its ticket, so a person has to say that this is right."
+                .into(),
+        ));
+    }
     let everyone = [p.author.member.clone()].into_iter().chain(p.contributors.iter().map(|c| c.member.clone()));
     let everyone: std::collections::BTreeSet<String> = everyone.collect();
     let t = terms(v, l.clone())?;

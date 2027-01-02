@@ -99,6 +99,7 @@ It answers:
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
 | `word` | {by, left, guessed, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
 | `shaken` | {at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
+| `agreed` | {by, at, n} | Optional. A person who said that it asks for the right thing, after an agent had changed that. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
@@ -108,6 +109,84 @@ It answers:
 
 ```sh
 plumbline tickets accept $SECOND
+```
+
+## Say what it asks for is right
+
+An agent changed what a person had asked for in this ticket, and you say that it is right as it is now. To have something back instead, write it again with tickets.update. Only a person with write access does this.
+
+A person has to confirm it with their own sign-in.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `tickets_agree` |
+| Command line | `plumbline tickets agree` |
+| API | `POST /api/v1/ORGANIZATION/tickets.agree` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `team` | text |  |
+| `title` | text |  |
+| `description` | text |  |
+| `type` | text | `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. |
+| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
+| `status` | text | One of the team's statuses, within the category. |
+| `priority` | number | 0 is urgent, 4 is lowest. |
+| `assignee` | text | Optional. |
+| `labels` | list of text |  |
+| `estimate` | number | Optional. In whatever unit the team uses. |
+| `start` | text | Optional. `YYYY-MM-DD`. |
+| `due` | text | Optional. `YYYY-MM-DD`. |
+| `project` | text | Optional. |
+| `milestone` | text | Optional. |
+| `cycle` | text | Optional. |
+| `rolled_over` | number | Optional. How many cycles it was left over from. |
+| `repositories` | list of text | Repositories the work is in. |
+| `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
+| `fields` | JSON | The team's own fields. |
+| `criteria` | list of {id, text, supported, accepted} |  |
+| `proof` | none\|supported\|accepted |  |
+| `created_by` | {member, client, run} |  |
+| `created_at` | number |  |
+| `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
+| `created_nth` | number | Optional. Its place among those created together, such as all that a proposal says. |
+| `updated_at` | number |  |
+| `closed_at` | number | Optional. |
+| `parent` | text | Optional. |
+| `duplicate_of` | text | Optional. |
+| `hold` | {holder, epoch, until, length, run, paused, changed} | Optional. |
+| `claims` | number | How many times it has been claimed. |
+| `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
+| `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
+| `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
+| `wanted` | number | Optional. How many customers want it. |
+| `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
+| `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
+| `reopened_why` | text | Optional. Why it was last opened again. |
+| `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
+| `word` | {by, left, guessed, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
+| `shaken` | {at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
+| `agreed` | {by, at, n} | Optional. A person who said that it asks for the right thing, after an agent had changed that. |
+| `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
+| `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
+| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
+| `home` | text | Optional. The status to go back to when a hold ends. |
+| `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
+| `hidden` | {by, at, why} | Optional. Someone who manages the place hid what it says. |
+
+```sh
+plumbline tickets agree $FIRST   # refused
 ```
 
 ## Change many tickets
@@ -303,6 +382,7 @@ It answers:
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
 | `word` | {by, left, guessed, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
 | `shaken` | {at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
+| `agreed` | {by, at, n} | Optional. A person who said that it asks for the right thing, after an agent had changed that. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
@@ -412,6 +492,7 @@ It answers:
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
 | `word` | {by, left, guessed, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
 | `shaken` | {at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
+| `agreed` | {by, at, n} | Optional. A person who said that it asks for the right thing, after an agent had changed that. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
@@ -449,7 +530,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, created_nth, updated_at, closed_at, parent, duplicate_of, hold, claims, put_off, waiting, later, wanted, reopened, reason, reopened_why, completed_anyway, word, shaken, temporary_until, summary, origin, home, changed, hidden} | Optional. |
+| `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, created_nth, updated_at, closed_at, parent, duplicate_of, hold, claims, put_off, waiting, later, wanted, reopened, reason, reopened_why, completed_anyway, word, shaken, agreed, temporary_until, summary, origin, home, changed, hidden} | Optional. |
 | `because` | text | Optional. Why this one came before others: it was assigned to you, or its goal was put first and you can see that goal. Without a ticket, why none of those that are ready is for you. |
 
 ```sh
@@ -635,6 +716,7 @@ It answers:
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
 | `word` | {by, left, guessed, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
 | `shaken` | {at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
+| `agreed` | {by, at, n} | Optional. A person who said that it asks for the right thing, after an agent had changed that. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
@@ -712,6 +794,7 @@ It answers:
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
 | `word` | {by, left, guessed, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
 | `shaken` | {at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
+| `agreed` | {by, at, n} | Optional. A person who said that it asks for the right thing, after an agent had changed that. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
@@ -804,7 +887,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, created_nth, updated_at, closed_at, parent, duplicate_of, hold, claims, put_off, waiting, later, wanted, reopened, reason, reopened_why, completed_anyway, word, shaken, temporary_until, summary, origin, home, changed, hidden} |  |
+| `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, created_nth, updated_at, closed_at, parent, duplicate_of, hold, claims, put_off, waiting, later, wanted, reopened, reason, reopened_why, completed_anyway, word, shaken, agreed, temporary_until, summary, origin, home, changed, hidden} |  |
 | `ready` | yes or no | It can be started now. |
 | `parent` | {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, word, wanted, created_at, updated_at, closed_at, fields} | Optional. |
 | `blocked_by` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, word, wanted, created_at, updated_at, closed_at, fields} |  |
@@ -822,6 +905,7 @@ It answers:
 | `built_on` | {tickets, hidden} | Optional. What it was built on and was opened again, after this was finished. |
 | `had_finished` | {member, client, run} | Optional. The agent that had finished it, if someone opened it again since and said why. |
 | `untrusted` | yes or no | Its text is from outside the team, or from a run that read such text, and nobody here has accepted it. |
+| `reworded` | {by, at, whose, title, title_now, description, criteria, less} | Optional. An agent changed what a person had asked for here, and no person said that this is right. |
 | `promises` | list of {ticket, team, promise, target, since, due, flagged, missed, kept} | What it was promised by the team's targets, and whether that was kept. |
 | `from_outside` | {at, email, said} | Optional. It was sent through the public form or by email, and this was said since. |
 | `given` | {ticket, team, agent, by, at, run, not_started, ended, tells, elsewhere, silent, done} | Optional. The agent it was given to, and the run that began because of it. |
@@ -856,7 +940,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, created_nth, updated_at, closed_at, parent, duplicate_of, hold, claims, put_off, waiting, later, wanted, reopened, reason, reopened_why, completed_anyway, word, shaken, temporary_until, summary, origin, home, changed, hidden} |  |
+| `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, created_nth, updated_at, closed_at, parent, duplicate_of, hold, claims, put_off, waiting, later, wanted, reopened, reason, reopened_why, completed_anyway, word, shaken, agreed, temporary_until, summary, origin, home, changed, hidden} |  |
 | `ready` | yes or no | It can be started now. |
 | `parent` | {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, word, wanted, created_at, updated_at, closed_at, fields} | Optional. |
 | `blocked_by` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, word, wanted, created_at, updated_at, closed_at, fields} |  |
@@ -874,6 +958,7 @@ It answers:
 | `built_on` | {tickets, hidden} | Optional. What it was built on and was opened again, after this was finished. |
 | `had_finished` | {member, client, run} | Optional. The agent that had finished it, if someone opened it again since and said why. |
 | `untrusted` | yes or no | Its text is from outside the team, or from a run that read such text, and nobody here has accepted it. |
+| `reworded` | {by, at, whose, title, title_now, description, criteria, less} | Optional. An agent changed what a person had asked for here, and no person said that this is right. |
 | `promises` | list of {ticket, team, promise, target, since, due, flagged, missed, kept} | What it was promised by the team's targets, and whether that was kept. |
 | `from_outside` | {at, email, said} | Optional. It was sent through the public form or by email, and this was said since. |
 | `given` | {ticket, team, agent, by, at, run, not_started, ended, tells, elsewhere, silent, done} | Optional. The agent it was given to, and the run that began because of it. |
@@ -1009,6 +1094,7 @@ It answers:
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
 | `word` | {by, left, guessed, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
 | `shaken` | {at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
+| `agreed` | {by, at, n} | Optional. A person who said that it asks for the right thing, after an agent had changed that. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
@@ -1282,6 +1368,7 @@ It answers:
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
 | `word` | {by, left, guessed, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
 | `shaken` | {at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
+| `agreed` | {by, at, n} | Optional. A person who said that it asks for the right thing, after an agent had changed that. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
@@ -1492,6 +1579,7 @@ It answers:
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
 | `word` | {by, left, guessed, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
 | `shaken` | {at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
+| `agreed` | {by, at, n} | Optional. A person who said that it asks for the right thing, after an agent had changed that. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
@@ -1603,6 +1691,7 @@ It answers:
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
 | `word` | {by, left, guessed, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
 | `shaken` | {at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
+| `agreed` | {by, at, n} | Optional. A person who said that it asks for the right thing, after an agent had changed that. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
@@ -1678,6 +1767,7 @@ It answers:
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
 | `word` | {by, left, guessed, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
 | `shaken` | {at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
+| `agreed` | {by, at, n} | Optional. A person who said that it asks for the right thing, after an agent had changed that. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
@@ -1753,6 +1843,7 @@ It answers:
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
 | `word` | {by, left, guessed, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
 | `shaken` | {at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
+| `agreed` | {by, at, n} | Optional. A person who said that it asks for the right thing, after an agent had changed that. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
@@ -1851,6 +1942,7 @@ It answers:
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
 | `word` | {by, left, guessed, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
 | `shaken` | {at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
+| `agreed` | {by, at, n} | Optional. A person who said that it asks for the right thing, after an agent had changed that. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
@@ -2000,6 +2092,7 @@ It answers:
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
 | `word` | {by, left, guessed, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
 | `shaken` | {at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
+| `agreed` | {by, at, n} | Optional. A person who said that it asks for the right thing, after an agent had changed that. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
@@ -2106,6 +2199,7 @@ It answers:
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
 | `word` | {by, left, guessed, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
 | `shaken` | {at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
+| `agreed` | {by, at, n} | Optional. A person who said that it asks for the right thing, after an agent had changed that. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
@@ -2220,6 +2314,7 @@ It answers:
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
 | `word` | {by, left, guessed, shown, tells} | Optional. An agent finished it, and what stands behind that. Gone once a person confirms it. |
 | `shaken` | {at, tells} | Optional. Something that it was built on was opened again after it was finished. Gone once a person confirms it. |
+| `agreed` | {by, at, n} | Optional. A person who said that it asks for the right thing, after an agent had changed that. |
 | `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
@@ -2287,4 +2382,37 @@ It answers:
 
 ```sh
 plumbline tickets why $SECOND
+```
+
+## What ticket asked for before
+
+Each time someone changed the title, description or acceptance criteria of a ticket, latest first: who, when, and what was different.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `tickets_wordings` |
+| Command line | `plumbline tickets wordings` |
+| API | `POST /api/v1/ORGANIZATION/tickets.wordings` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+| `at` | number | Optional. Only what was changed at this time, such as the time of a line of tickets.history. |
+| `before` | number | Optional. Go on from here, with `next` of the answer before. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `changes` | list of {n, by, at, title, title_now, description, criteria, less} |  |
+| `next` | number | Optional. There is more before this one. |
+
+```sh
+plumbline tickets wordings $FIRST
 ```

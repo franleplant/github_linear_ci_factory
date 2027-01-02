@@ -63,10 +63,10 @@ export function WishTrouble(p: { subject: string }) {
     <Side title={troubles()[data.trouble]}>
       <div className="wish-trouble">
         <StatusMark mark="warn" tone="wait">
-          {data.trouble === "unasked" ? t("As far as the record shows, no person, ticket or goal is behind it.") : t("Someone should say whether it is still wanted.")}
+          {data.trouble === "unasked" ? t("As far as the record shows, no person, ticket or goal is behind it.") : data.trouble === "changed" ? t("The work began before that. Someone should say whether it still fits.") : t("Someone should say whether it is still wanted.")}
         </StatusMark>
         {data.because && data.because !== p.subject && <Reference subject={data.because} />}
-        <Act op="wish.want" input={{ of: p.subject }} />
+        <Act op="wish.want" input={{ of: p.subject }} {...(data.trouble === "changed" ? { label: t("It still fits") } : {})} />
       </div>
     </Side>
   );

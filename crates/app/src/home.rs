@@ -118,6 +118,7 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     all.extend(reached);
     all.extend(with_rest(v, &me, &asked)?);
     all.extend(built_on(v, &me)?);
+    all.extend(reworded(v, &me)?);
     for p in v.by::<Pull>("author", &(&me, false), None, MOST)?.items {
         if p.needs_work && matches!(p.state, State::Open | State::Draft) {
             all.push(own(v, &me, p)?);
@@ -536,6 +537,43 @@ fn with_rest(v: &View, me: &str, asked: &BTreeSet<String>) -> Result<Vec<Need>, 
     Ok(needs)
 }
 
+/// Tickets in which an agent changed what this person had asked for. Whoever builds it goes by what it says now.
+fn reworded(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
+    let mut needs = Vec::new();
+    for (t, r) in tickets::wording::asked_back(v, me, MOST)? {
+        let (mut agree, mut back) = (action("tickets.agree", json!({ "ticket": t.id })), r.difference.back());
+        agree.label = Some("Keep the change".into());
+        back["ticket"] = json!(t.id);
+        let back = Action { label: Some("Put mine back".into()), ..action("tickets.update", back) };
+        let may = v.level(&t.scope())? >= Level::Write;
+        needs.push(Need {
+            about: t.subject(),
+            title: Some(t.title.clone()),
+            place: t.scope(),
+            kind: NeedKind::Look,
+            what: "An agent changed what you asked for here.".into(),
+            said: Some(r.difference.in_short()).filter(|s| !s.is_empty()),
+            said_by: r.by.first().cloned(),
+            part_of: part_of(v, std::slice::from_ref(&t.id))?
+                .into_iter()
+                .filter(|g| !g.starts_with("ticket:"))
+                .collect(),
+            holds_up: vec![],
+            work: 0,
+            serves: None,
+            urgent: false,
+            due: None,
+            since: r.at,
+            actions: if may { vec![agree, back] } else { vec![] },
+            own_words: false,
+            same: vec![],
+            others: vec![],
+            alike: None,
+            handed_in: None,
+        });
+    }
+    Ok(needs)
+}
 /// Finished work that was built on something which is open again, one line for each of those. Nobody can tell
 /// from here whether it still holds, so a person says that, or has it done once more (PLAN-8, PLAN-10).
 fn built_on(v: &View, me: &str) -> Result<Vec<Need>, Fault> {

@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-870 views and actions. 810 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+872 views and actions. 812 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -1106,6 +1106,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 |---|---|---|---|
 | What an agent can do | agents | `tickets_abilities` | `plumbline tickets abilities` |
 | Accept text | tickets | `tickets_accept` | `plumbline tickets accept` |
+| Say what it asks for is right | everywhere | `tickets_agree` | `plumbline tickets agree` |
 | Change many tickets | tickets | `tickets_apply` | `plumbline tickets apply` |
 | Before you give it | tickets | `tickets_before_giving` | `plumbline tickets before-giving` |
 | What a change brought | pulls | `tickets_brought_by` | `plumbline tickets brought-by` |
@@ -1121,7 +1122,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Finish | home, tickets | `tickets_finish` | `plumbline tickets finish` |
 | Needs someone now | tickets | `tickets_flagged` | `plumbline tickets flagged` |
 | Agents without work | agents | `tickets_free_agents` | `plumbline tickets free-agents` |
-| Ticket | agents, chat, pulls, tickets, workflows | `tickets_get` | `plumbline tickets get` |
+| Ticket | agents, chat, everywhere, pulls, tickets, workflows | `tickets_get` | `plumbline tickets get` |
 | Give to an agent | agents, tickets | `tickets_give` | `plumbline tickets give` |
 | Give out tickets | agents | `tickets_give_out` | `plumbline tickets give-out` |
 | Repository guidance | Not on screen | `tickets_guidance` | `plumbline tickets guidance` |
@@ -1152,9 +1153,10 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Send offline edits | Not on screen | `tickets_sync` | `plumbline tickets sync` |
 | Take over | tickets | `tickets_take_over` | `plumbline tickets take-over` |
 | Remove link | tickets | `tickets_unlink` | `plumbline tickets unlink` |
-| Edit ticket | agents, tickets | `tickets_update` | `plumbline tickets update` |
+| Edit ticket | agents, everywhere, tickets | `tickets_update` | `plumbline tickets update` |
 | Who can do it | agents | `tickets_who_can` | `plumbline tickets who-can` |
 | Why not ready | tickets | `tickets_why` | `plumbline tickets why` |
+| What ticket asked for before | tickets | `tickets_wordings` | `plumbline tickets wordings` |
 
 ## trace
 
@@ -1335,6 +1337,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Withdraw advisory. Says that an advisory was a mistake, with the reason. It stays readable, and no repository is told to change anything because of it any more. Only a person who manages the repository can do this.
 - Say what you think of it. Says whether you would have accepted work that was picked for a spot check, and why if not. It changes nothing about the work. To take it back, revert it. To have the agent do it differently, correct it for good.
 - Set how much is checked. Has a share of the work that no person looked at picked at random, for a person to look at afterwards. Riskier work is picked at least as often. Give 0 to stop. Only a person can set it. Anyone else can propose it with `rules.propose`.
+- Say what it asks for is right. An agent changed what a person had asked for in this ticket, and you say that it is right as it is now. To have something back instead, write it again with tickets.update. Only a person with write access does this.
 - It is done. Says that tickets an agent finished are done as they are, when only the agent says so, when it says that something is left, or when something that they were built on was opened again. Nobody is asked about them any more. Only a person can say so. If something has to be done after all, use tickets.reopen.
 - Let agents go on until a time. Lets agents take the next ready ticket of a team by themselves whenever they have nothing left to do, until the time you set. Work that waits for a look or for an answer does not hold them up. Each ticket is given in your name, so you hear what comes of it. An agent gets only what it can do (`tickets.can_do`). They leave out tickets that an agent stopped at and those whose text came from outside, and tickets with nearly the same title as one that someone has already. An agent that leaves two in a row takes no more. Only a person can do it.
 - Tell these agents what to do. Tells the agents involved, such as which of two results stands or that something is no rule, and ends this. Each gets it with the next thing it does here, and as a direct message from you. If it shows again, it is listed again.

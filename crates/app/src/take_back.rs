@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use tickets::documents::{self, Doc};
 use tickets::memory::{self, Fact};
 use tickets::model::{Category, Pull as Known, Ticket};
-use tickets::{remarks, versions, work};
+use tickets::{ops, remarks, versions, wording, work};
 
 /// How much of what it did is looked through.
 const LOOK: usize = 2000;
@@ -27,6 +27,8 @@ struct Did {
     seen: BTreeMap<&'static str, BTreeMap<String, u64>>,
     messages: u64,
     more: bool,
+    /// Tickets of which it changed something that is not kept, such as labels.
+    besides: BTreeSet<String>,
 }
 const KINDS: [&str; 6] =
     ["ticket.created", "ticket.closed", "ticket.changed", "document.created", "document.changed", "memory.saved"];
@@ -44,6 +46,10 @@ impl Did {
                 did.messages += u64::from(h.event.kind == "message.posted");
                 if let Some(kind) = KINDS.into_iter().find(|k| h.event.kind == *k) {
                     let id = h.event.subject.split_once(':').map_or("", |(_, id)| id).to_owned();
+                    let fields = h.event.data["fields"].as_array().into_iter().flatten().filter_map(|f| f.as_str());
+                    if fields.into_iter().any(|f| !ops::ASKS.contains(&f)) {
+                        did.besides.insert(id.clone());
+                    }
                     did.seen.entry(kind).or_default().entry(id).or_insert(h.at);
                 }
             }
@@ -67,7 +73,7 @@ fn thing(about: String, title: String, how: How, at: u64) -> Thing {
 fn made(v: &View, agent: &Member, since: u64) -> Result<Things, Fault> {
     let did = Did::since(v, &agent.id, since)?;
     let mut things = pulls(v, &agent.id, since)?;
-    things.extend(tickets(v, &did, &things)?);
+    things.extend(tickets(v, &did, &things, &agent.id, since)?);
     things.extend(papers(v, &did, &agent.id, since)?);
     things.sort_by(|a, b| (b.at, &a.about).cmp(&(a.at, &b.about)));
     Ok(Things { things, messages: did.messages, more: did.more })
@@ -133,7 +139,7 @@ fn finished_by(v: &View, t: &Ticket) -> Result<Vec<String>, Fault> {
         v.as_system("only which changes finished it", |v| Ok(v.by::<Known>("closes", &(&t.id,), None, LOOK)?.items))?;
     Ok(all.into_iter().filter(|p| p.counts && p.merged.is_some()).map(|p| format!("pull:{}", p.id)).collect())
 }
-fn tickets(v: &View, did: &Did, changes: &[Thing]) -> Result<Vec<Thing>, Fault> {
+fn tickets(v: &View, did: &Did, changes: &[Thing], agent: &str, since: u64) -> Result<Vec<Thing>, Fault> {
     let mut out = Vec::new();
     let mut add = |t: Ticket, how: How, with: Option<String>, at: u64| -> Result<(), Fault> {
         let level = v.level(&t.scope())?;
@@ -145,7 +151,7 @@ fn tickets(v: &View, did: &Did, changes: &[Thing]) -> Result<Vec<Thing>, Fault> 
             Some(NOT_YOURS.into())
         } else {
             (how == How::Look)
-                .then(|| "What a ticket said before is not kept. Read it, and write what should stand there.".into())
+                .then(|| "It cannot be put back by itself, because others changed it too, or it was about labels, dates and the like. Open it, and change what is wrong.".into())
         };
         out.push(x);
         Ok(())
@@ -178,7 +184,14 @@ fn tickets(v: &View, did: &Did, changes: &[Thing]) -> Result<Vec<Thing>, Fault> 
             continue;
         }
         if let Some(t) = v.get::<Ticket>(id)?.filter(|t| t.category != Category::Cancelled) {
-            add(t, How::Look, None, at)?;
+            let wording = wording::before(v, &t, agent, since)?;
+            let how = match wording {
+                Some(Some(_)) => How::GoBack,
+                // It reads as before already.
+                None if !did.besides.contains(id) => continue,
+                _ => How::Look,
+            };
+            add(t, how, None, at)?;
         }
     }
     Ok(out)
@@ -248,6 +261,17 @@ fn undo(tx: &mut Tx, agent: &Member, things: &[Thing], reason: &str, since: u64)
             }
             How::Reopen => {
                 drop(work::reopen(tx, work::ReopenIn { ticket: id, why: Some(reason), same_agent: false })?);
+            }
+            How::GoBack if t.about.starts_with("ticket:") => {
+                let x = tx.get::<Ticket>(&id)?.ok_or_else(|| Fault::not_found("such ticket"))?;
+                if let Some(was) = wording::before(tx, &x, &agent.id, since)?.flatten() {
+                    let set = ops::Fields {
+                        description: Some(was.description),
+                        criteria: Some(was.criteria),
+                        ..Default::default()
+                    };
+                    ops::update(tx, ops::UpdateIn { ticket: id, title: Some(was.title), set, clear: vec![] })?;
+                }
             }
             How::GoBack => {
                 let d = tx.get::<Doc>(&id)?.ok_or_else(|| Fault::not_found("such document"))?;

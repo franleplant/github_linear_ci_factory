@@ -150,6 +150,9 @@ pub struct Detail {
     /// Nobody may want it any more, such as because its ticket was cancelled. Look at that before you go on with it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub left_over: Option<LeftOver>,
+    /// An agent changed what a person had asked for in its ticket, and no person agreed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reworded: Option<RewordedFor>,
     /// The evidence on it now, by identifier.
     pub evidence: Vec<String>,
     /// Which of the reviews you may set aside.
@@ -173,6 +176,23 @@ pub struct Detail {
     pub taken_back: bool,
     /// Pass as `expect` when changing it, to be refused if it changed in between.
     pub version: u64,
+}
+/// Tickets that ask for something else than the person who wrote them did.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct RewordedFor {
+    /// Those that you can see. `reworded` of tickets.get says what is different.
+    pub tickets: Vec<String>,
+    /// There is one that you cannot see.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unseen: bool,
+}
+fn reworded(v: &View, p: &Pull) -> Result<Option<RewordedFor>, Fault> {
+    let all = (others(v)?.reworded)(v, p)?;
+    let mut tickets = Vec::new();
+    for t in &all {
+        tickets.extend(v.place_of(&format!("ticket:{t}"))?.map(|_| t.clone()));
+    }
+    Ok((!all.is_empty()).then_some(RewordedFor { unseen: tickets.len() < all.len(), tickets }))
 }
 pub fn show(v: &View, p: Pull) -> Result<Detail, Fault> {
     let s =
@@ -201,6 +221,7 @@ pub fn show(v: &View, p: Pull) -> Result<Detail, Fault> {
         reviews,
         asked_before: returned::before(v, &p, &v.actor().member)?,
         left_over: (others(v)?.left_over)(v, &p)?,
+        reworded: reworded(v, &p)?,
         description_is_old: p.description_is_old(),
         unaddressed: doubts::unaddressed(v, &p, &unsure)?,
         at_end: doubts::at_end(v, &p, &unsure)?,
@@ -463,6 +484,8 @@ pub enum Doubtful {
     Left,
     /// Its agent left or guessed something that you cannot see.
     Hidden,
+    /// An agent changed what a person had asked for in its ticket, and no person agreed.
+    Reworded,
     /// It rests on a guess that nobody has settled.
     Guessed,
 }
@@ -474,6 +497,7 @@ fn doubtful(v: &View, p: &Pull) -> Result<Option<Doubtful>, Fault> {
     let open = known.iter().any(|d| d.kind == DoubtKind::Assumed && d.settled.is_none());
     Ok(match () {
         () if failed => Some(Doubtful::Failed),
+        () if !(others(v)?.reworded)(v, p)?.is_empty() => Some(Doubtful::Reworded),
         () if !end.left.is_empty() => Some(Doubtful::Left),
         () if end.hidden => Some(Doubtful::Hidden),
         () if open || !end.assumed.is_empty() => Some(Doubtful::Guessed),

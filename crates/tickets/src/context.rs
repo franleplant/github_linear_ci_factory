@@ -219,6 +219,13 @@ impl Query for Start {
         if !description.is_empty() {
             description.push_str("\n\n");
         }
+        if let Some(r) = crate::wording::reworded(v, &t)?.filter(|r| r.difference.less) {
+            description += &format!(
+                "An agent changed what a person had asked for here, and no person agreed yet. Where this and the words of \
+                 the person lead to different work, ask before you begin.\n{}\n\n",
+                r.difference.in_short()
+            );
+        }
         if let Some(why) = open_again(&t) {
             description += &format!("Someone looked at what was done before, and sent it back: {why}\n\n");
         }

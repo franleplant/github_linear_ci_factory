@@ -79,6 +79,23 @@ pub fn given_up(v: &View, p: &Pull) -> Result<bool, Fault> {
         all_cancelled(v, p, wanted)
     })
 }
+/// The open tickets that it closes and that an agent made ask for something else than a person had asked for, while no
+/// person agreed. What was only added takes nothing away from what they want.
+pub fn reworded(v: &View, p: &Pull) -> Result<Vec<String>, Fault> {
+    if p.state.is_finished() {
+        return Ok(vec![]);
+    }
+    v.as_system("whether it is what somebody asked for does not depend on who looks", |v| {
+        let mut all = Vec::new();
+        for id in &p.closes {
+            let Some(t) = v.get::<Ticket>(id)?.filter(|t| !t.category.is_closed()) else { continue };
+            if tickets::wording::reworded(v, &t)?.is_some_and(|r| r.difference.less) {
+                all.push(t.id);
+            }
+        }
+        Ok(all)
+    })
+}
 fn all_cancelled(v: &View, p: &Pull, wanted: u64) -> Result<bool, Fault> {
     for id in &p.closes {
         let over = |t: &Ticket| t.category == Category::Cancelled && t.closed_at.is_some_and(|at| at > wanted);
