@@ -139,6 +139,7 @@ pub fn save(tx: &mut Tx, id: Option<u64>, b: &Beginning, a: Arriving) -> Result<
             after: vec![],
             reviewers: vec![],
             owners_asked: vec![],
+            maker_asked: false,
             auto: None,
             by_hand: false,
             needs_work: a.state == State::Draft,

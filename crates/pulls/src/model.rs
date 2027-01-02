@@ -290,6 +290,9 @@ pub struct Pull {
     /// request back lasts.
     #[serde(default)]
     pub owners_asked: Vec<Subject>,
+    /// It takes an earlier change back, and whoever made that was asked, or needs not be.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub maker_asked: bool,
     pub auto: Option<Auto>,
     /// Someone wants a person to merge it, so no policy does.
     #[serde(default)]

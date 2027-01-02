@@ -28,7 +28,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, maker_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, critical, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `failing` | list of text | Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. |
@@ -83,7 +83,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, maker_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, critical, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `failing` | list of text | Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. |
@@ -165,7 +165,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, maker_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, critical, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `failing` | list of text | Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. |
@@ -218,7 +218,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, maker_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, critical, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `failing` | list of text | Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. |
@@ -269,7 +269,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, maker_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, critical, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `failing` | list of text | Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. |
@@ -438,7 +438,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, maker_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, critical, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `failing` | list of text | Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. |
@@ -601,7 +601,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, maker_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, critical, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `failing` | list of text | Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. |
@@ -721,7 +721,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, maker_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, critical, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `failing` | list of text | Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. |
@@ -773,7 +773,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, maker_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, critical, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `failing` | list of text | Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. |
@@ -875,7 +875,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, maker_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, critical, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `failing` | list of text | Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. |
@@ -1075,7 +1075,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, maker_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, critical, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `failing` | list of text | Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. |
@@ -1169,7 +1169,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, maker_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, critical, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `failing` | list of text | Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. |
@@ -1223,7 +1223,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, maker_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, critical, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `failing` | list of text | Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. |
@@ -1300,7 +1300,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, maker_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, critical, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `failing` | list of text | Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. |
@@ -1395,7 +1395,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, maker_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, critical, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `failing` | list of text | Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. |
@@ -1517,7 +1517,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, maker_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, critical, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `failing` | list of text | Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. |
@@ -1571,7 +1571,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, maker_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, critical, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `failing` | list of text | Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. |
@@ -1623,7 +1623,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, maker_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, critical, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `failing` | list of text | Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. |
@@ -1744,7 +1744,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, maker_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, critical, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `failing` | list of text | Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. |
@@ -2004,7 +2004,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, maker_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, critical, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `failing` | list of text | Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. |
@@ -2115,7 +2115,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, maker_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, critical, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
 | `failing` | list of text | Checks that failed on exactly what would land, although no rule asks for them. `pulls.checks` has their runs. |

@@ -331,6 +331,7 @@ pub(crate) fn open(tx: &mut Tx, i: CreateIn, reverts: Option<u64>) -> Result<Pul
             after: vec![],
             reviewers: vec![],
             owners_asked: vec![],
+            maker_asked: false,
             auto: None,
             by_hand: false,
             needs_work: i.draft,

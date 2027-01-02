@@ -528,6 +528,9 @@ pub(crate) fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
                 if matches!(e.kind.as_str(), "pull.created" | "pull.updated" | "pull.moved" | "pull.retargeted") {
                     crate::reviewers::ask_owners(tx, id)?;
                 }
+                if matches!(e.kind.as_str(), "pull.created" | "pull.moved") {
+                    crate::reviewers::ask_who_made(tx, id)?;
+                }
                 touched(tx, id)?;
             }
         }

@@ -147,6 +147,9 @@ function CodeUnread(p: { pull: PullRequest }) {
   );
 }
 
+/** What a change that takes another one back does is known without a claim. */
+const onlyBack = (x: Detail["pull"]) => (x.reverts == null ? {} : { without: t("This takes an earlier change back, line for line, and makes no other claims.") });
+
 function Review(p: { detail: Detail; me: string | undefined }) {
   const { pull } = p.detail;
   const ready = p.detail.needed.length === 0;
@@ -162,7 +165,7 @@ function Review(p: { detail: Detail; me: string | undefined }) {
         <TextField name="text" label={t("What has to change")} required={kept === 0} autoFocus rows={5} />
       </FormButton>
       <FormButton op="pulls.approve" primary={!ready} input={input}>
-        <BeforeApproving subject={`pull:${pull.id}`} />
+        <BeforeApproving subject={`pull:${pull.id}`} {...onlyBack(pull)} />
         <CodeUnread pull={pull} />
         <p className="muted">{seen}</p>
         {along}
@@ -395,7 +398,7 @@ function First(p: { detail: Detail }) {
       intent={<Intent detail={p.detail} />}
       people={people}
       ended={ended}
-      {...(p.detail.pull.reverts == null ? {} : { without: t("This takes an earlier change back, line for line, and makes no other claims.") })}
+      {...onlyBack(p.detail.pull)}
       rest={
         <>
           <Overlapping about={`pull:${p.detail.pull.id}`} only="settled" />

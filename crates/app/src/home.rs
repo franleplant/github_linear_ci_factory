@@ -2274,11 +2274,19 @@ fn reviews(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             continue;
         }
         let shown = crate::sent_back::shown(v, &p, me)?;
+        let mut teams = v.teams_of(me)?.into_iter().map(Subject::Team);
+        let asked = if w.by_name {
+            Some(Subject::Member(me.into()))
+        } else {
+            teams.find(|t| p.reviewers.iter().any(|a| a.who == *t))
+        };
+        let back = asked.map(|a| crate::inbox::taken_back(v, &p, &a)).transpose()?.flatten();
         let what = match ::pulls::returned::before(v, &p, me)? {
             // That something is still missing says more than that it has changed.
             Some(b) if shown.as_ref().is_none_or(|s| !s.1) => crate::sent_back::came(&b),
             _ => match shown {
                 Some((said, _)) => said,
+                None if back.is_some() => back.unwrap_or_default().into(),
                 None if w.by_name => "You were asked to review this pull request.".into(),
                 None => "Your team was asked to review this pull request.".into(),
             },
@@ -2292,8 +2300,9 @@ fn reviews(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             kind: NeedKind::Review,
             what,
             part_of: part_of(v, &p.closes)?,
-            said: None,
-            said_by: None,
+            // Why it has to go is what there is to decide about.
+            said: back.map(|_| in_a_line(&p.description)).filter(|s| !s.is_empty()),
+            said_by: back.map(|_| p.author.clone()),
             holds_up: vec![p.author.member],
             work,
             urgent: false,
